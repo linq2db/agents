@@ -1,6 +1,6 @@
 # Work plan: issue-v6-regression-long-alias — Per-provider identifier limits: review fixes and quoting split
 
-**Tier:** L  ·  **Status:** draft  ·  **Approved-at:** —  ·  **Branch:** issue/v6-regression-long-alias
+**Tier:** L  ·  **Status:** approved  ·  **Approved-at:** 2026-11-27 (user, after critic round 4 `weak`)  ·  **Branch:** issue/v6-regression-long-alias
 **Schema:** `.claude/docs/work-plan.md`  ·  **Gates:** `.claude/docs/definition-of-done.md`
 
 Stack (decided by the user 2026-11-27): **[Q]** = new bottom branch `issue/5772-identifier-quoting` off `origin/master`, own draft PR, milestone 6.7.0 — the quoting / delimiter-escaping half of #5772 (PR body sections 3–4). **[A]** = PR #5772 (`issue/v6-regression-long-alias`, author ili, assigned MaceWindu), retargeted onto [Q], carrying the identifier-length / alias half. Every E-n and TO-n is tagged with the branch it lands on. Design record: per-provider alias rules stay (correction comment https://github.com/linq2db/linq2db/pull/5772#issuecomment-7228486891, superseding the flat-30-byte proposal in issuecomment-7228062494).
