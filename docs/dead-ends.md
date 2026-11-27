@@ -4,6 +4,60 @@ Approaches tried on this codebase and abandoned — a disproven hypothesis, a re
 
 Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-areas.md) — `Grep` it, don't `Read` it), then **Tried:** / **Failed because:** / **Don't re-attempt:**, and the issue / PR it came from. An entry is a codebase fact, so it belongs here rather than in per-user auto-memory, which no other contributor or agent can read. Delete an entry when the constraint it records goes away (a driver fix, an engine change), naming the change in the commit.
 
+## EXPR-TRANS: translating a typed member read (`PivotCells.Get<T>`, an indexer) in `ExposeExpressionVisitor`
+
+**Tried:** rewriting `PivotCells.Get<T>(name)` and `(T)cells[name]` into the `Sql.Property` member access at expose, for any receiver whose static type is `PivotCells`.
+
+**Failed because:** expose sees neither the position nor the receiver's origin. Cells read back from a pivot and captured by a later query threw "Dynamic column getter is not to be called.", and a projection lost the members' in-memory contract (an absent name threw, `Get<int>` over a decimal cell read the value instead of `default`).
+
+**Don't re-attempt:** a member that has both an in-memory meaning and a SQL one is translated in `ExpressionBuildVisitor`, under `BuildPurpose.Sql`, for a receiver that is not client-evaluable; a projection keeps the in-memory read. (#5708, `48de1d7cf`, round-4 `f6c79e56e`)
+
+## EXPR-TRANS: reading a pivot cell as another type in an Unpivot column through a typed `DynamicColumnInfo`
+
+**Tried:** (measured on SQLite.Classic, `Get<int>` over a `decimal?` cell in an Unpivot column, which threw `ArgumentException` from `ExpressionBuildVisitor.VisitNew` rebuilding the result's constructor):
+1. converting a matched `DynamicColumnInfo` binding to the read's type in `ExpressionBuilder.Project`, in both the `MemberInit` and the `SqlGenericConstructorExpression` branch;
+2. an `object`-typed read with a `Convert` to `T`, left to the projection's normal `VisitUnary`;
+3. outside the `Sql` / `Expression` purposes, rebuilding that conversion over the visited operand.
+
+**Failed because:**
+1. No effect: the test stayed red with the same exception, because the read does not resolve through either branch's return.
+2. The BCL's `ExpressionVisitor.VisitUnary` rejects the operand changing from `object` to the cell's own type ("Rewriting child expression from type 'System.Object' …" / "… calls operator method 'op_Explicit' …").
+3. Identical to returning the node unchanged on all 133 `PivotDynamicTests` cases. Only `Extract` reaches it, and `SelectBuilder.cs:39` discards that result.
+
+**Don't re-attempt:** any of the three. The working shape is an `object`-typed read whose conversion `VisitUnary` hands to `ReadPivotCellAs` in the `Sql` / `Expression` purposes, which resolves the cell in `Sql` purpose and casts the resolved column; other purposes return the node as written. (#5708 A-21)
+
+## MAPPING: serving a TPH root's in-progress descriptors to re-entrant descriptor-created callbacks
+
+**Tried:** four ways for a descriptor-created callback to read its hierarchy's descriptors while the inheritance root is still being built (reviewed by reading, none built):
+1. publish every hierarchy descriptor to the cache before any callback runs;
+2. pass the callback an internal wrapper `MappingSchema` that serves the root's graph;
+3. per-key `Lazy` / `TaskCompletionSource` in-flight cache entries;
+4. a registry checked with `Monitor.IsEntered`.
+
+**Failed because:**
+1. Other threads see descriptors before the callback renames them (`IEntityChangeDescriptor.TableName`, `IColumnChangeDescriptor.ColumnName`), and the root's sibling merge, which compares `ColumnName`, would ignore renames made by mapped types' callbacks.
+2. `MappingSchema.GetEntityDescriptor` is not virtual, `ConfigurationID` is both the descriptor-cache key and what `IEquatable<MappingSchema>` compares, descriptors built inside the callback must not hold the wrapper, and callbacks would receive a different object than documented.
+3. Two hierarchies whose callbacks read each other on two threads deadlock, and so does a callback that waits on a task reading its own hierarchy.
+4. It is thread identity under another name, and it still misses a callback that blocks on a task.
+
+**Don't re-attempt:** any of the four. The design without ambient state (master's caching, nothing written after publication, a `StackGuard` check in the cache factory, and an explicit resolver for callbacks) is [#6487](https://github.com/linq2db/linq2db/issues/6487). (#6454 review)
+
+## SQL-PROVIDER: deriving DuckDB's operator levels from PostgreSQL's grammar
+
+**Tried:** placing DuckDB's integer division `//` as a PostgreSQL "any other operator", below `+` and `-`, on the reading that DuckDB's parser is libpg_query.
+
+**Failed because:** DuckDB binds `//` like `*`: `1 * 7 + 1 // 2` is 7, so `(a + b) // c` rendered bare divided only `b`. `MathFunctionTests.IntegerDivisionTruncates` and 27 matrix cells went red.
+
+**Don't re-attempt:** a dialect table entry taken from a parent grammar without a matrix run on that dialect. `//` sits in `DuckDBSqlBuilder`'s table at `Multiplicative`. (#6427, `bc7aeacb6`)
+
+## EXPR-TRANS: keying a lazily built CTE body's ordering isolation on the current state
+
+**Tried:** isolating `CteContext.InitQuery` when an ordering is current; isolating unless read under the scope that created the CTE; an identity check in `GroupByBuilder` that skips pruning a list its source did not produce.
+
+**Failed because:** `AppendJoinedOrderBy` runs before the join keys read the CTE, so a CTE on the outer side saw the joined list as current and hid its own leading ordering (silently wrong rows, where the reviewed head threw). Under the creating scope the body could still prune a joined side's appended list, throwing where master ran. The identity check covered `GroupBy` bodies only, not `OrderBy` or `Distinct`.
+
+**Don't re-attempt:** either condition. Build the body under `IsolateOrderBy` unconditionally, so it cannot touch the reader's list, and decide afterwards whether to publish its ordering: ahead of the current list when the CTE is in the reader's chain or nothing else is current, otherwise dropped. (#6197, `e2df26923`)
+
 ## EXPR-TRANS: passing an enum-to-enum cast through `VisitUnary` for every SQL build
 
 **Tried:** returning `placeholder.WithType(node.Type)` from `ExpressionBuildVisitor.VisitUnary` for a cast to an enum whose default mapping is the operand's enum, first unconditionally and then gated on `BuildPurpose.Sql` alone.
@@ -11,6 +65,38 @@ Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-
 **Failed because:** the cast then builds under `IsSupportedSubquery`, a probe at `BuildFlags.None` that failed for it before. Two child collections using the cast under `WithUnionLoadStrategy` throw `ArgumentOutOfRangeException` at `CteContext.RegisterField`, where master passes and a plain column in the same shape passes. Adding `OrderBy` to the children does not help. The exact column/field mismatch was not established.
 
 **Don't re-attempt:** the general pass-through, or patching only the `Math.Min` index in `RegisterField`: the crash needs a select column with no registered field, so an index repair can misalign columns. Gate the pass-through on `BuildFlags.ForKeys`, which is in the translation cache key and is not set by the probe. (#6272, #6277)
+
+## EXPR-TRANS: wrapping a client value in a `Convert` to check or retype it before it becomes a parameter
+
+**Tried:** guarding an `Equals(object)` argument as `Convert(arg, object, checkMethod)`, and retyping a compared value as `Convert(value, Gender)`; later, wrapping a typed `ApiGender?` in an `object`-typed check call.
+
+**Failed because:** `ExpressionBuildVisitor.VisitUnary` builds the operand alone and reuses that placeholder's SQL for the convert (`Visit(node.Operand)`, then `CreatePlaceholder(placeholder.Sql, node)`), so the method never ran and the value kept its original type: the guard silently did nothing, and the retyped value went out as `ApiGender`'s ordinal (`42883: text = integer` on PostgreSQL). Widening a typed value to `object` sent a null through `GenerateConvertFromObject` as `default(Gender)`, matching 3 rows instead of 0.
+
+**Don't re-attempt:** a `Convert` wrapper around a client value. Use one static generic call that returns the value's own type (`CheckTypedEnumEqualsArgument<TValue, TEnum>`, `CastEnum<TFrom, TTo>`), so the whole call becomes the parameter and every type-keyed branch in `ParametersContext` sees what master sees, and add the method to `ExpressionCacheManager.SuggestParameterDisplayName` so the parameter keeps its name. (#6277)
+
+## EXPR-TRANS: mapping a column-less registered-enum parameter by where it is built
+
+**Tried:** converting every column-less parameter of an enum registered onto another enum (`SetDefaultFromEnumType(ApiGender, Gender)`) to `Gender`'s mapping, then only parameters built under `BuildFlags.ForKeys`.
+
+**Failed because:** the right value depends on what the parameter is compared with, not on where it is built. A selected `Sql.AsSql(gender)` went out as `'F'` and could not be read back as `ApiGender`, a raw-SQL argument changed from the ordinal, and under `ForKeys` a `GroupBy` key still could not be read back and a selected set-operation column (`1`) compared with the parameter (`'F'`) returned no rows. Master gave `Female` and 8 rows.
+
+**Don't re-attempt:** any build-site rule for this. Rewrite the comparison instead: `(E)x op value` with `E` registered onto `x`'s enum becomes `x op CastEnum<E, M>(value)` (and the `IN` list maps its items), so every non-comparison parameter stays on master's path. (#6277, `e5ddef824`)
+
+## EXPR-TRANS: counting two enum types as a mix in the comparison evaluator
+
+**Tried:** extending `QueryHelper.TryEvaluateExpressionInternal`'s provider-value retry from "an enum beside a non-enum" to "two different enum types", mirroring the CASE fold's rule.
+
+**Failed because:** a fully client `api.Equals(gender)` (`ApiGender` and `Gender`) then evaluated to provider values of different types (`1`, `'F'`), so the evaluator declined to fold and sent `@api = @gender` to the database: PostgreSQL refused it, SQLite's direct and remote SQL diverged. Master folds it to `1 = 0`, the C# answer.
+
+**Don't re-attempt:** in the evaluator. Once registered casts are rewritten (E-14), two enum types only meet there through shapes like this `Equals`, where the client comparison is correct; keep the two-enum rule in `SqlExpressionOptimizerVisitor.ReconcileEnumValues`, where an enum literal kept by `SetValueToSqlConverter` needs it. (#6277, `36afe9926`)
+
+## EXPR-TRANS: limiting the enum provider-value fold to `=` / `<>`
+
+**Tried:** making `QueryHelper.TryEvaluateExpressionInternal`'s provider-value retry and `SqlExpressionOptimizerVisitor.ReconcileEnumValues` decline an ordering operator, so that `CASE … END > @letter` over mixed-case `MapValue`s is left to the database collation instead of `string.CompareTo` (current culture).
+
+**Failed because:** a remote context only ever sees provider values, plain strings, and folds them by culture as before; the direct context now declined. Direct and remote SQL diverged and the #6061 direct-vs-remote baseline check failed on both new tests (SQLite.MS). Master already folds a string `CASE` the same way.
+
+**Don't re-attempt:** a change to what the direct path folds that the remote path cannot make too. A fold rule has to give the same answer from client values and from provider values; to defer ordering to the collation, the string-vs-string fold has to change with it. (#6277 review round 5, reverted before commit; recorded in the plan's `P10`.)
 
 ## BUILD: choosing the documented target framework for docfx metadata through `docfx.json`
 
@@ -28,6 +114,22 @@ Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-
 
 **Don't re-attempt:** a checkout of that repo on Windows (`core.longpaths` was not tried; the 10-minute checkout alone rules it out for a rebase). Rebase it without a working tree: `.claude/scripts/rebase-baselines-branch.ps1` replays each commit with `merge-tree --write-tree -X ours --merge-base=<parent>` plus `commit-tree`. Procedure: [`pr-and-push.md`](pr-and-push.md) → *After test renames / moves / deletes*. (#6198, baselines #2240)
 
+## TESTS-LINQ: replacing `[Order]` with `[DependsOnFixture(typeof(a_CreateData))]`
+
+**Tried:** NUnit 5 deprecates `[Order]` in favour of `[DependsOnTest]` / `[DependsOnFixture]`, so the 10 `Tests.xUpdate` fixtures got `[DependsOnFixture(typeof(a_CreateData))]` in place of `[Order(10000)]`.
+
+**Failed because:** under an MTP `--filter` that includes `CreateData.CreateDatabase`, every test in a dependent fixture fails `OneTimeSetUp` with *"Test dependency a_CreateData can not be found. Please verify it was configured correctly and was not filtered out."* All 26 `DeleteTests` cases failed on SQLite.MS. Why the dependency doesn't resolve was not established; `a_CreateData` being in the global namespace is untested.
+
+**Don't re-attempt:** `DependsOn*` for database setup. Every filtered local and CI run would break. `a_CreateData` already sorts first by name. (#6330)
+
+## TESTS-LINQ: a SQLite `json_each` stand-in for a table function correlated to an outer column
+
+**Tried:** testing a column argument to a generated table-function wrapper with a hand-written instance `[<Sql.TableFunction("json_each")>]` over SQLite, `for p in t do for r in ctx.JsonEach(p.Col) do …`, as the scalar arms use SQLite `abs` / `length`.
+
+**Failed because:** the `SelectMany` over a table function correlated to `p` throws "The LINQ expression could not be converted to SQL" on SQLite.MS and SQLite.Classic, even for a plain `string` column (control `json_each(p.FirstName)`); a constant argument works. SQLite has no APPLY here, so the outer reference cannot be placed.
+
+**Don't re-attempt:** use a provider with APPLY: SQL Server's `GetParentByID` renders `CROSS APPLY [GetParentByID]([Item1].[ParentID])` (#5707 TO-23 (b)).
+
 ## PROV-DUCKDB: rounding a decimal to even with `round_even`
 
 **Tried:** `round_even(value, s)` over a `DECIMAL(18,1)` column, to replace an emulation that overflowed.
@@ -36,7 +138,7 @@ Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-
 
 **Don't re-attempt:** `round_even` for exact decimal rounding, or a `value * 0.5` / `value * 2` emulation on values near the column's range. A parity test on `FLOOR(value)` picks the even neighbour with no multiplication. The precision form is still open: #6275. (#6151 A-9)
 
-## EXPR-TRANS: reproducing a Linux-only `Issue3674Tests.InThread` stack overflow on Windows by shrinking the thread
+## EXPR-TRANS: reproducing a Linux-only `StackUseTests.LargeOrFilterInSmallStackThread` stack overflow on Windows by shrinking the thread
 
 **Tried:** turning #6185's CI-only overflow (80 KB thread, Linux) into a local red→green by running `Issue3674Tests`' query on a 64 KB thread on Windows, head vs master vs fix — the plain query, and a variant with a hand-built `Constant(int[])[0] > 0` AndAlso-ed onto the deepest leaf.
 
@@ -376,6 +478,14 @@ Measured on ACE OleDb / ODBC (#6203): under DISTINCT every NULL-aware key is rej
 
 **Don't re-attempt:** either. Per compare, take out only the constants the key cannot compare by value (`PrepareComparedAccessor` / `IsComparedByValueInKey`); leave parameter entries as they are.
 
+## LINQ: a compiled query reusing a context-read query-filter value without revalidation
+
+**Tried:** reviewing #6444 against #6314, arguing that skipping dynamic-accessor revalidation for a compiled query when the context has no keyless interceptor (`Query{T}.cs:59` on #6444) reuses the first context's value for `HasQueryFilter<TDc>((q, dc) => q.Where(e => e.Id <= dc.Limit))`. #6314 tests that shape as `CompiledQueryContextFilter`.
+
+**Failed because:** measured on SQLite.MS on master, #6314 and #6444, with no interceptor and two contexts at limits 2 and 3: compiled `Count()`, compiled table and LINQ all return 2 / 3 / 2. The value is read from the executing context's `dc` when the query runs, not baked in at build.
+
+**Don't re-attempt:** treating `CompiledQueryContextFilter` as proof that #6314 fixes something #6444 does not. It guards behaviour master already has; on that path the two PRs differ in cost only.
+
 ## LINQ: DistinctBy ordering plumbing — publishing window placeholders, clearing every lower ORDER BY
 
 **Tried:** for #6197 round 3, (1) re-applying the ROW_NUMBER window's sequence-built placeholders (`DistinctByBuilder.BuildOnSequence`) as the outer ordering, not only as window arguments; (2) clearing every non-limited single-source ORDER BY below the DISTINCT ON query once the captured ordering was re-translated onto it (`ClearConsumedOrderBy`).
@@ -408,6 +518,54 @@ Measured on ACE OleDb / ODBC (#6203): under DISTINCT every NULL-aware key is rej
 
 **Don't re-attempt:** comparing a double with a fractional literal in Access SQL when the outcome must be exact. Use arithmetic: `Int(m) + Int((m - Int(m)) * 2)`, since the doubling is exact (`bdc4a2ff7`). The same caution applies to any other Access emulation that tests a double against `0.5`. (#6151)
 
+## SQL-PROVIDER: probing the alias uniquifier at the limit with duplicate root columns
+
+**Tried:** reproducing a duplicate alias that sits exactly at the identifier limit by selecting two same-named physical columns at the root (`from a in t from b in t select new { A = a.Val, B = b.Val }` with a 127/128-character column name on SQLite).
+
+**Failed because:** the column uniquifier's fallback seeds from the member alias (`A` / `B`), not the physical name, so `MakeUniqueNames` never sees the long duplicate; the query finished at every length.
+
+**Don't re-attempt:** the column path. Use two table sources sharing an alias: `t.Select(LONG => LONG.Id).Concat(t.Select(LONG => LONG.Id))` with a lambda parameter of limit-1 or limit characters reproduces the non-terminating loop under a `Task.Wait` timeout. (#5772 MAJ001)
+
+## REMOTE: reaching a multi-step scenario through remote `ToSqlQuery`
+
+**Tried:** probing remote `GetSqlText` for a scenario with non-main steps (identity `SELECT`, truncate reset, insert-or-update emulation) to exercise `ScenarioCommandRenderer.PrepareStepAliases` on the client.
+
+**Failed because:** every multi-step scenario belongs to an operation with no `ToSqlQuery` overload; the `IQueryable`, `IUpdatable`, `IValueInsertable`, `ISelectInsertable`, multi-insert and `IMergeable` overloads all build single-step statements.
+
+**Don't re-attempt:** a public-API probe. A defect on that path is latent; test it by calling the remote runner's `GetSqlText` on a hand-built scenario, or record it as unreachable. (#5772 NIT005)
+
+## SQL-PROVIDER: deciding what Access accepts from the ODBC driver alone
+
+**Tried:** concluding that Access cannot hold a `"` in a bracketed name because `CREATE TABLE … [Say "Hi"]` fails.
+
+**Failed because:** only the ACE **ODBC** driver rejects it (its error shows `'[Say [Hi]]'`: it rewrites `"` before parsing). ACE OLE DB and LibRed accept `[Say "Hi"]` in `CREATE`, `ALTER`, `SELECT`, `INSERT` and `UPDATE`.
+
+**Don't re-attempt:** a single-flavour Access probe. Run ACE OLE DB, ACE ODBC and LibRed (all local, no container) and put an ODBC-only refusal in `AccessODBCSqlBuilder`. (#5772 MAJ002)
+
+## SQL-PROVIDER: probing the alias uniquifier at the limit with duplicate root columns
+
+**Tried:** reproducing a duplicate alias that sits exactly at the identifier limit by selecting two same-named physical columns at the root (`from a in t from b in t select new { A = a.Val, B = b.Val }` with a 127/128-character column name on SQLite).
+
+**Failed because:** the column uniquifier's fallback seeds from the member alias (`A` / `B`), not the physical name, so `MakeUniqueNames` never sees the long duplicate; the query finished at every length.
+
+**Don't re-attempt:** the column path. Use two table sources sharing an alias: `t.Select(LONG => LONG.Id).Concat(t.Select(LONG => LONG.Id))` with a lambda parameter of limit-1 or limit characters reproduces the non-terminating loop under a `Task.Wait` timeout. (#5772 MAJ001)
+
+## REMOTE: reaching a multi-step scenario through remote `ToSqlQuery`
+
+**Tried:** probing remote `GetSqlText` for a scenario with non-main steps (identity `SELECT`, truncate reset, insert-or-update emulation) to exercise `ScenarioCommandRenderer.PrepareStepAliases` on the client.
+
+**Failed because:** every multi-step scenario belongs to an operation with no `ToSqlQuery` overload; the `IQueryable`, `IUpdatable`, `IValueInsertable`, `ISelectInsertable`, multi-insert and `IMergeable` overloads all build single-step statements.
+
+**Don't re-attempt:** a public-API probe. A defect on that path is latent; test it by calling the remote runner's `GetSqlText` on a hand-built scenario, or record it as unreachable. (#5772 NIT005)
+
+## SQL-PROVIDER: deciding what Access accepts from the ODBC driver alone
+
+**Tried:** concluding that Access cannot hold a `"` in a bracketed name because `CREATE TABLE … [Say "Hi"]` fails.
+
+**Failed because:** only the ACE **ODBC** driver rejects it (its error shows `'[Say [Hi]]'`: it rewrites `"` before parsing). ACE OLE DB and LibRed accept `[Say "Hi"]` in `CREATE`, `ALTER`, `SELECT`, `INSERT` and `UPDATE`.
+
+**Don't re-attempt:** a single-flavour Access probe. Run ACE OLE DB, ACE ODBC and LibRed (all local, no container) and put an ODBC-only refusal in `AccessODBCSqlBuilder`. (#5772 MAJ002)
+
 ## SQL-PROVIDER: separating PostgreSQL's numeric and double rounding routes with residue values
 
 **Tried:** a control for `Math.Round(double, p, AwayFromZero)` that should go red if the `Sql.Round(double, p)` decimal cast (`RoundThroughDecimal`) leaked onto the `Math.Round` path. Residue doubles {1.15 @1, 2.675 @2, 1.005 @2} were run with the leak mutated in.
@@ -425,3 +583,40 @@ Measured on ACE OleDb / ODBC (#6203): under DISTINCT every NULL-aware key is rej
 **Failed because:** the comparison is constant as a whole, so it is folded on the client before any member translator runs. With the guard removed, the SQL was still `WHERE [p].[PersonID] = 1` (SQLite.MS, measured).
 
 **Don't re-attempt:** a constant-only comparison as a translator control. Put a column on one side of the comparison, or assert in a projection. (#6151)
+
+## BUILD: a `net11.0-browser` asset to give browser-wasm apps a different build
+
+**Tried:** packing `lib/net11.0` (runtime-async) beside `lib/net11.0-browser` (without it), so a Mono browser app would load the second one.
+
+**Failed because:** a browser-wasm app targets plain `net11.0` with `RuntimeIdentifier=browser-wasm`, so NuGet resolves `lib/net11.0` and never selects the `-browser` asset. Measured with packed test packages on a `Microsoft.NET.Sdk.WebAssembly` app under Node: Mono failed with `Runtime Async is not supported on this platform`, and CoreCLR loaded the same `lib/net11.0`. NuGet keys on TFM + RID only, so no layout can give Mono and CoreCLR different files.
+
+**Don't re-attempt:** a platform TFM for a RID-only distinction. Use `runtimes/browser-wasm/lib/<tfm>`, which both browser runtimes load. (#5944)
+
+## ANALYZERS: proving a generator does no syntax work through `trackIncrementalGeneratorSteps`
+
+**Tried:** asserting that a generator's `GeneratorRunResult.TrackedSteps` contains no syntax-provider step, as the instrument for "the generator does no per-tree work in a project that has not opted in".
+
+**Failed because:** an untracked `CreateSyntaxProvider` (no `.WithTrackingName`) records no step. Measured by adding one on purpose: the tracked steps were `AnalyzerConfigOptions, Compilation, ImplementationSourceOutput, SourceOutput`, and the assertion stayed green.
+
+**Don't re-attempt:** use an instrument that can go red — a source guard that parses the generator file for `.SyntaxProvider` access, or an internal hook (set by reflection) invoked where the walk starts — and prove each by its mutation.
+
+## CODEGEN: enumerating the readers of an AST member with a text regex
+
+**Tried:** listing every non-visitor reader of a few SQL AST members (`SqlCteField.Column`, `SqlCteTableField.CteField`, `SqlCteTable.Cte`, `SelectQuery.SetOperators`) by a regex over `Source/LinqToDB/Internal` (`\.CteField\b`, `\.Cte\??\.Body\b`, `Parent\??\.SetOperators`, …), as the completeness evidence for a design that had to charge or guard each one.
+
+**Failed because:** a member read has spellings a text pattern cannot see: implicit `this` inside the owning type (`Cte?.Body` in `SqlCteTable.GetKeys`), property and extended property patterns (`is SqlCteTable { Cte: { Body: … } }`, `{ CteField.Column: { } x }`), and receivers held in locals (`var p = column.Parent; … p.SetOperators`). Each critic round found another site the last sweep missed.
+
+**Don't re-attempt:** a regex census for member reads. Write a temporary `DiagnosticAnalyzer` in `Source/CodeGenerators` over `IPropertyReferenceOperation` / `IFieldReferenceOperation` filtered by the member symbols, reporting the containing member, and run one Release build of `Source/LinqToDB`: the diagnostics are the census (137 reads in 68 members for those four links). Keep the analyzer as the standing guard, with a per-member disposition attribute. (2026-11)
+
+## SQL-AST: reusing column answers inside one `NullabilityContext.CanBeNull` call, kept exact against the cut-based walk
+
+**Tried:** memoizing column answers within one outermost `CanBeNull` call so a recursive CTE whose columns read each other (`ParentID = ct.ParentID + ct.Level`) stops costing ~N^M walks per call, while answering exactly as the walk without reuse does (#6489, on top of #6490).
+
+**Failed because:** a reused answer depends on three things; the first was designed in, the other two were each found by a critic round:
+1. the cycle cuts it made at columns above it, and their cut answers by type;
+2. the columns it walked in full - a fresh walk cuts at any of them that are on the path now (`Len <- Name` int over string, `Name <- Len` string over int, `Total <- Len + Name`);
+3. the context's `Queries` - a branch column called from a context without its branch answers a column below it with an outer-joined table unresolved, and that answer is then reused under the head's loop, where the branch is in the context.
+
+Checks 1-2 made self-reading shapes linear, but cross-referencing columns stayed ~N^1.5 per call during translation, because the optimizer's pass-through wrapper columns create many distinct path states. Checking 3 exactly costs about a re-walk per reuse, or forbids the cross-branch reuse the issue needs.
+
+**Don't re-attempt:** answer reuse that must equal the cut-based walk. Start from an order-independent fixed-point evaluation per cycle, which is linear but changes some answers (an `int` anchor with an `int?` recursive branch becomes not nullable) and so needs a baselines review. The parked implementation, with failing tests for the last two: agents `plans/issue-6489-fix-cross-column-cte-walk/implementation.patch`, which applies on linq2db `b519aecab`. (#6489, 2026-11-27)

@@ -106,6 +106,12 @@ $rows = [ordered]@{
 		'^Source/LinqToDB\.(CLI|Scaffold|Templates|LINQPad)/'
 		'^NuGet/.*\.tt[^/]*$'
 	)
+	'skills' = @(
+		'^Source/Skills/'
+	)
+	'docs-site' = @(
+		'^docs/source/'
+	)
 }
 $none = "^(?!Source/|Tests/).*\.(md|txt)$|$noneSet"
 

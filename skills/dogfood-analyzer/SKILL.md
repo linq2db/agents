@@ -1,6 +1,6 @@
 ---
 name: dogfood-analyzer
-description: Dogfood a shipped linq2db analyzer/code-fix rule against the real test corpus — build it as a package, attach it to Tests/Linq, run it in report mode (no crash / no false positives / no missed sites) and code-fix mode (compiles / trivia preserved / every convertible site rewritten / skipped sites justified). Use when the user says "dogfood-analyzer", "/dogfood-analyzer", "dogfood the analyzer", or "run the analyzer over the tests". Read-only on the primary clone; all work happens in a throwaway worktree and is never committed.
+description: Dogfood a shipped analyzer/fix rule on Tests/Linq in a throwaway worktree — report mode (no crash, false positives, missed sites), fix mode (compiles, all sites rewritten). Use when the user says "dogfood-analyzer", "/dogfood-analyzer", "dogfood the analyzer", or "run the analyzer over the tests".
 ---
 
 # dogfood-analyzer
@@ -82,7 +82,7 @@ Fold the resulting table into the step-7 report. If the rule is `investigate`, t
 
 ### 7. Report + teardown
 
-One structured report: report-mode reconciliation (sites / false positives / missed / crash), code-fix outcome (converted / total, compiles?, trivia intact?), skipped-site classification, any option candidate with counts, and the step-6 perf table. Frame "found nothing / blocked" as a valid outcome. Then remove the worktree (confirm per `worktree.md`); verify the primary clone `git status` shows nothing from the dogfood.
+One structured report: report-mode reconciliation (sites / false positives / missed / crash), code-fix outcome (converted / total, compiles?, trivia intact?), skipped-site classification, any option candidate with counts, and the step-6 perf table. Frame "found nothing / blocked" as a valid outcome. Then remove the worktree — it is throwaway, its edits are meant to be discarded, so no confirmation (`git worktree remove --force`, per `worktree.md`); verify the primary clone `git status` shows nothing from the dogfood.
 
 ## Don'ts
 

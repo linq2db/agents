@@ -94,6 +94,11 @@ triggered run is visible in the URLs printed before the error), or when
 verification times out. Exit 2, with nothing posted, when the PR conflicts with its base;
 exit 3, with nothing posted, when the PR head is behind master; exit 4 when Azure
 refused the pipeline's YAML (the reason is on stderr).
+
+`-BranchMatrix` (with `test-all`) also dispatches `tests.yml` on the PR's own branch with
+`surface=[all]`, before posting. The `tests (comment)` run uses master's copy of the
+workflow, so a branch that changes the matrix, the TFMs or the SDK pin (#5942 and its
+stack) is exercised only by that second run.
 #>
 
 param(
@@ -102,7 +107,8 @@ param(
     [string]$Repo = 'linq2db/linq2db',
     [int]$SettleSeconds = 5,
     [int]$VerifyTimeoutSeconds = 60,
-    [switch]$AllowStale
+    [switch]$AllowStale,
+    [switch]$BranchMatrix
 )
 
 $ErrorActionPreference = 'Stop'
@@ -159,9 +165,23 @@ if (-not $AllowStale) {
     }
 }
 
+# The comment path runs master's tests.yml; a branch that changes the matrix or the SDK needs its own copy run.
+if ($BranchMatrix -and $Pipeline -contains 'test-all') {
+    $headRef = gh pr view $Pr --repo $Repo --json headRefName --jq .headRefName
+    $url     = gh workflow run tests.yml --repo $Repo --ref $headRef -f 'surface=[all]' 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        [Console]::Error.WriteLine("azp-run: branch-matrix dispatch on '$headRef' failed: $url")
+        exit $LASTEXITCODE
+    }
+    Write-Output "azp-run: 'tests [all]' on $headRef dispatched: $url"
+}
+
 $notStarted = @()
 $invalid     = @()
 $claimedRuns = @{}
+# A `tests (comment)` run carries the PR's title as its display title; another PR's comment run started in the same
+# seconds is otherwise indistinguishable by time (#6427: 45027273744 reported instead of 45027283461).
+$prTitle     = gh pr view $Pr --repo $Repo --json title --jq '.title' 2>$null
 
 # A pipeline whose YAML fails validation never gets a check, but Azure still records a failed build on the PR's
 # merge ref carrying the reason in validationResults; the bot only answers "failed to run 1 pipeline(s)".
@@ -210,10 +230,10 @@ function Get-DispatchRun([datetime]$since) {
         if ($attempt -gt 0) { Start-Sleep -Seconds 5 }
         # The azure-pipelines bot's "started" reply is itself an issue_comment and dispatches a run that ends skipped,
         # but is still queued or in authorize when we look; only a human-triggered run can be ours.
-        $json = gh api "repos/$Repo/actions/workflows/tests-comment.yml/runs?per_page=10" --jq '[.workflow_runs[] | {databaseId: .id, createdAt: .created_at, status, conclusion, actor: .triggering_actor.login}]' 2>$null
+        $json = gh api "repos/$Repo/actions/workflows/tests-comment.yml/runs?per_page=10" --jq '[.workflow_runs[] | {databaseId: .id, createdAt: .created_at, status, conclusion, actor: .triggering_actor.login, title: .display_title}]' 2>$null
         if ($LASTEXITCODE -ne 0 -or -not $json) { return $null }
         $runs = @(@($json | ConvertFrom-Json) |
-            Where-Object { ([datetime]$_.createdAt).ToUniversalTime() -ge $since -and -not $claimedRuns.ContainsKey([string]$_.databaseId) -and $_.conclusion -ne 'skipped' -and $_.actor -notlike '*`[bot`]' } |
+            Where-Object { ([datetime]$_.createdAt).ToUniversalTime() -ge $since -and -not $claimedRuns.ContainsKey([string]$_.databaseId) -and $_.conclusion -ne 'skipped' -and $_.actor -notlike '*`[bot`]' -and (-not $prTitle -or $_.title -ceq $prTitle) } |
             Sort-Object { [datetime]$_.createdAt })
         # A queued run may still end `skipped`; prefer one that has started.
         $live = @($runs | Where-Object { $_.status -eq 'in_progress' -or $_.status -eq 'completed' })
@@ -292,3 +312,4 @@ foreach ($name in $Pipeline) {
 
 if ($invalid.Count -gt 0)    { exit 4 }
 if ($notStarted.Count -gt 0) { exit 1 }
+exit 0

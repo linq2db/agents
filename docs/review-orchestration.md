@@ -143,6 +143,8 @@ The review itself remains a **PENDING draft** (`event` omitted on the REST revie
 
 **An item qualifies only when the answer changes what gets posted.** Walk decisions the user must adjudicate — a finding's severity, whether it ships at all, how an out-of-scope observation is dispositioned, whether an anomaly is real. Do **not** spend a walk turn on how the review *renders*: the `## Baselines` cluster table's wording, which rows carry an editorial note, section ordering, and phrasing are the reviewer's call, and offering them as options with "keep as drafted" recommended just asks the user to ratify a default. Decide those yourself and let the pre-post body preview be where they're seen. (Surfaced on #5750: two consecutive baselines-presentation questions were answered `skip` — every option was a rendering variant.)
 
+**When the user supplies review points of their own mid-review, they become walk items like any other.** Check each against the code at HEAD and report what you found, then tell the subagent passes not to file the point again, and hand them the facts instead. Draft the comment in the user's wording, as a question where they framed it as one ("ask the author if it is intended"), and number it in the same ID series as the passes' findings. Answer a "why" from the user with the failure the code prevents and a concrete scenario, not with where it lives. (#6454: two user points, `Debug.Assert` and a thread-id check, became NIT002 and SUG002. The first answer about the thread id said where it sat and had to be redone.)
+
 Walk every reviewable item in this order:
 
 1. Body-section findings (severity order: BLK → MAJ → MIN → SUG → NIT).
@@ -205,9 +207,16 @@ Per item, **always surface prove-with-test+fix as an offered action** — not ju
 
 Exception — when the user says "run tests now" / "build now" / similar mid-walk, build + run the filtered tests for the in-progress fix immediately, report results, then resume the walk on the user's direction.
 
+**A fix or test commit the reviewer pushes gets the gates an author's would.** On a branch without a plan nothing else checks it, and the next round reviews it as the author's code. Before the push:
+- run `test-diff-sweep.ps1` over the commit's test lines;
+- show each new or changed test's control can disagree ([`evidence-discipline.md`](evidence-discipline.md)): mutate the guarded code and see it go red;
+- for a gate standing for a dependency's behaviour, ask the dependency-version question of [`plan-critic.md`](../agents/plan-critic.md) (*what is it keyed by?*).
+
+(#6014 round 3: MIN019, MIN020 and MIN022 sat in test and fix commits pushed in rounds 1–2: a control that could not disagree, a shared cache key, and a TFM gate moved NET9→NET8 rather than off the TFM.)
+
 **The same batching covers measurements and container-bound work: collect every disposition first, then act.** A `measure` or a `prove-with-test+fix` that needs a provider container is recorded as a disposition and the walk moves on — don't stop to start containers, run the probe, or apply the fix mid-walk, and don't ask for container starts item by item. After the last item, list the collected actions, ask once for every container they need, and run them as one batch with one master control. A cheap local step already in flight (a file-DB run on SQLite / DuckDB / SqlCe / Access) may finish while the walk continues. (#5959 round 4: the maintainer, asked mid-walk to start four containers for parked items — *"better to finish walk and then do tasks that require docker to save time… collect review items replies and then action on them"*.)
 
-**The approval gates that follow the walk are walked the same way.** Committing the fixes, a plan amendment, the merge and push, the PR-body follow-up, `/azp run`, any issue to file, container stops and worktree removal are each one item per turn — draft, recommendation, lettered options — recorded and passed over. Execute them as one batch after the last answer, in dependency order (an issue a test or PR body cites is filed before the commit that cites it). Persist the collected answers to the resume state as they arrive. (#5959 round 4 session 2: *"collect all review items replies interactively like it now written in instructions"*, said of the after-walk queue.)
+**The approval gates that follow the walk are walked the same way.** Committing the fixes, a plan amendment, the merge and push, the PR-body follow-up, `/azp run`, any issue to file, container stops and worktree removal are each one item per turn — draft, recommendation, lettered options — recorded and passed over. Execute them as one batch after the last answer, in dependency order (an issue a test or PR body cites is filed before the commit that cites it). Persist the collected answers to the resume state as they arrive. Before asking the push or `/azp run` gate, check `git rev-list --count HEAD..origin/master`; when behind, ask "merge master, push, trigger" as one item ([`ci-tests.md`](ci-tests.md) → *Sync the branch with `origin/master`*; #6316 asked them apart, `azp-run.ps1` refused the stale head, and a second push followed). (#5959 round 4 session 2: *"collect all review items replies interactively like it now written in instructions"*, said of the after-walk queue.)
 
 At the end of the walk, run the thread-disposition bundle **first** (`post-pr-thread-replies.ps1`), then post the accumulated `accept-for-post` set as one draft review — the same one-pending-review ordering constraint as `submit-all` above (a standalone thread reply 422s while a fresh draft is pending).
 
@@ -244,6 +253,7 @@ Resolve the primary clone from anywhere with `git rev-parse --path-format=absolu
   "pr": { "number": 5791, "title": "…", "url": "…", "headRefName": "…", "baseRefName": "…", "milestone": "…" },
   "reviewedHeadSha": "<the sha the findings were derived from>",
   "scope": "<confirmed scope from the pre-review gate>",
+  "goalCheck": { "verdict", "goal", "rejectCategory", "rescopeTo", "model" },  // review-pr step 3a; null when not run
   "idFloor": { "BLK": 1, "MAJ": 1, "MIN": 5, "SUG": 2, "NIT": 1 },
   "body": "<the assembled review body, verbatim>",
   "findings": [ { "id", "severity", "file", "line", "line_end", "why", "fix", "suggestion", "disposition" } ],

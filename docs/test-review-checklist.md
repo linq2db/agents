@@ -49,7 +49,7 @@ A regression test for a cross-provider bug needs a `[DataSources]` (or `[Include
 
 **Having a provider parameter is not enough — the gate has to match the defect's breadth.** An `[IncludeDataSources(...)]` whitelist on a bug that lives in *shared* code (expression building, the SQL AST, mapping) under-covers by construction, and it reads as deliberate because it names providers. Three checks, all cheap:
 
-- **Compare against the neighbours.** When the same fixture region runs `[DataSources]` over the same model and the same `CreateLocalTable`, a new test in it wants the same, and a narrower gate needs a stated reason.
+- **Compare against the neighbours.** When the same fixture region runs `[DataSources]` over the same model and the same `CreateLocalTable`, a new test in it wants the same, and a narrower gate needs a stated reason. **Narrowed neighbours with no reason line are legacy, not a floor** — the defect's layer decides the gate. (#6442 MIN002: a `ConvertBuilder` fix tested `AllSQLite`-only beside nine unexplained `AllSQLite` `Issue4371*` tests.)
 - **A neighbour's gate is a floor, not a ceiling.** A variant that adds a correlation level or a nested APPLY reaches provider limits its single-level sibling never touches — derive its gates from the provider flags (`IsApplyJoinSupported`, correlated-subquery support) or a run on the emulating providers, not by copying the sibling's list. (#6229: the nested variant needed ClickHouse, YDB, Informix, Oracle 11 and SAP HANA gates its sibling didn't.)
 - **Prefer an existing capability attribute to a hand-written list.** `[InsertOrUpdateDataSources]` (all sources minus ClickHouse / YDB) and the `Tests/Base/Attributes/FeatureSources/` family already encode what a feature needs; a per-file `Feature*` constant, as `Tests/Linq/Update/*WithOutputTests.cs` uses, is the next choice. A bespoke include-list is the last.
 - **Read the constant, don't infer it from its name.** `TestProvName.AllSqlServer2016` is *exactly* SQL Server 2016 ([`TestProvName.cs:166`](../../Tests/Base/TestProvName.cs)); the version-floor constant is `AllSqlServer2016Plus` (`:180`). The same `X` / `XPlus` / `XMinus` trap exists for every version-gated family.
@@ -78,6 +78,8 @@ When a `[DataSources]` test builds a typed `DbDataType` (a custom `Sql.Extension
 
 are flaky in those setups. Flag and propose either a server-side-only comparison (`server local vs server UTC in one query`) or restriction to providers / contexts where the timezone is guaranteed to match.
 
+The opposite trap is an assertion that cannot fail: `ShouldBe` on a `DateTimeOffset` compares the instant only, so a test of `ToOffset` / `ToUniversalTime` / `ToLocalTime` / a zone conversion that checks only equality passes whatever offset comes back. Flag it and ask for a separate `.Offset` assertion (`testing.md` → *Tests that pass but catch nothing*).
+
 ### Identifier-length limits for `CreateLocalTable("name-with-guid")`
 
 Firebird v3 caps identifiers at 31 characters; Oracle at 30 / 128 depending on version; SQL Server at 128. A test-name + GUID combination longer than the smallest provider's limit will fail at table creation on that provider. Either use `TestUtils.GetNext()` for short unique suffixes or let `CreateLocalTable` generate the name (no explicit name argument).
@@ -90,11 +92,11 @@ Firebird v3 caps identifiers at 31 characters; Oracle at 30 / 128 depending on v
 
 ### `Issue<N>` names in a shared feature fixture
 
-A test added to a feature fixture (`Tests/Linq/Linq/<Feature>Tests.cs` etc.) names its models, converters and method for what they are and what they check; the issue appears only as the URL in `[Test(Description = "...")]`. Flag new `Issue<N>`-prefixed types or test names there, and new tests placed inside an existing `#region Issue …` block, as MIN. Existing `Issue<N>*` members are legacy, not a precedent. (#6060) The same goes for an issue-shaped model with its own tables where a shared `Tests/Model` type covers the behaviour (#6109).
+A test added to a feature fixture (`Tests/Linq/Linq/<Feature>Tests.cs` etc.) names its models, converters and method for what they are and what they check; the issue appears only as the URL in `[Test(Description = "...")]`. Flag new types or test names there that carry `Issue<N>` as a prefix or a `_Issue<N>` suffix (#6037: `ViewNamedTable_Issue4831`), and new tests placed inside a `#region Issue …` block, as MIN. Since #6463 no `Issue<N>*` members remain outside the EF `IssueModel`. (#6060) The same goes for an issue-shaped model with its own tables where a shared `Tests/Model` type covers the behaviour (#6109).
 
 ### A new or extended per-issue `Issue<N>Tests.cs` fixture
 
-Tests no longer go in per-issue fixtures. Flag as MIN a PR that adds an `Issue<N>Tests.cs` file — `Tests/Linq/UserTests/Issue<N>Tests.cs` or `Tests/EntityFrameworkCore/Tests/Issue<N>Tests.cs` — or adds tests to an existing one. The fix is to move the tests into the fixture that owns the behaviour they check, or into a new fixture named for that behaviour (`Tests/Linq/<Area>/<Behaviour>Tests.cs`), with the names rules above applied. The catch-all `IssueTests.cs` is not a per-issue fixture and stays allowed. Existing `Issue<N>Tests.cs` files are legacy, not a precedent. (#6058)
+Tests no longer go in per-issue fixtures. Flag as MIN a PR that adds an `Issue<N>Tests.cs` file — `Tests/Linq/UserTests/Issue<N>Tests.cs` or `Tests/EntityFrameworkCore/Tests/Issue<N>Tests.cs`. The fix is to move the tests into the fixture that owns the behaviour they check, or into a new fixture named for that behaviour (`Tests/Linq/<Area>/<Behaviour>Tests.cs`), with the names rules above applied. The EF catch-all `IssueTests.cs` is not a per-issue fixture and stays allowed; none of the old per-issue fixtures remain since #6463. (#6058)
 
 ### `[TestFixture]` doubled on a partial class
 

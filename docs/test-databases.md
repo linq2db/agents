@@ -6,7 +6,7 @@ Reference table mapping every test-provider family to its local-development data
 
 - **Provider family** — the `TestProvName.All<X>` family the test would select with `[IncludeDataSources]`.
 - **Provider IDs** — the strings that appear in `UserDataProviders.json` `Providers` arrays, one per version. Multiple IDs map to one container when the container exposes both the native and managed ADO.NET paths.
-- **Setup script** — Windows `.cmd` under `Data/Setup Scripts/`. Creates + starts the container (destroys any prior instance with the same name). Must be run from that directory: `cd "Data/Setup Scripts" && <script>.cmd`.
+- **Setup script** — Windows `.cmd` under `Data/Setup Scripts/`. Creates + starts the container (destroys any prior instance with the same name). Must be run from that directory — never as a chained `cd … && <script>.cmd`; the single-command form is in [`test-providers`](../skills/test-providers/SKILL.md) (shell rules).
 - **Container name** — the `--name` Docker assigns. Used for `docker ps -a --filter name=<name>` (state query) / `docker start <name>` / `docker stop <name>`. Container scope on this repo is `docker start` / `docker stop` / `docker create` / `docker ps` only — see `agent-rules.md` → *Docker containers: start/stop/create only*.
 - **Image** — the Docker image tag the script pulls. Setup-script success / failure is the authoritative signal for whether the image is cached; do not call `docker image inspect` to pre-check.
 - **Preference rank** — which version `/test-providers` proposes by default when the user asks for that family and hasn't picked a specific version. Lower = preferred.
@@ -115,6 +115,8 @@ No setup needed. Runs against `Microsoft.Data.Sqlite` (provider ID `SQLite.MS`) 
 - **Temp tables follow the database collation only in the contained DB.** On `SqlServer.CS`, tempdb keeps the server's CI collation, so joining a temp table to a CS column fails with `Cannot resolve the collation conflict`. On `SqlServer.Contained` the same join works.
 - **Type names stay case-insensitive under a CS catalog.** `JSON`, `VECTOR(n)`, `SYSNAME`, `NVarChar`, `Sql_Variant`, `GEOGRAPHY` and `HIERARCHYID` all resolve in any casing, so a type-name casing difference is not a CS-catalog bug.
 
+**Orphan temporal history tables accumulate in a long-lived local database.** Temporal-table tests leave `MSSQL_TemporalHistoryFor_<objectid>` history tables behind, and `CreateDatabase` does not drop them, so anything that scaffolds the local `TestData` database (the F# `Tests/FSharp.Scaffold/generate.ps1`, the C# CLI baselines) picks them up as extra entities. Before regenerating, list and drop only the orphans — history tables no live table references (`sys.tables` rows named `MSSQL[_]TemporalHistoryFor[_]%` with no `sys.tables.history_table_id` pointing at them) — with a file-based C# app over `Microsoft.Data.SqlClient` (see [`script-authoring.md`](script-authoring.md) → *Scratch files*). (#5707: four such tables in `sql2022` `TestData`, hit in A-7 and again in review round 2.)
+
 ## PostgreSQL
 
 Postgres images are slim (~150MB) and fast to start, so running multiple dialect versions in parallel is cheap. The recommended default set covers every SQL dialect linq2db emits, with latest on top.
@@ -182,6 +184,8 @@ Oracle 18+ images are large and add very little test value until per-version dia
 
 **The database path differs per container *age*, not per version.** `firebirdsql/firebird` relocated its data directory between image builds: older pulls hold the database at `/var/lib/firebird/data/` (which is what the repo's `DataProviders.json` base defaults still say for 3/4/5), newer pulls at `/firebird/data/`. 2.5 is the `jacobalberty` image and has always used `/firebird/data/`. So recreating *one* container makes the connection string right for it and wrong for its siblings — on 6.5.0, `firebird50` was recreated and `Firebird.3`/`.4` then failed `I/O error during "open" operation for file …`. **`docker ps` tells them apart without `inspect`:** the newer images declare a healthcheck, so a recreated container shows `Up … (healthy)` and an older one shows a bare `Up …`. Fix per container — repoint that connection at the path its image actually uses, or recreate the container to match the connection.
 
+**A new Firebird version's SQL is read from the engine's own `doc/sql.extensions`, then probed — and so is any version claim.** Firebird publishes no release notes before GA: treeless-clone it (`git clone --filter=tree:0 --no-checkout https://github.com/FirebirdSQL/firebird.git`), `git diff origin/v5.0-release origin/master -- doc/`, and confirm each syntax against the snapshot container. Probe a version boundary before it scopes a finding: sub-millisecond `DATEDIFF(millisecond …)` is exact from **3.0**, not 4 (2.5.9 answers `0` over a 0.4 ms gap, 3.0.10 answers `0.4`), though both a docs reading and a linq2db code comment said 4. `isql` is at `/opt/firebird/bin/isql` on `PATH` in `firebirdsql` images but at `/usr/local/firebird/bin/isql` off `PATH` in `jacobalberty`, so a family-agnostic probe extends `PATH` with both. (#5750, the `DATEDIFF` split; 2026-08-20, the `isql` paths.)
+
 ## ClickHouse
 
 | Provider | Provider IDs | Setup script | Container | Image | Pref |
@@ -243,6 +247,15 @@ Canonical sequence for `/test-providers` to bring a non-SQLite provider's contai
 3. After tests finish, if the skill initiated startup during this session, ask the user whether to `docker stop <container>`. Default to **leave running** — the user may want follow-up runs.
 
 Ports are fixed per container and don't need verification — if the container is running, the port is bound. The host:guest mapping isn't listed in this doc; read the `-p <host>:<guest>` flag in the container's `Data/Setup Scripts/<script>.cmd` if you need the number (the connection strings in `UserDataProviders.json` / `DataProviders.json` already carry it).
+
+**A bound port is not a ready server.** Probe readiness without `docker exec`, which is outside the agent's container scope:
+
+| Container | Probe |
+|---|---|
+| `clickhouse` | HTTP `SELECT version()` on 8123 (see the ClickHouse section) |
+| `mysql` | open a TCP connection to 3306 and read: a ready server sends its greeting packet first |
+| `pgsql*` | TCP connect on the container's port, then a few seconds' grace |
+| `oracle23` | `docker ps --filter name=oracle23` status reads `(healthy)` (the image has a healthcheck; about a minute) |
 
 ## Session-started containers — tracked only if the hooks are wired
 

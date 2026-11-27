@@ -58,7 +58,11 @@ param(
     [string] $Section,
     [string] $Match,
     [int] $Context = 240,
-    [int] $MaxLineChars = 1500
+    [int] $MaxLineChars = 1500,
+
+    # Directory holding <key>/plan.md. Defaults to the corpus plans/ folder. Embargoed work keeps its plan in a
+    # gitignored folder instead (work-plan SKILL -> Embargoed work), because the corpus is public.
+    [string] $PlansRoot
 )
 
 Set-StrictMode -Version Latest
@@ -69,7 +73,7 @@ $ErrorActionPreference = 'Stop'
 $global:ScriptBaseName = 'work-plan'
 
 $CorpusRoot   = (Resolve-Path "$PSScriptRoot/..").Path
-$PlansRoot    = Join-Path $CorpusRoot 'plans'
+$PlansRoot    = if ($PlansRoot) { [IO.Path]::GetFullPath($PlansRoot) } else { Join-Path $CorpusRoot 'plans' }
 $TemplatePath = Join-Path $CorpusRoot 'docs/work-plan-template.md'
 
 # ---------------------------------------------------------------- helpers
@@ -84,6 +88,37 @@ function Get-CurrentBranch {
     $r = Invoke-Process -FilePath 'git' -ArgumentList @('-C', $RepoRoot, 'rev-parse', '--abbrev-ref', 'HEAD')
     if (-not $r.ok) { return $null }
     return $r.stdout.Trim()
+}
+
+# The fold-in check reads the plan's branch, which the clone it runs from need not have checked out: run from the
+# primary clone, HEAD is master (#5708 round-4 ledger: the check named a master commit). An explicit -Head wins;
+# otherwise the worktree that has the plan's Branch checked out, then the branch ref itself.
+function Resolve-PlanBranchHead {
+    param([string] $RepoRoot, [string[]] $Lines)
+    if ([string]::IsNullOrWhiteSpace($RepoRoot)) { return $null }
+    $planBranch = $null
+    foreach ($l in $Lines) { if ($l -match '\*\*Branch:\*\*\s*([^\s`]+)') { $planBranch = $Matches[1]; break } }
+    if ($Head -ne 'HEAD' -or [string]::IsNullOrWhiteSpace($planBranch) -or (Get-CurrentBranch -RepoRoot $RepoRoot) -eq $planBranch) {
+        return [pscustomobject]@{ root = $RepoRoot; head = $Head; branch = $planBranch; missing = $false }
+    }
+    $wt = Invoke-Process -FilePath 'git' -ArgumentList @('-C', $RepoRoot, 'worktree', 'list', '--porcelain')
+    if ($wt.ok) {
+        $path = $null
+        foreach ($w in ($wt.stdout -split "`n")) {
+            $w = $w.Trim()
+            if ($w.StartsWith('worktree ')) { $path = $w.Substring(9) }
+            elseif ($w -eq "branch refs/heads/$planBranch" -and $path) {
+                return [pscustomobject]@{ root = $path; head = 'HEAD'; branch = $planBranch; missing = $false }
+            }
+        }
+    }
+    foreach ($ref in @("refs/heads/$planBranch", "refs/remotes/origin/$planBranch")) {
+        $v = Invoke-Process -FilePath 'git' -ArgumentList @('-C', $RepoRoot, 'rev-parse', '--verify', '--quiet', $ref)
+        if ($v.ok -and -not [string]::IsNullOrWhiteSpace($v.stdout)) {
+            return [pscustomobject]@{ root = $RepoRoot; head = $ref; branch = $planBranch; missing = $false }
+        }
+    }
+    return [pscustomobject]@{ root = $RepoRoot; head = $Head; branch = $planBranch; missing = $true }
 }
 
 function ConvertTo-Key {
@@ -391,12 +426,20 @@ function Invoke-Validate {
             $byAmendment = [regex]::Matches($row, '\bA-\d+\b') | Where-Object { $amendDates[$_.Value] -ge '2026-10-21' }
             if ($byAmendment) { $errors += $msg } else { $warnings += $msg }
         }
+        # work-plan.md -> P9 G-01: a family left to CI needs its reason; "every other provider (CI)" names none
+        # (#5969 A-13: Firebird had a stopped container and went red on the next review's CI).
+        elseif ($row -match '(?i)\bevery other provider\b[^—]*\bCI\b') {
+            $msg = "P8 : row leaves 'every other provider' to CI -- name the container providers left out and why (work-plan.md -> P9 G-01) -- $row"
+            $byAmendment = [regex]::Matches($row, '\bA-\d+\b') | Where-Object { $amendDates[$_.Value] -ge '2026-11-17' }
+            if ($byAmendment) { $errors += $msg } else { $warnings += $msg }
+        }
     }
 
     # P9 gate results.
     $p9 = Get-Block -Blocks $blocks -Id 'P9'
     foreach ($row in (Get-BlockRows -Block $p9)) {
-        if ($row -notmatch 'G-\d+') { continue }
+        # Only a bullet that opens with a gate id carries a result; a wrapped continuation line citing a gate is prose.
+        if ($row -notmatch '^-\s+[`*]*G-\d+') { continue }
         if ($row -match '\(pending\)') {
             # work-plan.md -> P9: a gate left with no result is a fail, not an omission.
             if ($Done) { $errors += "P9 : gate still pending at the exit check -- $row" }
@@ -444,7 +487,21 @@ function Invoke-Validate {
         }
         $ids -join ' '
     })
+    # A plan whose product is test coverage (work-plan.md -> "On a plan whose product is test coverage"): P6 edits
+    # Tests/ and nothing under Source/, and a P2 criterion says a regression turns a test red. Its tests are worth
+    # only the reds they can produce, so the mutation checks below are errors at every validate there, not only at
+    # -Done, and reconcile forwards the P9 ones (#6037 round 2: two P8-named mutations stood unrun for six weeks
+    # behind a warning). Corpus-only and CI-only plans edit no Tests/ and stay out.
+    $p2Block      = Get-Block -Blocks $blocks -Id 'P2'
+    $p6EditRows   = @(if ($null -ne $p6) { $p6.lines | Where-Object { $_ -match '^-\s+(?:\*\*)?E-\d+' } })
+    $coveragePlan = $p6EditRows.Count -gt 0 -and
+        @($p6EditRows | Where-Object { $_ -match '\bSource/' }).Count -eq 0 -and
+        @($p6EditRows | Where-Object { $_ -match '\bTests/' }).Count -gt 0 -and
+        $null -ne $p2Block -and (@($p2Block.lines) -join "`n") -match '(?i)\bturns?\b[^.\n]{0,60}\bred\b'
     if ($g01 -match '\b(pass|fail)\b' -and $g01 -notmatch '\(pending\)') {
+        if ($coveragePlan -and $g01 -match '(?i)\bnot mutation-proven\b') {
+            $errors += "P9 : G-01 waives mutation proof in one line ('not mutation-proven') on a coverage plan -- record each TO-n's red (work-plan.md -> P8 proof modes)"
+        }
         foreach ($row in (Get-BlockRows -Block $p8)) {
             if ($row -notmatch '^-\s*[*_]{0,2}(TO-\d+[a-z]?)') { continue }
             $to = $Matches[1]
@@ -456,7 +513,8 @@ function Invoke-Validate {
 
         # A mutation P8 names must have a recorded red in G-01: a named mutation nobody ran is a claim, not a
         # control (work-plan.md -> "A control obligation records the mutation").
-        $mutationRx = '[Mm]utations?\s+(?:"([^"]+)"|`([^`]+)`(?:\s*(?:\u2192|->)\s*`([^`]+)`)?)'
+        # both "mutation `x`" and "mutation: `x`" occur in plans (#6037 used only the colon form)
+        $mutationRx = '[Mm]utations?:?\s+(?:"([^"]+)"|`([^`]+)`(?:\s*(?:\u2192|->)\s*`([^`]+)`)?)'
         $waiverBlock = Get-Block -Blocks $blocks -Id 'P10'
         $waiverRows  = if ($null -ne $waiverBlock) { @($waiverBlock.lines) } else { @() }
         foreach ($row in (Get-BlockRows -Block $p8)) {
@@ -471,7 +529,7 @@ function Invoke-Validate {
                 $waived = @($waiverRows | Where-Object { $_ -match $toRx -and $_.IndexOf($name, [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0
                 if ($seen.Add($name) -and -not $waived -and $g01.IndexOf($name, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
                     $msg = "P9 : G-01 records no run of $to's mutation '$name' -- name the red it produced, or drop the claim"
-                    if ($Done) { $errors += $msg } else { $warnings += $msg }
+                    if ($Done -or $coveragePlan) { $errors += $msg } else { $warnings += $msg }
                 }
             }
         }
@@ -479,27 +537,67 @@ function Invoke-Validate {
         # A `proof: control` obligation needs its red on record even when P8 names the mutation in prose, which the
         # check above cannot see, and a G-01 row that itself says the run is missing is not a pass. #6151: TO-9 read
         # "pass; the mutation run is not recorded", and its mutant was later measured green.
-        $g01Lines = @($g01 -split "`r?`n")
+        # one entry per bullet, continuation lines folded in: a red-arm note wrapped onto the next line belongs to
+        # the TO-n its bullet names (#5956: a "not run" on a continuation line slipped past this check)
+        $g01Lines = @()
+        foreach ($l in @($g01 -split "`r?`n")) {
+            if ($g01Lines.Count -eq 0 -or $l -match '^\s*-\s') { $g01Lines += $l }
+            else { $g01Lines[$g01Lines.Count - 1] += ' ' + $l.Trim() }
+        }
         foreach ($row in (Get-BlockRows -Block $p8)) {
             if ($row -notmatch '^-\s*[*_]{0,2}(TO-\d+[a-z]?)') { continue }
             $to = $Matches[1]
             if ($row -match '(?i)proof:\s*characterization' -and $row -match '(?i)\bseparates:') {
                 $warnings += "P8 : $to is proof: characterization but keeps a separates: clause -- a characterization separates nothing; find an input that does, or drop the clause"
             }
+            if ($coveragePlan -and $row -match '(?i)proof:\s*characterization' -and $row -notmatch '(?i)\bmutat') {
+                $errors += "P8 : $to is proof: characterization on a coverage plan but names no mutation -- name the generator / harness change it must catch, and record its red in G-01"
+            }
             if ($row -notmatch '(?i)proof:\s*control') { continue }
             $toRx   = "(?<![\w-])$([regex]::Escape($to))(?!\w)"
             $joined = (@($g01Lines | Where-Object { $_ -match $toRx }) -join ' ')
-            if ($joined.Length -gt 0 -and ($joined -match '(?i)\bnot (recorded|run)\b' -or $joined -notmatch '(?i)\b(red|mutant|mutation)')) {
+            # "not run" counts only inside the clause naming this TO (up to the next ';' or sentence end): a
+            # summary line naming several TOs often says another provider was not run (#6277 A-8, TO-78).
+            $clauses = (@([regex]::Matches($joined, "$toRx[^;]*?(?=;|\.\s|$)") | ForEach-Object { $_.Value }) -join ' ')
+            # ...except in the TO's own bullet, where every clause is about it: `proof: control; mutation (…) not
+            # run` hid twenty unrun controls behind the ';' (#6037 G-01 round 3)
+            $ownRx  = "^\s*-\s*[*_]{0,2}$([regex]::Escape($to))(?!\w)"
+            $ownGap = @($g01Lines | Where-Object { $_ -match $ownRx -and $_ -match '(?i)\bnot (recorded|run)\b' }).Count -gt 0
+            if ($joined.Length -gt 0 -and ($ownGap -or $clauses -match '(?i)\bnot (recorded|run)\b' -or $joined -notmatch '(?i)\b(red|mutant|mutation)')) {
                 $msg = "P9 : $to is proof: control but its G-01 row records no red mutant run -- run the mutation and record the red"
                 if ($Done) { $errors += $msg } else { $warnings += $msg }
             }
         }
 
         # A sweep hit on branch test code is a branch finding (definition-of-done.md), not a deferral. #6151: G-01
-        # recorded a one-line chain as "review item" and passed; review then raised it.
-        if (@($g01Lines | Where-Object { $_ -match 'test-diff-sweep' -and $_ -match '(?i)review item' }).Count -gt 0) {
-            $msg = "P9 : G-01's test-diff-sweep line leaves a hit as 'review item' -- fix it on the branch, or record why it is not a layout hit"
+        # recorded a one-line chain as "review item" and passed; review then raised it. #5969: the same deferral
+        # reworded ("open, dispositioned in the round-1 review walk") passed the literal match, and five of the
+        # round's nine findings were defects the plan had recorded and handed to the review this way. #5708: "the
+        # rest predate A-19 and are dispositioned in A-19" passed, and A-19 had named its own 84 chains review items.
+        $deferralRx = '(?i)\breview items?\b|\breview walk\b|\bopen for the review\b|\bcarried to (the )?(round-\d+ )?review\b|\bleft (open )?for (the )?review\b|\bdispositioned in (the (round-\d+ )?review|A-\d+)\b'
+        # "cleared" passes only with the disposition it cites (a review finding id or the user's call), and never on
+        # a "re-indent" reason: a re-indented line is PR-modified (review-conventions.md). #5969 round 4: "cleared in
+        # round 1 (re-indents / no chain)" carried two real chains through three amendments.
+        $citedRx    = '\b(BLK|MAJ|MIN|SUG|NIT)\d{3}\b|(?i)\buser\b'
+        $deferred   = @($g01Lines | Where-Object {
+            $_ -match $deferralRx -and (
+                $_ -notmatch '(?i)\b(fixed|cleared|resolved)\b' -or
+                $_ -match '(?i)\bre-?indent' -or
+                ($_ -match '(?i)\bcleared\b' -and $_ -notmatch '(?i)\b(fixed|resolved)\b' -and $_ -notmatch $citedRx))
+        })
+        if ($deferred.Count -gt 0) {
+            $msg = "P9 : G-01 hands an open item to the review ('$(($deferred[0] -replace '\s+', ' ').Substring(0, [Math]::Min(80, ($deferred[0] -replace '\s+', ' ').Length)))…') -- fix it on the branch, give it a TO-n, or record why it is not a finding"
             if ($Done) { $errors += $msg } else { $warnings += $msg }
+        }
+        # The same deferral in an amendment or a critic round is warned, not refused: P12 keeps round history, and
+        # an objection recorded open there may have been answered by a later round.
+        foreach ($blockId in 'P11', 'P12') {
+            $blk = Get-Block -Blocks $blocks -Id $blockId
+            if ($null -eq $blk) { continue }
+            $hits = @($blk.lines | Where-Object { $_ -match $deferralRx -and $_ -notmatch '(?i)\b(fixed|cleared|resolved|answered)\b' })
+            if ($hits.Count -gt 0) {
+                $warnings += "$($blockId) : $($hits.Count) line(s) hand an item to the review rather than to a TO-n, a P7 deferred: row or P10 (work-plan.md) -- e.g. '$((($hits[0] -replace '\s+', ' ').Trim()).Substring(0, [Math]::Min(80, (($hits[0] -replace '\s+', ' ').Trim()).Length)))…'"
+            }
         }
 
         # An analyzer edit-point owes a per-branch fixture census with a denominator (work-plan.md). #6151: two
@@ -524,6 +622,73 @@ function Invoke-Validate {
             [regex]::Matches(($p11Block.lines -join "`n"), '(?m)^-\s+(?:\*\*)?A-\d+\s*\((\d{4}-\d{2}-\d{2})') |
                 Where-Object { $_.Groups[1].Value -gt '2026-10-28' }).Count -gt 0
         if ($Done -or $lateAmendment) { $errors += $msg } else { $warnings += $msg }
+    }
+
+    # A sweep scoped to one amendment's delta never sees an earlier amendment's tests, and a hit handed to the
+    # review instead of fixed is a known defect shipped. #6111: every sweep ran with -Base <amendment sha> or
+    # -Base HEAD, so A-4's chain sat unswept until A-12, which recorded it as a review item (round 3 NIT002/NIT003).
+    if ($g01Rows.Count -gt 0 -and $p6TestRows.Count -gt 0 -and $g01 -match 'test-diff-sweep') {
+        $p11ForSweep = Get-Block -Blocks $blocks -Id 'P11'
+        $sweepTexts  = @($g01) + @(if ($null -ne $p11ForSweep) { $p11ForSweep.lines | Where-Object { $_ -match '(?i)\bconventions:' } })
+        $narrowBase  = @($sweepTexts | Where-Object { $_ -match '(?i)test-diff-sweep[^\n]*-Base\s+(?!origin/master\b)[^\s`]+' })
+        if ($narrowBase.Count -gt 0) {
+            $warnings += "P9 : a test-diff-sweep record uses a -Base other than the merge base -- on a planned branch sweep origin/master...HEAD so earlier amendments' tests are covered"
+        }
+        # A hit waived as older than the amendment is the same deferral (definition-of-done.md: never waived as
+        # "outside this plan"). #5913 A-8: "they predate A-8 and are not touched by it" set 57 chains aside; review NIT002.
+        $deferred = @($sweepTexts | Where-Object { $_ -match '(?i)(named|carried|deferred|left) as (?:a )?review items?|\bpredate[sd]?\s+(A-\d+|this amendment|the amendment)\b|\bnot touched by (it|this amendment|A-\d+)\b|\boutside (this|the) (plan|amendment)\b' })
+        if ($deferred.Count -gt 0) {
+            $msg = "P9 : a test-diff-sweep hit is recorded as a review item instead of fixed -- fix it on the branch or record why it is not a violation"
+            if ($Done) { $errors += $msg } else { $warnings += $msg }
+        }
+    }
+
+    # A doc edit-point restates D-n contract points; G-03 recorded as "docs present" checks none of them.
+    # #6111: G-03 was recorded once at approval and never re-derived through eleven amendments, so D-5's
+    # "beyond seven, use the anonymous form" never reached the docs (round 3 SUG008). Warn only.
+    $p6DocRows = @(if ($null -ne $p6) { $p6.lines | Where-Object { $_ -match '^-\s+(?:\*\*)?E-\d+' -and $_ -match '(?i)XML doc|<summary>|<remarks>|\bremarks\b|<exception>' } })
+    if ($p6DocRows.Count -gt 0) {
+        $g03Rows = @()
+        $inG03   = $false
+        foreach ($row in (Get-BlockRows -Block $p9)) {
+            if ($row -match '^-\s*[*_]{0,2}G-(\d+)') { $inG03 = ($Matches[1] -eq '03') }
+            if ($inG03) { $g03Rows += $row }
+        }
+        $g03 = $g03Rows -join "`n"
+        if ($g03Rows.Count -gt 0 -and $g03 -notmatch '\b(?:D|A)-\d+\b') {
+            $warnings += "P9 : P6 has doc edit-points but G-03 names no D-n / A-n contract point -- record which documented contracts the docs were checked against"
+        }
+    }
+
+    # The latest G-01 sweep record names every category test-diff-sweep.ps1 reports, zeros included. #5969 round 3:
+    # the records listed chains and narrowed sets while the sweep flagged a type-only Shouldly gate under
+    # typeOnlyShouldlyGates, and the gate survived two review rounds. The category list is read from the sweep
+    # script's output block, so a new category is enforced without editing this check. Only records belonging to
+    # an amendment dated from 2026-11-16, when the check landed, are held to it.
+    $sweepScript = Join-Path $PSScriptRoot 'test-diff-sweep.ps1'
+    if ($g01Rows.Count -gt 0 -and (Test-Path -LiteralPath $sweepScript)) {
+        $outBlock = [regex]::Match([System.IO.File]::ReadAllText($sweepScript), '(?s)\[ordered\]@\{(.*?)\}\s*\|\s*ConvertTo-Json')
+        $sweepCats = @(if ($outBlock.Success) {
+            [regex]::Matches($outBlock.Groups[1].Value, '(?m)^\s*(\w+)\s*=\s*@\(') | ForEach-Object { $_.Groups[1].Value }
+        })
+        $sweepRecs = @()
+        foreach ($l in @($g01 -split "`r?`n")) {
+            if ($sweepRecs.Count -eq 0 -or $l -match '^\s*-\s') { $sweepRecs += $l }
+            else { $sweepRecs[$sweepRecs.Count - 1] += ' ' + $l.Trim() }
+        }
+        $sweepRecs = @($sweepRecs | Where-Object { $_ -match 'test-diff-sweep' })
+        if ($sweepCats.Count -gt 0 -and $sweepRecs.Count -gt 0) {
+            $last    = $sweepRecs[$sweepRecs.Count - 1]
+            $p11Text = (@((Get-Block -Blocks $blocks -Id 'P11').lines) -join "`n")
+            $aDate   = if ($last -match '^\s*-\s+(A-\d+)\b' -and $p11Text -match "(?m)^-\s+(?:\*\*)?$($Matches[1])\s*\((\d{4}-\d{2}-\d{2})") { $Matches[1] } else { $null }
+            if ($null -ne $aDate -and $aDate -ge '2026-11-16') {
+                $missing = @($sweepCats | Where-Object { $last -notmatch "\b$_\b" })
+                if ($missing.Count -gt 0) {
+                    $msg = "P9 : the latest G-01 test-diff-sweep record omits categories $($missing -join ', ') -- cite every category the sweep reports, zeros included"
+                    if ($Done) { $errors += $msg } else { $warnings += $msg }
+                }
+            }
+        }
     }
 
     # P10 entries need a reason.
@@ -566,8 +731,11 @@ function Invoke-Validate {
         $entries = @()
         $current = $null
         foreach ($l in $p11.lines) {
-            # bold optional: most plans write `- A-n (date, note) —`, which a bold-only match skipped entirely
-            if ($l -match '^-\s+(?:\*\*)?(A-\d+)') {
+            # bold optional: most plans write `- A-n (date, note) —`, which a bold-only match skipped entirely.
+            # Long plans write `### A-n — <title> (date, …)`, which the bullet-only match skipped: every P11 check
+            # below was blind to #5956's A-24..A-27, and A-26 reached review with no re-derives: line and no critic
+            # round; round 3's three findings all came from it.
+            if ($l -match '^(?:-\s+(?:\*\*)?|#{3,6}\s+)(A-\d+)\b') {
                 if ($null -ne $current) { $entries += $current }
                 $current = [ordered]@{ id = $Matches[1]; text = $l }
             }
@@ -660,6 +828,19 @@ function Invoke-Validate {
             if (& $isError $e $trigger '2026-10-19') { $errors += $msg } else { $warnings += $msg }
         }
 
+        # "D-1..D-3 stand" on an amendment that adds edit-points leaves the new E-n with no failure-mode or reach line
+        # for the critic to attack (#6277 A-2: three of review round 4's four findings sat in its E-8/E-9). Such an
+        # amendment needs a P5 decision that names it. Warn only: some edit-points genuinely fall under an existing D-n.
+        $p5Text = (Get-Block -Blocks $blocks -Id 'P5')
+        $p5Text = if ($null -ne $p5Text) { $p5Text.lines -join "`n" } else { '' }
+        foreach ($e in $entries) {
+            if (-not (& $addsEditPoints $e) -and $e.text -notmatch '\bE-\d+\b') { continue }
+            if ($e.text -notmatch '(?i)\bD-\d+(\s*(\.\.|-|–)\s*D-\d+)?\s+stands?\b') { continue }
+            if ($p5Text -match "\b$([regex]::Escape($e.id))\b") { continue }
+
+            $warnings += "P11 : $($e.id) adds edit-points but says the existing decisions stand, and no P5 decision names it -- give a new predicate its own D-n (chosen / failure mode / reach)"
+        }
+
         # An amendment can change a planned mechanism without P6 citing it: it carries a `re-derives:` line, names an
         # E-n in its own text, or names a P6 file by bare file name. #6157 A-9 did all three, no critic round named it,
         # and both of review round 2's majors sat in what it changed. Errors from 2026-11-03; older entries warn.
@@ -695,10 +876,43 @@ function Invoke-Validate {
                 $trigger = 'tests'
             }
             if (-not $trigger) { continue }
-            if ($e.text -match '(?i)\bconventions:') { continue }
+            if ($e.text -match '(?i)\bconventions:') {
+                # A conventions: line that cites no sweep ("held by hand") is not the record. #6111 A-7 added two
+                # one-line chains under such a line; the review found them (round 3 NIT002). Errors from 2026-11-22.
+                $convLine = [regex]::Match($e.text, '(?im)\bconventions:[^\n]*').Value
+                if ($convLine -notmatch 'test-diff-sweep') {
+                    $msg = "P11 : $($e.id) has a conventions: line that cites no test-diff-sweep.ps1 run -- run the sweep and cite its counts per category"
+                    if (& $isError $e $trigger '2026-11-22') { $errors += $msg } else { $warnings += $msg }
+                }
+                # A count of narrowed sets "without a reason" waved through with one blanket explanation hides the
+                # real misses among them. #6111 A-13: "40 narrowed sets without a reason … multi-line signatures"
+                # covered two SQLite-only tests with no reason at all (round 4 NIT004; rounds 1-2 MIN004 / MIN007).
+                # Each hit must be named, so fewer test names than the count fails. Errors from 2026-11-27.
+                $narrowed = [regex]::Match($convLine, '(?i)\b(\d+)\s+narrowed sets?\b[^;]*?\bwithout (?:a )?reason')
+                if ($narrowed.Success -and [int]$narrowed.Groups[1].Value -gt 0) {
+                    $named = @([regex]::Matches($convLine, '`([A-Z][A-Za-z0-9_]+)`') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+                    if ($named.Count -lt [int]$narrowed.Groups[1].Value) {
+                        $msg = "P11 : $($e.id) records $($narrowed.Groups[1].Value) narrowed set(s) without a reason but names $($named.Count) test(s) -- give each hit's reason on the line above its attribute, or list each test by name with the reason it already has"
+                        if (& $isError $e $trigger '2026-11-27') { $errors += $msg } else { $warnings += $msg }
+                    }
+                }
+                continue
+            }
 
             $msg = "P11 : $($e.id) adds test edit-points ($(& $because $trigger)) but has no conventions: line -- record the Test layout embed and the sweep of the branch's test diff"
             if (& $isError $e $trigger '2026-10-19') { $errors += $msg } else { $warnings += $msg }
+        }
+
+        # An amendment that fixes a master bug here changes behaviour outside the feature, so P3's user-visible
+        # deltas list must change with it. #6111: A-3 … A-6 each took "fix it here" without re-deriving P3, which stayed
+        # false until A-12 (round 3 SUG011). Warn only, from 2026-11-22.
+        foreach ($e in $entries) {
+            if ($e.text -notmatch '(?i)master bug|fix it here|fixes? (?:it )?here\b') { continue }
+            $dated = [regex]::Match($e.text, '\((\d{4}-\d{2}-\d{2})[,)]')
+            if (-not ($dated.Success -and $dated.Groups[1].Value -ge '2026-11-22')) { continue }
+            $reLine = [regex]::Match($e.text, '(?im)re-derives:[^\n]*').Value
+            if ($reLine -match '\bP3\b') { continue }
+            $warnings += "P11 : $($e.id) fixes a master bug here but its re-derives: line does not name P3 -- add the behaviour change to P3's user-visible deltas"
         }
 
         # An amendment answering a review finding fixes the instance it was shown unless it enumerates the class
@@ -735,7 +949,9 @@ function Invoke-Validate {
             # markdown-heading round (`### Round 1 — <scope> — weak (note)`) after the heading's last dash. Heading
             # rounds used to fall through to the any-line scan, which read `holds` from "census holds" (#5906). The
             # highest-numbered round wins, not the last in file order: rounds are not always appended.
-            $rounds   = @($p12.lines | Where-Object { $_ -match '^(\*\*|#{2,6}\s+)Round \d+' })
+            # Verdict-first rounds (`weak — round 3 (delta A-4), …`) are the third shape (#5969: eight rounds, read as
+            # `holds` and then `refuted` from prose while the last round was `weak`).
+            $rounds   = @($p12.lines | Where-Object { $_ -match '^(\*\*|#{2,6}\s+)Round \d+' -or $_ -match '^`?(holds|weak|refuted)`?\s*[—-]+\s*round \d+' })
             $topRound = -1
             foreach ($l in $rounds) {
                 $null = $l -match 'Round (\d+)'
@@ -743,6 +959,7 @@ function Invoke-Validate {
                 $v    = $null
                 if     ($l -match '^\*\*Round \d+[^*]*[—-]\s*`?(holds|weak|refuted)\b')           { $v = $Matches[1] }
                 elseif ($l -match '^#{2,6}\s+Round \d+.*[—-]\s*`?(holds|weak|refuted)\b[^—]*$')   { $v = $Matches[1] }
+                elseif ($l -match '^`?(holds|weak|refuted)`?\s*[—-]+\s*round \d+')                  { $v = $Matches[1] }
                 if ($null -ne $v -and $n -ge $topRound) { $verdict = $v; $topRound = $n }
             }
             if ($rounds.Count -ge 2) {
@@ -789,16 +1006,23 @@ function Invoke-Validate {
 
     # Edit-point commits after the last critic-reviewed commit. A critic objection folded in after the verdict is
     # design no critic attacked, and it gets no A-n of its own (#5959 round 7: all four code findings sat in two
-    # such fold-ins). Implementation commits look the same to git, so this lists them for the reader rather than
-    # failing; work-plan.md -> P12 says how to record each one.
-    if ($null -ne $p12 -and -not [string]::IsNullOrWhiteSpace($RepoRoot)) {
+    # such fold-ins; #5708 round 4: six of thirteen). Implementation commits look the same to git, so each one must
+    # be named in P12 -- under the round whose delta it answers, or as "not re-attacked: `<sha>`" -- and an unnamed
+    # one fails -Done; work-plan.md -> P12 says how to record each one.
+    $foldIn = if ($null -ne $p12) { Resolve-PlanBranchHead -RepoRoot $RepoRoot -Lines $lines } else { $null }
+    if ($null -ne $p12 -and $null -ne $foldIn -and $foldIn.missing) {
+        $warnings += "P12 : the fold-in check found no worktree or ref for the plan's branch $($foldIn.branch) -- pass -RepoRoot <worktree> or -Head <ref>"
+    }
+    if ($null -ne $p12 -and $null -ne $foldIn -and -not $foldIn.missing) {
+        $foldRoot = $foldIn.root
+        $foldHead = $foldIn.head
         # Rounds are not always appended, so the reviewed commit is the newest backticked sha by commit date, not the
         # last one in file order (#6197: rounds were prepended and the oldest round's sha was picked).
         $reviewedSha  = $null
         $reviewedTime = [long]-1
         $shas = @($p12.lines | ForEach-Object { [regex]::Matches($_, '`([0-9a-f]{7,40})`') | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)
         foreach ($sha in $shas) {
-            $t = Invoke-Process -FilePath 'git' -ArgumentList @('-C', $RepoRoot, 'log', '-1', '--format=%ct', $sha, '--')
+            $t = Invoke-Process -FilePath 'git' -ArgumentList @('-C', $foldRoot, 'log', '-1', '--format=%ct', $sha, '--')
             if ($t.ok -and $t.stdout.Trim() -match '^\d+$' -and [long]$t.stdout.Trim() -gt $reviewedTime) {
                 $reviewedTime = [long]$t.stdout.Trim()
                 $reviewedSha  = $sha
@@ -815,10 +1039,16 @@ function Invoke-Validate {
             $paths = @($p6ForPaths.lines | ForEach-Object { [regex]::Matches($_, '`((?:Source|Tests)/[^`:\s]+)') | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)
         }
         if ($null -ne $reviewedSha -and $paths.Count -gt 0) {
-            $r = Invoke-Process -FilePath 'git' -ArgumentList (@('-C', $RepoRoot, 'log', '--format=%h', "$reviewedSha..$Head", '--') + $paths)
+            # The branch's own commits only: a master merge and the commits it brings in are not fold-ins.
+            $r = Invoke-Process -FilePath 'git' -ArgumentList (@('-C', $foldRoot, 'log', '--first-parent', '--no-merges', '--format=%H', "$reviewedSha..$foldHead", '--') + $paths)
             if ($r.ok -and -not [string]::IsNullOrWhiteSpace($r.stdout)) {
-                $after = @($r.stdout -split "`n" | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
-                $warnings += "P12 : $($after.Count) edit-point commit(s) after the last critic-reviewed commit $reviewedSha ($($after -join ', ')) -- a fold-in of a critic objection needs a delta round; implementation of an approved A-n needs none"
+                $after   = @($r.stdout -split "`n" | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
+                $unnamed = @($after | Where-Object { $full = $_; -not ($shas | Where-Object { $full.StartsWith($_) }) } | ForEach-Object { $_.Substring(0, 9) })
+                if ($unnamed.Count -gt 0) {
+                    $msg = "P12 : $($unnamed.Count) edit-point commit(s) after the last critic-reviewed commit $reviewedSha are named nowhere in P12 ($($unnamed -join ', ')) -- " +
+                           'name each under the round whose delta answers it, or as "not re-attacked: `<sha>`"; a fold-in of a critic objection needs a delta round'
+                    if ($Done) { $errors += $msg } else { $warnings += $msg }
+                }
             }
         }
     }
@@ -856,12 +1086,24 @@ function Invoke-Validate {
     if (-not $ok) { exit 1 }
 }
 
+function Expand-BraceList {
+    param([string] $Token)
+
+    $m = [regex]::Match($Token, '\{([^{}]*,[^{}]*)\}')
+    if (-not $m.Success) { return @($Token) }
+
+    $head = $Token.Substring(0, $m.Index)
+    $tail = $Token.Substring($m.Index + $m.Length)
+    return @($m.Groups[1].Value.Split(',') | ForEach-Object { Expand-BraceList ($head + $_.Trim() + $tail) })
+}
+
 # Every path-like backticked token in a P6 row, so one E-n may list several files. A row with
 # none falls back to its first backticked token, which is what this used to read for every row.
 function Get-RowPaths {
     param([string] $Row)
 
-    $tokens = @([regex]::Matches($Row, '`([^`]+)`') | ForEach-Object { $_.Groups[1].Value })
+    # a `{a,b}` brace list names several paths; -Reconcile matches literal paths only (#5956: 98 false "unplanned")
+    $tokens = @([regex]::Matches($Row, '`([^`]+)`') | ForEach-Object { Expand-BraceList $_.Groups[1].Value })
     $paths  = @($tokens | Where-Object { $_ -match '/' -or $_ -match '^[\w.\-]+\.(cs|csproj|fsproj|vbproj|props|targets|json|md|slnx|slnf|txt|yml|yaml|ps1|xml)(:.*)?$' })
     if ($paths.Count -gt 0) { return $paths }
     if ($tokens.Count -gt 0) { return @($tokens[0]) }
@@ -995,12 +1237,24 @@ function Invoke-Reconcile {
         $hit = $false
         foreach ($a in $authorized) {
             if ($a -eq '') { continue }
-            if ($f -eq $a -or $f.EndsWith($a) -or $a.EndsWith($f) -or $f.StartsWith($a.TrimEnd('*'))) { $hit = $true; break }
+            # a `**` glob (`Tests/X/**/File.fs`) matches nested paths (#5707: 7 goldens false "unplanned")
+            if ($f -eq $a -or $f.EndsWith($a) -or $a.EndsWith($f) -or $f.StartsWith($a.TrimEnd('*')) -or
+                ($a.Contains('*') -and $f -like ($a -replace '\*\*/', '*'))) { $hit = $true; break }
         }
         if ($hit) { $matched += $f } else { $unplanned += $f }
     }
 
-    $ok = ($unplanned.Count -eq 0)
+    # The file check cannot see an amendment that skipped its own obligations (no conventions: line, no critic
+    # round, no sweep counts); validate reports them, but nothing ran validate before a push (#6037: A-7's three
+    # validate errors stood while its merge commit was pushed). Carry validate's P9/P11 errors here.
+    $planErrors = @()
+    $v = Invoke-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-File', $PSCommandPath, '-Action', 'validate', '-Key', $PlanKey)
+    if ($v.stdout) {
+        $parsed = $v.stdout | ConvertFrom-Json -ErrorAction SilentlyContinue
+        if ($parsed) { $planErrors = @($parsed.errors | Where-Object { $_ -match '^P(9|11) :' }) }
+    }
+
+    $ok = ($unplanned.Count -eq 0 -and $planErrors.Count -eq 0)
     Write-JsonOutput ([ordered]@{
         ok         = $ok
         action     = 'reconcile'
@@ -1010,7 +1264,10 @@ function Invoke-Reconcile {
         authorized = @($authorized)
         covered    = @($matched)
         unplanned  = @($unplanned)
-        nextAction = if ($ok) { $null } else { 'add an E-n row to P6 for each unplanned file and record the rationale in P11 — an amendment voids that part of the approval' }
+        planErrors = @($planErrors)
+        nextAction = if ($unplanned.Count -gt 0) { 'add an E-n row to P6 for each unplanned file and record the rationale in P11 — an amendment voids that part of the approval' }
+                     elseif ($planErrors.Count -gt 0) { 'resolve the P9/P11 validate errors before pushing: they mark an amendment whose obligations were skipped' }
+                     else { $null }
     })
     if (-not $ok) { exit 1 }
 }
@@ -1034,8 +1291,9 @@ function Invoke-GapReport {
         # The label may hold two levels of nested parentheses (`DisableBaseline(disable: false)`,
         # `CAST(x AS NVarChar(Max))`, #6194); a row the pattern still misses is reported, not dropped (#6061: two such
         # rows vanished from the aggregate without a word).
-        if ($t -notmatch '^-\s+\*\*([A-Za-z0-9-]+)\*\*(?:\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?\s*[-—]+\s*(.+)$') {
-            if ($lines[$i] -match '^-\s+\*\*[A-Za-z0-9-]+\*\*') { $unparsed += $t }
+        if ($t -notmatch '^-\s+\*\*([A-Za-z0-9_-]+)\*\*(?:\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?\s*[-—]+\s*(.+)$') {
+            # Looser than the ID class above, so an ID shape it rejects is reported, not dropped (#5942: `NOTE-EF_MYSQL`).
+            if ($lines[$i] -match '^-\s+\*\*[^*\s]+\*\*') { $unparsed += $t }
             continue
         }
         $id   = $Matches[1]

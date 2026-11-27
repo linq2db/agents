@@ -140,13 +140,13 @@ The body cannot change without submitting the draft (above), but **threads and r
 - **A reply on an existing thread:** `addPullRequestReviewComment(input:{pullRequestReviewId, inReplyTo:<PRRC node id>, body})`. A REST `…/comments/<id>/replies` call fails with 422 (`one pending review per pull request`) while the draft exists.
 - **A late file-level comment:** `addPullRequestReviewThread(input:{pullRequestReviewId, path, subjectType:FILE, body})`. The path must be in the PR's diff, as above. Use this for a late body-section item, such as a deferred baselines summary, with a first line saying it replaces the body's note.
 
-Both stay hidden until the user submits. Compare the stored `body` in the mutation's response with what you sent. `post-pr-review.ps1` only creates a new draft. This has been hand-rolled twice (#5673, 2026-10-31), so the next time it comes up, extend the script with an append-to-review mode instead.
+Both stay hidden until the user submits. Use `post-pr-review.ps1` with `appendToReview = '<PRR node id>'` in the manifest, plus `replyComments[]` / `fileComments[]` and no `body` / `lineComments[]`. The script refuses a review that is not `PENDING` and checks each stored body against what was sent. (Hand-rolled with `gh api graphql --input` on #5673 twice and on #6438, which led to the mode.)
 
 ### Submitting the draft when the user asks
 
 The skills post a PENDING draft and never submit it on their own (each skill's *Don'ts*). When the user explicitly asks for the draft to be submitted:
 
-- **Confirm both the review and the head.** The review must still be `PENDING` and its `commit_id` must still be the PR head: `gh api repos/<o>/<r>/pulls/<n>/reviews/<id> --jq '{state,commit_id}'`, plus `head.sha` from `pulls/<n>`. The event (`COMMENT`, `REQUEST_CHANGES` or `APPROVE`) is the user's call: ask for it rather than inferring it from the severities.
+- **Confirm both the review and the head.** The review must still be `PENDING` and its `commit_id` must still be the PR head: `gh api repos/<o>/<r>/pulls/<n>/reviews/<id> --jq '{state,commit_id}'`, plus `head.sha` from `pulls/<n>`. The event (`COMMENT`, `REQUEST_CHANGES` or `APPROVE`) is the user's call: ask for it rather than inferring it from the severities. When offering the API submit, put the event in the options themselves (a `COMMENT` / b `REQUEST_CHANGES` / c submit in the UI), so one answer settles both (#6014: "submit via the API, event of your choice" took a second turn).
 - **Submit without a body.** `gh api -X POST repos/<o>/<r>/pulls/<n>/reviews/<id>/events -f event=<EVENT>` keeps the stored body when `body` is omitted. On #5959 it was 8509 characters both before and after.
 - **A submit made outside that call can store an empty body.** On #5943 the wrapper verified a 9,273-character draft body (review `5599437905`). After the user submitted it, GitHub held `body: ""`: the prior-review audit, the out-of-scope note and the baselines section were gone, while the line comments survived. How it was submitted was not recorded, so the cause is unproven. The likely one is that the web UI's submit dialog stores whatever its own text box holds. So:
   - Offer the API call above rather than leaving the submit to the UI.
@@ -155,6 +155,12 @@ The skills post a PENDING draft and never submit it on their own (each skill's *
   - A body found empty is re-posted in the next round's draft, as #5943 round 2 did, or as a PR comment, never `PUT` onto the submitted review, whose body is public history.
 - **Verify anchors through `pulls/<n>/comments`, not the review's own endpoint.** Filter it on `pull_request_review_id`. `reviews/<id>/comments` returns `line: null` for every comment, which reads as lost anchors.
 - **Page the review list.** `pulls/<n>/reviews` returns 30 entries per page, so a long-lived PR needs `?per_page=100` with `--paginate`. Without it, a `select(.user.login == …)` comes back empty.
+
+### GitHub rewrites a `\u00XX` control-character escape in comment text
+
+GitHub stores the text `\u0001` as `\^A`, in a code span, in a `suggestion` block, and through a GraphQL `updatePullRequestReviewComment`. `\uFFFD` and `\uFEFF` survive, and so does `\x01`. So write a C0 control escape as `\xNN` (in C#, `\x01` followed by a non-hex character), or describe it in words. The wrapper's `verify` block reports it as `no matching stored comment`; read the stored body before retrying. (#5991 round 4, NIT009: `"L2DBLCS\u0001"u8` posted as `"L2DBLCS\^A"u8`; `\x01` stored intact.)
+
+**Typing an escape into the manifest is a hazard of its own.** The `Edit` / `Write` tools can decode a `\uXXXX` you type into the raw character: `\uFFFD` and `\uFEFF` did, both in a corpus doc and in a walk file (#5991). So write each backslash of an escape as `{BS}` in the here-strings. End the manifest by assigning it to `$m`, then `$bs = [string][char]92`, a `.Replace('{BS}', $bs)` over `$m.body` and every comment body, and `$m` as the last line. Then check the file holds no raw U+FFFD / U+FEFF: `$raw.Contains([string][char]0xFFFD)` on `Get-Content -Raw`.
 
 ### Heredoc escaping caveat
 

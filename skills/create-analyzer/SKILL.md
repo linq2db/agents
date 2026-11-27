@@ -1,6 +1,6 @@
 ---
 name: create-analyzer
-description: Scaffold a new user-facing Roslyn analyzer (and optional code fix) rule in the linq2db.Analyzers package. Adds the DiagnosticAnalyzer to Source/LinqToDB.Analyzers, an optional CodeFixProvider to Source/LinqToDB.Analyzers.CodeFixes, an AnalyzerReleases.Unshipped.md entry with the next L2DB1xxx id, and a Tests/Tests.Analyzers fixture skeleton. Use when the user says "create-analyzer", "/create-analyzer", "add an analyzer rule", or "new linq2db analyzer".
+description: Scaffold a user-facing linq2db.Analyzers rule — DiagnosticAnalyzer, optional CodeFixProvider, the AnalyzerReleases.Unshipped.md entry (next L2DB1xxx id) and a Tests.Analyzers fixture. Use when the user says "create-analyzer", "/create-analyzer", "add an analyzer rule", or "new linq2db analyzer".
 ---
 
 # create-analyzer
@@ -26,7 +26,7 @@ When the user asks to add a new user-facing analyzer/code-fix rule. If the `Sour
 
 5. **Tests.** Add a `Tests/Tests.Analyzers` fixture using the `AnalyzerVerifier`/`CodeFixVerifier` shims: positive + negative detection, and (if a fix) per-case before/after, a trivia battery, and an expression-tree case. Run via `dotnet test Tests/Tests.Analyzers -c Debug`; verify a Release build of the projects is clean (RS + Meziantou rules).
 
-6. **Docs.** Note the follow-up: a wiki page for the new id (the `helpLinkUri` target) and a `readme.md` row, done post-merge per the defer-docs rule. Document any code-fix `.editorconfig` option in `readme.md` (and the wiki), including what it does when enabled and any errors it can introduce.
+6. **Docs.** Create the wiki page for the new id (the `helpLinkUri` target) and the `readme.md` row in the same change, before merge: a `helpLinkUri` that 404s at merge is a review finding (#6430 MIN008). The analyzer docs are planned to move from the wiki into the repo's docs during the 6.7 release; once they have, the page lives there instead. Document any code-fix `.editorconfig` option in `readme.md` (and the wiki), including what it does when enabled and any errors it can introduce.
    - **Changing an *existing* rule also has a wiki obligation.** The per-rule page carries a metadata table (`Category` / `Severity` / `Package`) and a configuration section, so any change to a descriptor field, to the delivering package, or to the available opt-outs leaves that page silently wrong — and it's user-visible documentation of a rule that may already be in someone's `.editorconfig`. Fetch and check the page (`git -C ../linq2db.wiki fetch origin` then `ls-tree origin/master <id>.md`) whenever you touch those, and offer the edit; don't wait to be asked. Unlike a new page this is not deferrable to post-merge in spirit — the page describes the rule as shipped, so land it when the change lands. (On #5720 the user had to ask "did you edit wiki?" after a category change.)
 
 7. **Dogfood.** After the unit fixtures pass, run [`/dogfood-analyzer <id>`](../dogfood-analyzer/SKILL.md) over `Tests/Linq` (the richest real corpus) to validate report mode (no crash / no false positives / no missed sites) and, if there's a code fix, code-fix mode (compiles / trivia preserved / **every** convertible site applied / skips justified). Resolve findings before proposing the PR — dogfooding catches defects unit fixtures miss (the `BatchFixer` under-application on #5703), and a same-cause bailout cluster is a signal to add a default-off opt-in option (step 3).
@@ -35,4 +35,8 @@ When the user asks to add a new user-facing analyzer/code-fix rule. If the `Sour
    - A **shipped `L2DB1xxx`** rule: this already ran inside `/dogfood-analyzer` step 6, in the worktree that had the analyzer attached. Record that table; don't pay for a second build.
    - An **internal `LINQ2DB0xxx`** rule never dogfoods (no consumer corpus — see `authoring-analyzers.md` → *Diagnostic IDs*), so invoke `rules` mode directly against `Source/LinqToDB/LinqToDB.csproj`. This is the path that gets skipped, because the rest of this skill is written for the shipped family.
 
-Do **not** commit — commits require an explicit user request (`.claude/docs/agent-rules.md` → Git commit rules). The one file that *is* committed, to the **agents** repo rather than a linq2db branch, is the perf baseline step 8 writes back.
+## Don'ts
+
+- Don't continue the internal `LINQ2DB0xxx` prefix for a user-facing rule, and don't file a shipped rule under any category but `LinqToDB` (step 1).
+- Don't use `WellKnownFixAllProviders.BatchFixer` for a code fix (step 3).
+- Don't commit — commits require an explicit user request (`.claude/docs/agent-rules.md` → Git commit rules). The one file that *is* committed, to the **agents** repo rather than a linq2db branch, is the perf baseline step 8 writes back.

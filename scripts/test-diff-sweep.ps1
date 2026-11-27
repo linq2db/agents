@@ -29,6 +29,51 @@ letting through:
      *Gating an assertion failure*. (#6197 TO-80: pinned DuckDB's actual order; caught by the critic.)
      AssertQuery's `<actual> <> <expected>` form carries the expected value and is not reported. Measured
      over `origin/master~300...origin/master`: 0 hits; the #6197 gate is hit.
+  7. provider tokens added on a continuation line of a multi-line provider attribute (`[DataSources(` /
+     `[IncludeDataSources(` / `[ActiveIssue(` / `[Throws…(` whose `)]` closes on a later line) — check 2 reads
+     only the attribute's opening line, so a provider set narrowed or widened inside the wrapped list never
+     reached it. (#5969 critic round 6: 92 such added lines, all seven of an amendment's sites among them,
+     tallied by hand.) Reported with the attribute's opening text; read each against its reason line.
+     Measured: `origin/pr/5969` 68 hits, the seven sites included (the hand tally also counted shared
+     exclusion constants, which are not attributes); `origin/master~300...origin/master` 200.
+  8. an added `.GetCacheMissCount(` call in a test whose attribute block and fixture both lack
+     `[QueryCacheTest]` — the counter is per entity type, so a parallel test bumps it between the two
+     captures — testing.md -> *Testing query cache HIT / MISS*. (#6277: `EqualsTypedRegisteredEnumCheckedPerExecution`,
+     off by one on five CI configs, green locally.) The enclosing member is read from the swept file itself; a
+     call in a helper is checked at each caller in the same file, and a helper with no caller there is skipped.
+  9. an added `AreEqual(` whose first argument is a hand-written LINQ-to-objects copy of the query (an
+     added argument line that does not read `db.` / `await`, followed by one that does) — testing.md ->
+     *Test layout*, rule 3 asks new tests for `AssertQuery`. Rule 3's exceptions (scalars, object-typed
+     rows, aggregates over a navigation) still use `AreEqual`, so read each hit. (#5969 round 4 NIT007:
+     four new `WhereTests.Binary*` tests followed the fixture's `AreEqual` form.) Measured: `bcefe37bb` 4 hits,
+     the four; `origin/master~300...origin/master` 10, whole-table `AreEqual(T, db.T)` compares among them.
+ 11. an added `Issue<N>`-named type or test method (`void` / `Task` / `ValueTask`) in any test file — only the EF
+     `IssueModel` and generated `Tests/Tests.T4/` scaffold output are skipped (#6463) — a test
+     fixture names members for the behaviour they check and puts the issue in `[Test(Description = ...)]` —
+     testing.md -> *Naming in a feature fixture*; test-review-checklist.md -> *`Issue<N>` names in a shared
+     feature fixture*. (#6442 MIN001: `Issue6400Table` and its test, added among legacy `Issue4371*` members.)
+     Measured: `origin/pr/6442` 2 hits, the two; `origin/master~300...origin/master` 115, most of them old
+     members re-added by fixture consolidation before #6463.
+ 12. `localModels`: a mapped class added to a `Tests/Linq/Linq/` feature fixture with 1-3 columns, every one
+     `int` / `string` / `bool` (nullable or not), and no inheritance — the shapes the shared `Parent` / `Child` /
+     `Person` models already carry — testing.md -> *Core behaviour is tested on the common models*. A local type
+     is right when the test needs a shape the shared models lack (DML on its own rows, a converter-typed or
+     case-varying column, specific data), so read each hit. Measured: a 13-commit predicates fix 2 hits, the one
+     a review raised among them; `origin/master~300...origin/master` 85.
+ 13. `attributePadding`: an added padded attribute (`[PrimaryKey      ]`) on a member line whose `]` misses the
+     column of the attribute member line next to it — code-design.md -> *Column-aligned formatting is
+     intentional*. An attribute-only line stacked above a member is not part of the column. Measured: the same
+     predicates fix 4 hits, the four a review raised; `origin/master~300...origin/master` 2, both real
+     (`MathFunctionTests.cs:1082`, `:1863`).
+ 14. `issueFixtureFiles`: a per-issue `Issue<N>Tests.cs` fixture file the branch adds (or moves into that name) -
+     test-review-checklist.md -> *A new or extended per-issue `Issue<N>Tests.cs` fixture*. Check 11 flags the
+     `Issue<N>` members inside it, not the file itself. (#6057 MIN001.)
+ 15. `shouldlyThrowAssertions`: an added Shouldly exception assertion (`.ShouldThrow<T>(`, `.ShouldThrowAsync<T>(`,
+     `Should.Throw<T>(`) - testing.md asks for `Assert.That(() => ..., Throws...)`, keeping the fully qualified
+     `Shouldly.Should.Throw<T>` for a test that needs the exception object, so read each hit. Measured: #5708 at
+     `bf00c3547` 28 hits, the 28 round 4 converted; `origin/master~300...origin/master` 101.
+ 16. `regionBlocks`: an added `#region` / `#endregion` - testing.md -> *Test Patterns*. Measured: #5708 at `bf00c3547`
+     2, the pair round 4 removed; `origin/master~300...origin/master` 390, mostly moved or regenerated code.
 
 Why this script exists
 ----------------------
@@ -55,15 +100,26 @@ Contract
   -IncludeWorkingTree  also sweep uncommitted changes (`git diff <Base>` instead of `<Base>...`) and untracked
                        files under -Path, every line counted as added; not with -Ref
 
+Fixer for `chains` hits: `split-test-chains.ps1 -File <path> -Lines '<n,n,...>'` (read each hit first).
+
 `chains` holds statement-level chains. A chain nested inside parentheses or braces - a call argument,
 `new X(new DataOptions().UseConfiguration(...))`, an object initializer - goes to `nestedChains`:
-on #5640 those were 35 of 148 hits and none was a layout defect.
+on #5640 those were 35 of 148 hits and none was a layout defect. That holds for `new X(new Y().Z())`
+arguments, not for an NUnit constraint chain inside `Assert.That(...)` (`Is.Not.Contains(...).And.Not...`):
+that is a testing.md *Test layout* rule-1 defect, so read every `nestedChains` hit for one. (#6450 NIT001.)
+The same goes for a query chain inside a projection member's argument (`Sql.Between(table.Where(...).Max(...), ...)`):
+testing.md's "a chain inside the projection follows rule 1" makes it a defect. (#6438 NIT001.)
 
 Output: one JSON document — { base, path, chains: [{file, line, text}], nestedChains: [...],
 narrowedSets: [{file, line, attribute, lineAbove, hasReason}], narrowedWithoutReason: [the narrowedSets entries whose
 lineAbove is not a comment; a single-provider translator test is exempt, so read them], shouldlySubjectGates: [{file, line, errorMessage}],
 typeOnlyShouldlyGates: [{file, line, text}], continuationIndents: [{file, line, text, expectedTabs, actualTabs}],
-unanchoredAssertionGates: [{file, line, errorMessage}] }.
+unanchoredAssertionGates: [{file, line, errorMessage}], narrowedContinuations: [{file, line, attribute, text}],
+cacheMissOutsideQueryCacheTest: [{file, line, test, text}], handDuplicatedAreEqual: [{file, line, text}],
+invisibleChars: [{file, line, codepoint}], issueNamedMembers: [{file, line, name}], localModels: [{file, line, name, columns}],
+attributePadding: [{file, line, text, column, neighbourColumn}], issueFixtureFiles: [{file}],
+shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
+sweep product code for a raw U+FEFF / U+FFFD / control character a diff renders as nothing (#5991 NIT008).
 #>
 
 param(
@@ -113,9 +169,37 @@ $gates  = @()
 $typeOnly    = @()
 $indents     = @()
 $unanchored  = @()
+$continued   = @()
+$cacheCalls  = @()
+$areEquals   = @()
+$invisible   = @()
+$issueNamed  = @()
+$shouldlyThrows = @()
+$regions     = @()
+$localModels = @()
+$padding     = @()
+# check 12: an added class declaration in a feature fixture, reported once a mapping attribute follows it
+$pendingModel = $null
+# check 13: an added padded attribute whose `]` column is still to be compared with the next line
+$pendingPad   = $null
+$lastPadHit   = -1
+# check 9: an added `AreEqual(` opening line and the argument lines added after it
+$pendingAreEqual = $null
 $pendingGate = $null
+# the opening text of a provider attribute whose closing `)]` has not been seen yet, added or context line
+$openAttr    = $null
+$providerAttrRx = '\[(IncludeDataSources|DataSources|ActiveIssue|Throws\w*)\s*\('
 
 function Get-Tabs([string] $text) { return ([regex]::Match($text, '^\t*')).Length }
+
+# check 13: the column of the first `]` on an attribute-led member line, or -1; an attribute-only line
+# (`[ValueConverter(...)]` stacked above the member) is not part of the aligned column
+function Get-AttributeClose([string] $text) {
+	if ($text -notmatch '^\t*\[[A-Z]') { return -1 }
+	$close = $text.IndexOf(']')
+	if (-not $text.Substring($close + 1).Trim()) { return -1 }
+	return $close
+}
 
 # the nearest preceding non-blank line in $recent, without its diff prefix
 function Get-PreviousLine {
@@ -127,8 +211,10 @@ function Get-PreviousLine {
 }
 
 # `typeof(X)` / `nameof(X)` / `default(X)` / `sizeof(X)` are operands, not calls: `typeof(X).GetMethod(...)` is one call
+# An NUnit constraint (`Throws.TypeOf<T>().With.Message.Contains(...)`) is the one chain testing.md prescribes, not a chain to split.
 function Remove-Operands([string] $text) {
-	return [regex]::Replace($text, '\b(typeof|nameof|default|sizeof)\s*\([^()]*\)', 'x')
+	$text = [regex]::Replace($text, '\b(typeof|nameof|default|sizeof)\s*\([^()]*\)', 'x')
+	return [regex]::Replace($text, '\b(Throws|Is|Has|Does)\s*\.(?:\s*\w+(?:<[^()]*>)?(?:\s*\([^()]*\))?\s*\.?)+', 'x')
 }
 
 # `).Member(` after a call, also across property hops (`(await x).Succeeded.ShouldBeTrue(`, `).Name.Name.ShouldBe(`)
@@ -162,12 +248,36 @@ function Get-LineAbove {
 }
 
 foreach ($l in $diff) {
-	if ($l -match '^\+\+\+ b/(.*?)\t?$') { $file = $Matches[1]; $pendingGate = $null; continue }
+	if ($l -match '^\+\+\+ b/(.*?)\t?$') { $file = $Matches[1]; $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; continue }
 	if ($l -match '^\+\+\+ ')          { continue }
-	if ($l -match '^@@ .*\+(\d+)')    { $line = [int]$Matches[1] - 1; $recent.Clear(); $pendingGate = $null; continue }
+	if ($l -match '^@@ .*\+(\d+)')    { $line = [int]$Matches[1] - 1; $recent.Clear(); $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; continue }
 	if ($l.StartsWith('-'))            { continue }
 
 	$line++
+
+	# check 13: the line after a padded attribute, added or context, closes on the same column when it is an attribute line too
+	if ($pendingPad) {
+		$next  = if ($l.Length -gt 0) { $l.Substring(1) } else { '' }
+		$close = Get-AttributeClose $next
+		if ($close -ge 0 -and (Get-Tabs $next) -eq $pendingPad.tabs -and $close -ne $pendingPad.column -and -not $pendingPad.reported) {
+			$padding += [pscustomobject]@{ file = $pendingPad.file; line = $pendingPad.line; text = $pendingPad.text; column = $pendingPad.column; neighbourColumn = $close }
+			$lastPadHit = $pendingPad.line
+		}
+		$pendingPad = $null
+	}
+
+	# check 7: a provider token added inside a provider attribute opened on an earlier line
+	$body7 = if ($l.Length -gt 0) { $l.Substring(1) } else { '' }
+	if ($openAttr) {
+		if ($l.StartsWith('+') -and $body7 -match '\b(TestProvName|ProviderName)\.\w+' -and $body7 -notmatch '^\s*//') {
+			$continued += [pscustomobject]@{ file = $file; line = $line; attribute = $openAttr; text = $body7.Trim() }
+		}
+		if ($body7 -match '\)\]') { $openAttr = $null }
+	}
+	elseif ($body7 -match $providerAttrRx) {
+		$opening = $body7.Substring($body7.IndexOf($Matches[0]))
+		if ($opening -notmatch '\)\]') { $openAttr = $opening.Trim() }
+	}
 
 	# a multi-line gate attribute: its `ErrorMessage` may sit on a later line, added or context
 	if ($pendingGate) {
@@ -178,6 +288,90 @@ foreach ($l in $diff) {
 
 	if ($l.StartsWith('+')) {
 		$text = $l.Substring(1)
+
+		# check 10: an invisible character typed raw (control, NBSP, format such as U+FEFF / U+200B, U+FFFD); MA0243 is off repo-wide
+		$chars = $text.TrimEnd("`r").ToCharArray()
+		for ($ci = 0; $ci -lt $chars.Length; $ci++) {
+			$ch = $chars[$ci]
+			$n  = [int]$ch
+			# the file's own byte-order mark (sources carry one by convention) is not a literal
+			if ($n -eq 0xFEFF -and $ci -eq 0 -and $line -eq 1) { continue }
+			if (($n -lt 32 -and $n -ne 9) -or ($n -ge 0x7F -and $n -le 0xA0) -or $n -eq 0xFFFD -or [char]::GetUnicodeCategory($ch) -eq [Globalization.UnicodeCategory]::Format) {
+				$invisible += [pscustomobject]@{ file = $file; line = $line; codepoint = ('U+{0:X4}' -f $n) }
+				break
+			}
+		}
+
+		# check 11: `Issue<N>` names belong only in the EF `IssueModel` and generated T4/CLI scaffold output, whose names
+		# come from the database schema - no test file is exempt since #6463 retired the per-issue fixtures; a
+		# `_Issue<N>` suffix counts too (#6037: `ViewNamedTable_Issue4831`)
+		if ($file -match '\.cs$' -and $file -notmatch '/IssueModel/|^Tests/Tests\.T4/' -and $text -notmatch '^\s*//' -and
+			$text -match '\b(?:(?:class|struct|record|enum|interface)\s+|(?:void|(?:Value)?Task(?:<[^()]*>)?)\s+)(?<name>(?:\w+_)?Issue\d+\w*)\b') {
+			$issueNamed += [pscustomobject]@{ file = $file; line = $line; name = $Matches['name'] }
+		}
+
+		# check 15: an added Shouldly exception assertion, where testing.md asks for `Assert.That(..., Throws...)` unless the
+		# test needs the exception object (#5708 round 4: 28 `ShouldThrow` sites, converted after review)
+		if ($file -match '\.cs$' -and $text -notmatch '^\s*//' -and $text -match '\.\s*ShouldThrow(?:Async)?\s*<|\bShould\s*\.\s*Throw(?:Async)?\s*<') {
+			$shouldlyThrows += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+		}
+
+		# check 16: an added `#region` / `#endregion` in test code (testing.md -> Test Patterns; #5708 round 4)
+		if ($file -match '\.cs$' -and $text -match '^\s*#(?:end)?region\b') {
+			$regions += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+		}
+
+		# check 12: a small mapped class added to a feature fixture, every column int / string / bool (nullable or not) -
+		# the shapes Tests/Model's Parent / Child / Person already carry, so a local copy needs a reason
+		if ($file -match '^Tests/Linq/Linq/.*\.cs$' -and [IO.Path]::GetFileName($file) -notmatch 'Issue' -and $text -notmatch '^\s*//') {
+			if ($text -match '^\s*(?:(?:public|private|protected|internal|sealed|static|partial|abstract)\s+)*(?:class|record)\s+(?<name>\w+)') {
+				# an inheritance hierarchy (a base list, or `[InheritanceMapping]` above) is a shape the shared models lack
+				$modelName    = $Matches['name']
+				$isHierarchy  = $text -match '\w\s*:\s*\w' -or (@($recent | Where-Object { $_ -match 'InheritanceMapping' }).Count -gt 0)
+				$pendingModel = if ($isHierarchy) { $null } else { [pscustomobject]@{ file = $file; line = $line; name = $modelName; tabs = (Get-Tabs $text); columns = 0; simple = $true } }
+			}
+			elseif ($pendingModel -and $text -match "^\t{$($pendingModel.tabs)}\}") {
+				if ($pendingModel.columns -gt 0 -and $pendingModel.columns -le 3 -and $pendingModel.simple) {
+					$localModels += [pscustomobject]@{ file = $pendingModel.file; line = $pendingModel.line; name = $pendingModel.name; columns = $pendingModel.columns }
+				}
+				$pendingModel = $null
+			}
+			elseif ($pendingModel -and $text -match '\[\s*(PrimaryKey|Column|Identity)\b') {
+				$pendingModel.columns++
+				if ($text -notmatch '\]\s*public\s+(int|string|bool)\??\s+\w+\s*\{') { $pendingModel.simple = $false }
+			}
+		}
+
+		# check 13: a padded attribute (`[PrimaryKey ]`) whose `]` misses the column of the attribute line beside it
+		if ($file -match '\.cs$' -and $text -match '^\t*\[[A-Z][^\[\]]*?\s+\]\s*\S') {
+			$close    = $text.IndexOf(']')
+			$prev     = Get-PreviousLine
+			$prevOpen = if ($null -ne $prev) { Get-AttributeClose $prev } else { -1 }
+			$reported = $false
+			if ($prevOpen -ge 0 -and (Get-Tabs $prev) -eq (Get-Tabs $text) -and $prevOpen -ne $close -and $lastPadHit -ne $line - 1) {
+				$padding += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim(); column = $close; neighbourColumn = $prevOpen }
+				$reported = $true
+			}
+			if ($reported) { $lastPadHit = $line }
+			$pendingPad = [pscustomobject]@{ file = $file; line = $line; text = $text.Trim(); column = $close; tabs = (Get-Tabs $text); reported = ($reported -or $prevOpen -ge 0) }
+		}
+
+		# check 9: the expected argument reads no `db.`, the actual argument after it does
+		if ($pendingAreEqual -and $text.Trim()) {
+			$pendingAreEqual.args += $text.Trim()
+			if ($pendingAreEqual.args.Count -eq 2) {
+				if ($pendingAreEqual.args[0] -notmatch '\b(db|await)\b' -and $pendingAreEqual.args[1] -match '\bdb\.\w') {
+					$areEquals += [pscustomobject]@{ file = $pendingAreEqual.file; line = $pendingAreEqual.line; text = $pendingAreEqual.args[0] }
+				}
+				$pendingAreEqual = $null
+			}
+		}
+		elseif ($text -match '^\s*AreEqual\s*\(\s*$') {
+			$pendingAreEqual = [pscustomobject]@{ file = $file; line = $line; args = @() }
+		}
+		elseif ($text -match '^\s*AreEqual\s*\((?<a>[^,]+),\s*(?<b>.+)\)\s*;' -and $Matches['a'] -notmatch '\b(db|await)\b' -and $Matches['b'] -match '\bdb\.\w') {
+			$areEquals += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+		}
 
 		# a call followed by `.Member(` on the same line, not a continuation line and not a comment
 		if ((Remove-Operands $text) -match $chainPattern -and $text -notmatch '^\s*\.' -and $text -notmatch '^\s*//') {
@@ -237,15 +431,79 @@ foreach ($l in $diff) {
 			}
 		}
 
+		# not an attribute line: a gate's `ErrorMessage` may quote the call
+		if ($text -match '\.GetCacheMissCount\s*\(' -and $text -notmatch '^\s*(//|\[)') {
+			$cacheCalls += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+		}
+
 		if ($text -match '\[(ActiveIssue|ThrowsForProvider)\b' -and $text -match 'Shouldly' -and $text -notmatch 'ErrorMessage\s*=') {
 			$rec = [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
 			if ($text -match '\)\]') { $typeOnly += $rec } else { $pendingGate = $rec }
 		}
 	}
 
+	if (-not $l.StartsWith('+')) { $pendingModel = $null }
+
 	$recent.Add($l)
 	if ($recent.Count -gt 6) { $recent.RemoveAt(0) }
 }
+
+# check 8: read each file once, at the swept state, and look for `[QueryCacheTest]` on the test and its fixture
+$signatureRx = '^\s*(?:(?:public|private|protected|internal|static|async|override|virtual|sealed|unsafe)\s+)*(?!(?:return|await|yield|throw|new|else|var)\b)[\w<>\[\],\?\.]+\s+(\w+)\s*(?:<[^()]*>)?\s*\('
+
+# the names of the tests reaching line $idx without `[QueryCacheTest]` on the test or its fixture
+function Get-UncoveredTests($src, [int] $idx, [int] $depth) {
+	$tabs = Get-Tabs $src[$idx]
+	$sig  = -1
+	for ($i = $idx - 1; $i -ge 0; $i--) {
+		if ((Get-Tabs $src[$i]) -lt $tabs -and $src[$i] -match $signatureRx) { $sig = $i; break }
+	}
+	if ($sig -lt 0) { return @() }
+	$name = ([regex]::Match($src[$sig], $signatureRx)).Groups[1].Value
+
+	# the attribute block, wrapped attributes included: up to the blank line or `}` / `;` ending the member above
+	$attrs = @()
+	for ($i = $sig - 1; $i -ge 0 -and $src[$i].Trim() -and $src[$i] -notmatch '[;{}]\s*$'; $i--) { $attrs += $src[$i] }
+
+	if (-not ($attrs -match '^\s*\[\s*Test(Case\w*)?\b')) {
+		if ($depth -ge 2) { return @() }
+		$out = @()
+		for ($i = 0; $i -lt $src.Count; $i++) {
+			if ($i -ne $sig -and $src[$i] -match "\b$name\s*(<[^()]*>)?\s*\(" -and $src[$i] -notmatch '^\s*//') { $out += Get-UncoveredTests $src $i ($depth + 1) }
+		}
+		return $out | Select-Object -Unique
+	}
+
+	if ($attrs -match 'QueryCacheTest') { return @() }
+	for ($k = $sig; $k -ge 0; $k--) {
+		# the enclosing class, not a nested one declared above the test
+		if ($src[$k] -match '\bclass\s+\w+' -and (Get-Tabs $src[$k]) -lt (Get-Tabs $src[$sig])) {
+			for ($i = $k - 1; $i -ge 0 -and $src[$i].Trim() -and $src[$i] -notmatch '[;{}]\s*$'; $i--) { if ($src[$i] -match 'QueryCacheTest') { return @() } }
+			break
+		}
+	}
+	return @($name)
+}
+
+$cacheOutside = @()
+$fileText     = @{}
+foreach ($c in $cacheCalls) {
+	if (-not $fileText.ContainsKey($c.file)) {
+		$fileText[$c.file] = if ($IncludeWorkingTree) { @(Get-Content -LiteralPath (Join-Path $Repo $c.file)) }
+			else { @(git -C $Repo show "$(if ($Ref) { $Ref } else { 'HEAD' }):$($c.file)") }
+	}
+	$src = $fileText[$c.file]
+
+	# a call in a helper is checked at each caller in the same file; a helper called from nowhere here is skipped
+	foreach ($u in @(Get-UncoveredTests $src ($c.line - 1) 0)) {
+		$cacheOutside += [pscustomobject]@{ file = $c.file; line = $c.line; test = $u; text = $c.text }
+	}
+}
+
+# check 14: a per-issue fixture file the branch adds - `--no-renames` so a fixture moved into such a name counts too
+$issueFixtures = @(git -C $Repo diff --name-only --no-renames --diff-filter=A $range -- $Path)
+if ($IncludeWorkingTree) { $issueFixtures += @(git -C $Repo ls-files --others --exclude-standard -- $Path) }
+$issueFixtures = @($issueFixtures | Where-Object { $_ -match '(^|/)Issue\d+\w*Tests\.(cs|vb|fs)$' } | ForEach-Object { [pscustomobject]@{ file = $_ } })
 
 [ordered]@{
 	base                 = $range
@@ -258,4 +516,14 @@ foreach ($l in $diff) {
 	typeOnlyShouldlyGates = @($typeOnly)
 	continuationIndents  = @($indents)
 	unanchoredAssertionGates = @($unanchored)
+	narrowedContinuations = @($continued)
+	cacheMissOutsideQueryCacheTest = @($cacheOutside)
+	handDuplicatedAreEqual = @($areEquals)
+	invisibleChars = @($invisible)
+	issueNamedMembers = @($issueNamed)
+	localModels = @($localModels)
+	attributePadding = @($padding)
+	issueFixtureFiles = @($issueFixtures)
+	shouldlyThrowAssertions = @($shouldlyThrows)
+	regionBlocks = @($regions)
 } | ConvertTo-Json -Depth 4

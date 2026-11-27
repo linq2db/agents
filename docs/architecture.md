@@ -44,11 +44,16 @@ The query cache key is taken from the exposed tree before any builder runs. A no
 
 - **`ParametersContext.MarkAsValue`**, as `ExpressionBuilder.RegisterExtensionAccessors` uses it. It registers an expression for by-value comparison, re-evaluated on every lookup. Mark the **whole evaluable argument**, not its closure leaves: a call result (`GetYears()`) has no closure leaf, and a captured `this` passes on `ReferenceEquals`. Skip what becomes a SQL parameter (`IsTranslatedToSql`), or every new parameter value is a rebuild. `CompareValues` short-circuits on `ReferenceEquals`, so a list mutated in place compares equal to itself.
 - **`[SqlQueryDependent]`** on a parameter. Expose folds the argument to a constant and the comparer evaluates both sides. `PrepareForCache` also folds a `NewArrayInit` of quoted lambdas into constants of `LambdaExpression`, which compare by reference, so every execution misses. #6003 uses it for `FromSql`'s `FormattableString`.
+  - **An argument that may read the row breaks the second execution.** `PrepareForCache` leaves a non-evaluable argument as written, but the query-cache compare (`EqualsToVisitor` → `ExpressionsEqual`, whose base evaluates both sides) still compiles it, with the lambda's parameter unbound: the first execution builds, every later one throws "variable '…' referenced from scope '', but it is not defined". Mark such a parameter with `SqlQueryDependentValueAttribute`, which compares a parameter-reading argument structurally, and pin it with a test that runs the query twice. (#5708 round 4, `PivotCells.Get<T>(r.Key == … ? … : …)`.)
 - **Accept literals only**, as `ExposeExpressionVisitor.ExpandOverSource` does: a quote or a `ConstantExpression`, anything else declined.
 
 **A compiled query has its own key, and it sees less.** `CompiledTable<T>` exposes once per `DependentArgumentValues` key, and `CompiledQuery.CollectDependentArgumentIndexes` puts only compiled-query **argument slots** (`ps[i]`) into it. Whatever expose evaluates from the compiled lambda's **closure** is frozen for the compiled query's lifetime: a captured raw-SQL format, a captured `FormattableString`, a captured `object[]` (#6045). A value read on every call through the build-time type also needs the key to carry its runtime type, or a changed type throws `InvalidCastException` on the reused build. And a rule added at one leaf of a key comparer (`DependentArgumentValues.ValuesEqual`) has to hold on every branch that returns before that leaf — a `FormattableString` or collection branch skipped the type check (#6003 round 5).
 
 (#5708, A-16; #6003 round 5.)
+
+### `OrderBy` keys arrive unwrapped
+
+`OrderByBuilder` builds the key from `SequenceHelper.PrepareBody(lambda, sequence).Unwrap()`, which strips the key's conversions. A rewrite keyed on `Convert(x, T)` in `ExpressionBuildVisitor.VisitUnary` therefore never sees an ordering key: `OrderBy(r => (decimal?)r.Cells["Y2000"])` reaches the visitor as the bare `object`-typed indexer call, and needs its own arm in `VisitMethodCall`. (#5708, `48de1d7cf`.)
 
 ### A computed expression's `DataType` comes from the schema, not from its operands
 
@@ -65,6 +70,10 @@ The query cache key is taken from the exposed tree before any builder runs. A no
 ### An UPDATE `SET` subquery's APPLY survives to `JoinMoveSubQueryUp` only on Oracle
 
 A `Set(col, x => (… DefaultIfEmpty() …).Single())` value is built as an OUTER APPLY on the update target. `OptimizeJoins` runs before `OptimizeJoinSubQueries`, and its `MoveSingleOuterJoinToSubQuery` folds that apply into the `SET` subquery unless the validator rejects the result. `SqlQueryValidatorVisitor` (`:220`) rejects a parent reference in a join `ON` when `IsSubqueryWithParentReferenceInJoinConditionSupported = false`, which only Oracle and MySQL set. MySQL still never reaches the apply path, because it writes a multi-table `UPDATE x LEFT JOIN … SET x.c = CASE … END`. So Oracle alone leaves the apply intact for `JoinMoveSubQueryUp`. On master, that pass lifted the apply and dropped the `DefaultIfEmpty` fallback, writing `NULL` to unmatched rows. The flag is conservative for Oracle 12+, which accepts the kept `LEFT JOIN … ON canChange.Id = x.Id + 1` inside the `SET` subquery, and correct for Oracle 11, which rejects it with `ORA-00904`. (#6229 fixes Oracle 12+, measured on Oracle 11/12, MySQL 5.7/8, MariaDB 11; #6241 tracks Oracle 11.)
+
+### A remote request's statement is finalized on the client, not the server
+
+`BasicSqlOptimizer.Finalize` — and with it `OptimizeQueries` and the pooled `SelectQueryOptimizerVisitor` — runs during LINQ translation (`ExpressionBuilder.cs:311`, `QueryRunner.cs:283`), so a remote client sends a statement that is already finalized. The server's command path (`DataConnection.QueryRunner.GetCommand` behind `LinqService`) runs the convert pass, the expression optimizer and the SQL builder, but calls `Finalize` only for the synthetic scenario steps of some DML statements (`ScenarioCommandRenderer.FinalizeScenarioSteps`, `:182`). Consequence: server-side behaviour of a remote `SELECT` — what it costs, what a mid-walk exception leaves in a pooled visitor — cannot involve `SelectQueryOptimizerVisitor`; a test of that visitor's behaviour drives a local query.
 
 ## Other Key Directories
 
@@ -87,6 +96,8 @@ A `Set(col, x => (… DefaultIfEmpty() …).Single())` value is built as an OUTE
 - `Source/LinqToDB.Tools/` — developer tooling (query metrics, mapping validation)
 - `Source/LinqToDB.Compat/` — compatibility shims
 - `Source/LinqToDB.LINQPad/` — LINQPad driver
+  - **The driver runs in three processes, and only two see per-connection packages.** `ShowConnectionDialog` (its Test button included) runs in LINQPad's own UI process, which sees only the driver package's static dependencies; `GetSchema*` and `TestConnectionCore` run in the driver process and queries in the query process, and both see what `OverrideDriverDependencies` provisions — which LINQPad fetches only after the dialog is saved. So a dialog-time connection probe calls the static `DataContextDriver.TestConnection(cxInfo)` and overrides `protected TestConnectionCore` (.NET reference only, not net46), and a failure in the UI process (`GetAssembliesToAdd` after a mid-dialog `cxInfo` save) is logged, never modal. (#5786; the authoritative contract is `DataContextDrivers8.docx`, linked from linqpad.net/extensibility.aspx; review side: [`review-rubric/rubric-packaging.md`](review-rubric/rubric-packaging.md) rule 17.)
 - `Source/LinqToDB.Templates/` — T4 templates
+  - **A provider whose ADO.NET driver has no .NET Framework TFM gets no T4 NuGet package.** The `NuGet/<Provider>/` packages run in Visual Studio's .NET Framework T4 host, so YDB (`Ydb.Sdk`) and DuckDB (`DuckDB.NET`) ship CLI scaffolding and the LINQPad driver only — no `NuGet/<Provider>` folder and no `Tests/Tests.T4.Nugets` entry — and a new provider follows the same rule.
 - `Source/LinqToDB.CLI/` and `Source/LinqToDB.Scaffold/` — Database scaffolding CLI tool
 - `Source/LinqToDB.Remote.*` — Remote context implementations (gRPC, SignalR, HttpClient, WCF)

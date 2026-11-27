@@ -36,7 +36,10 @@ Input (named parameters):
                            separated by whitespace instead of '|' / '&' - the usual PowerShell
                            `'A|' + (...) -join '|'` precedence slip, which the test host otherwise
                            reports as an unhandled TestPlatformFormatException at start.
-  -Provider      <list>    optional; passed through to --provider (comma list)
+  -Provider      <list>    optional; passed through to --provider (comma list). Base names
+                           only: a provider's run includes its `.LinqService` cases, and a
+                           `.LinqService` name is refused (see testing.md -> "pass the BASE
+                           provider name").
   -Configuration <string>  optional; default Debug
   -LogPath       <path>    optional; absolute path for the captured output.
                            Default: <RepoRoot>/.build/.agents/worktree-test-<project>[-<tfm>]-<pid>-<HHmmssfff>.log.
@@ -85,6 +88,11 @@ Input (named parameters):
                            hand-run test exe it replaces loses this script's parsed
                            summary. Exclusive with -SerialBuild. A run against a stale
                            or missing build fails or tests old code; it does not rebuild.
+  -NoCreateDatabase        optional; by default a Tests/Linq or Tests.Playground run with -Filter and
+                           -Provider gets `FullyQualifiedName~CreateData.CreateDatabase|` prepended to
+                           the filter (reported as `createDatabaseAdded`), since without it every
+                           provider test first waits out a 2-minute readiness timeout. This switch
+                           keeps the filter as given.
   -ExpectTests   <list>    optional; test METHOD names (no class, no arguments) that
                            must have run. Implies -OutputDetailed, since MTP lists a
                            passed test only in that mode. Any name with no passed /
@@ -124,11 +132,9 @@ Input (named parameters):
                            -NoBuild); the rest pass -NoBuild. For a probe or sweep across
                            providers, where a combined run's failures cannot be told apart
                            by provider at a glance and one database is driven by one
-                           process at a time. Exclusive with -LogPath. Refuses a
-                           `.LinqService` provider: run on its own it executes only
-                           CreateDatabase, so the remote cases and the remote-vs-direct
-                           baselines check silently never run. Verify remote cases with
-                           a combined run (direct + .LinqService in one -Provider list).
+                           process at a time. Exclusive with -LogPath. Each base
+                           provider's run includes its remote cases and the
+                           remote-vs-direct baselines check.
   -OutFile       <path>    optional; write the result JSON there, print one compact line
                            (see below). The way to keep a -PerProvider result.
   -GroupFailures           optional; adds `failureGroups`: every failure (not just the
@@ -143,12 +149,13 @@ a long run is unobservable, and - worse - the ABSENCE of a heartbeat is the corp
 own evidence that a run never started, so a flagless run is indistinguishable from a
 dead one.
 
-The exception is the DB-free analyzer-fixture projects (`Tests/Tests.Analyzers`,
-`Tests/Tests.Analyzers.Internal`, and any future sibling): they host a bare NUnit MTP
+The exception is the bare-NUnit hosts: the DB-free analyzer-fixture projects (`Tests/Tests.Analyzers`,
+`Tests/Tests.Analyzers.Internal`, and any future sibling) and the CLI tests (`Tests/LinqToDB.CLI`,
+#5991). They host a bare NUnit MTP
 runner that does not register the extension, so the option reaches the test
 application, which prints its help and exits 5 - surfaced as `Zero tests ran`, which
 is byte-identical to the symptom of a bad `--filter`. This script skips the flag
-automatically when `-Project` matches `Tests.Analyzers`; `-NoTestProgress` forces it
+automatically when `-Project` matches `Tests.Analyzers` or `Tests.LinqToDB.CLI`; `-NoTestProgress` forces it
 off for anything else. The `testProgress` field in the JSON output reports what was
 actually decided, so a `Zero tests ran` result can be checked against it rather than
 guessed at.
@@ -165,12 +172,23 @@ Output (stdout, single JSON object):
     "linqToDBAsset": "netstandard2.0", // only with -LinqToDBAsset; the asset the tests ran against
     "summary":   { "total": 186, "failed": 0, "succeeded": 168, "skipped": 18, "duration": "36s 628ms" },
     "failedTests": [ "SomeTest", ... ],
+    "failedFullNames": [ "Tests.Linq.AssociationTests.Test2(\"SQLite.MS\")", ... ],
+                                     // from the run's TRX report, with the class; failedTests carries the method
+                                     // only, which is ambiguous for common names (Test2). Empty when no TRX was
+                                     // written (bare-NUnit hosts, where --test-progress is skipped too)
     "failures":  [ { "test": "SomeTest(\"SQLite.MS\")", "message": [ "Shouldly...", ... ] } ],
                                      // first -MaxFailures (20) distinct failures, each with up to
                                      // -FailureLines (8) message lines - stack frames and the
                                      // captured DataConnection trace dropped; read logPath for the SQL
     "missingTests": [ ... ],         // only with -ExpectTests; names that did not run
     "staleBuild": "C:/.../X.cs",     // only with -NoBuild -Tfm; a source newer than every assembly in the test output (stale run)
+    "touched": [ "Tests/Tests.Playground/TestTemplate.cs" ],
+                                     // Tests.Playground without -NoBuild: modified / untracked sources whose timestamp was
+                                     // set to now before the build, so a probe copied in with an old timestamp compiles
+    "buildErrors": [ "...: error CS0246: ..." ],
+                                     // only when the inline build failed (not with -NoBuild): `dotnet test` drops the
+                                     // compiler output, so the script re-runs `dotnet build` into buildLogPath and lists
+                                     // the first 10 errors; empty means the re-run built clean (a transient failure)
     "failureGroups": [ { "test": "TrimLeft", "count": 2, "message": "LinqToDB.LinqToDBException : ..." } ],
                                      // only with -GroupFailures; one entry per failed method
     "hint":      "..."               // only for a recognised environment failure (NuGet cache lock), or
@@ -204,6 +222,7 @@ param(
     [switch]$NoRestore,
     [switch]$NoTestProgress,
     [switch]$NoBuild,
+    [switch]$NoCreateDatabase,
     [string[]]$ExpectTests,
     [string]$LinqToDBAsset,
     [switch]$GroupFailures,
@@ -229,13 +248,23 @@ if ($Filter -match '[^\s|&(!]\s+(FullyQualifiedName|Name|ClassName|Category|Test
 # -PerProvider: one run, log and summary per provider, sequentially - a failure is attributed to its provider and each
 # provider's database is driven by one process at a time. The first run may build; the rest reuse its output.
 $Provider = @($Provider | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+# DataSources adds <provider>.LinqService to every base provider it runs, so a .LinqService name becomes
+# <provider>.LinqService.LinqService, which has no connection string: it runs only CreateDatabase (#6116) and adds nothing.
+$remote = @($Provider | Where-Object { $_ -like '*.LinqService' })
+if ($remote.Count -gt 0) { Exit-WithError -Message "a .LinqService provider is never passed: $($remote -join ', ')" -NextAction 'pass the base provider; its run includes the .LinqService cases' }
+
+# A provider test waits up to 2 minutes for its provider's CreateDatabase (testing.md -> "can also look like a hang"),
+# so a filtered provider run without it stalls before running anything (#6472: 14 minutes for one test).
+$createDatabaseAdded = $false
+if (-not $NoCreateDatabase -and $Filter -and $Provider.Count -gt 0 -and
+    $Project -match 'Tests[\\/](Linq[\\/]|Tests\.Playground)' -and $Filter -notmatch 'CreateData\.CreateDatabase') {
+    $Filter              = "FullyQualifiedName~CreateData.CreateDatabase|$Filter"
+    $createDatabaseAdded = $true
+}
+
 if ($PerProvider) {
     if ($Provider.Count -lt 1) { Exit-WithError -Message '-PerProvider needs -Provider' -NextAction 'pass -Provider a,b,c' }
     if ($LogPath)             { Exit-WithError -Message '-PerProvider writes one log per provider; drop -LogPath' -NextAction 'omit -LogPath' }
-    # A .LinqService provider run on its own executes only CreateDatabase (observed on #6116), so its remote cases and
-    # the remote-vs-direct baselines check never run.
-    $remote = @($Provider | Where-Object { $_ -like '*.LinqService' })
-    if ($remote.Count -gt 0) { Exit-WithError -Message "-PerProvider cannot run a remote provider apart from its direct one: $($remote -join ', ')" -NextAction 'drop -PerProvider and pass the direct and .LinqService providers in one run' }
 
     $passThrough = @()
     foreach ($kv in $PSBoundParameters.GetEnumerator()) {
@@ -321,7 +350,24 @@ if ($LinqToDBAsset -and $LinqToDBAsset -ne 'netstandard2.0') {
 
 # On by default (see the header). Skipped for the analyzer-fixture projects, whose bare MTP
 # runner does not register the extension and answers the flag with its help text + exit 5.
-$useTestProgress = (-not $NoTestProgress) -and ($Project -notmatch 'Tests\.Analyzers')
+$useTestProgress = (-not $NoTestProgress) -and ($Project -notmatch 'Tests\.Analyzers|Tests\.LinqToDB\.CLI')
+
+# A probe copied into the playground keeps its source file's timestamp (Copy-Item preserves LastWriteTime), and the
+# incremental build then skips the compile, so the run executes the previous probe or zero tests (#6444). Touch the
+# playground's modified and untracked sources before any build. Playground only: that is where probes are copied in.
+$touched = @()
+if (-not $NoBuild -and $Project -match 'Tests\.Playground') {
+    $changed = & git -C $repoFull status --porcelain --untracked-files=all -- (Split-Path -Parent $projectFull) 2>$null
+    foreach ($line in $changed) {
+        $rel = $line.Substring(3).Trim('"')
+        if ($rel -notmatch '\.(cs|fs|vb)$') { continue }
+        $full = Join-Path $repoFull $rel
+        if (Test-Path -LiteralPath $full) {
+            (Get-Item -LiteralPath $full).LastWriteTimeUtc = [DateTime]::UtcNow
+            $touched += $rel
+        }
+    }
+}
 
 if ($SerialBuild) {
     $buildLogPath = $LogPath -replace '\.log$', '-build.log'
@@ -449,6 +495,11 @@ if ($Filter)   { $dotnetArgs += @('--filter', $Filter) }
 if ($Provider.Count -gt 0) { $dotnetArgs += @('--provider', ($Provider -join ',')) }
 if ($OutputDetailed -or $ExpectTests) { $dotnetArgs += @('--output', 'Detailed') }
 if ($useTestProgress) { $dotnetArgs += '--test-progress' }
+
+# The console names a failed test by method only; the TRX report carries its class. Gated like --test-progress:
+# a bare-NUnit host rejects MTP options.
+$trxDir = Join-Path (Split-Path -Parent $LogPath) ([System.IO.Path]::GetFileNameWithoutExtension($LogPath) + '-trx')
+if ($useTestProgress) { $dotnetArgs += @('--report-trx', '--report-trx-filename', 'run.trx', '--results-directory', $trxDir) }
 if ($NoBuild) { $dotnetArgs += '--no-build' }
 
 # -NoBuild after a failed build runs the previous assembly without saying so (#5673: a failed master-control build
@@ -578,12 +629,41 @@ if (Test-Path -LiteralPath $LogPath) {
     }
 }
 
+$failedFullNames = @()
+$trxFile         = Join-Path $trxDir 'run.trx'
+if (Test-Path -LiteralPath $trxFile) {
+    $trxNs   = @{ t = 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010' }
+    $trxXml  = [xml][System.IO.File]::ReadAllText($trxFile)
+    $classes = @{}
+    foreach ($u in (Select-Xml -Xml $trxXml -XPath '//t:UnitTest' -Namespace $trxNs)) { $classes[$u.Node.id] = $u.Node.TestMethod.className }
+    foreach ($r in (Select-Xml -Xml $trxXml -XPath "//t:UnitTestResult[@outcome='Failed']" -Namespace $trxNs)) {
+        $failedFullNames += ($classes[$r.Node.testId] + '.' + $r.Node.testName)
+    }
+}
+
 if (-not $hint -and $failedTests.Count -gt 0 -and $Project -match 'Tests[\\/]Linq[\\/]' -and $Filter -notmatch 'CreateData\.CreateDatabase') {
     $hint = 'Filter has no CreateData.CreateDatabase: a data-dependent failure may be a stale or unseeded test database. Rerun with it before reading the failure as a defect.'
 }
 
 if (-not $hint -and $NoBuild -and -not $summary) {
     $hint = '-NoBuild found no runnable build output for this project/TFM/configuration; run once without -NoBuild.'
+}
+
+# dotnet test (MTP) reports a failed inline build as one line, "Build failed with exit code: 1", and drops the
+# compiler output (#6330). Re-run the build once to capture it, and say when the re-run found nothing.
+$buildErrors = @()
+if ($buildFailed -and -not $NoBuild) {
+    if (-not $buildLogPath) { $buildLogPath = $LogPath -replace '\.log$', '-build.log' }
+    $diagArgs = @('build', $projectFull, '-c', $Configuration, '-nologo')
+    if ($Tfm) { $diagArgs += @('-f', $Tfm) }
+    Push-Location -LiteralPath $repoFull
+    try     { & dotnet @diagArgs *> $buildLogPath }
+    finally { Pop-Location }
+    $buildErrors = @(Select-String -LiteralPath $buildLogPath -Pattern ': error [A-Z]+\d+:' | ForEach-Object { $_.Line.Trim() } | Select-Object -Unique -First 10)
+    if (-not $hint) {
+        $hint = if ($buildErrors.Count) { "Build failed; the first compiler errors are in buildErrors, full output in $buildLogPath." }
+                else { "Build failed, but a re-run of dotnet build reported no compiler error: likely transient (build node, file lock). See $buildLogPath and retry." }
+    }
 }
 
 $missingTests = @($ExpectTests | Where-Object { $_ -and -not $ranTests.Contains($_) })
@@ -597,13 +677,17 @@ $result = [ordered]@{
     logPath      = $LogPath
     buildLogPath = $buildLogPath
     testProgress = $useTestProgress
+    createDatabaseAdded = $createDatabaseAdded
     summary      = $summary
     failedTests  = @($failedTests | Select-Object -Unique)
+    failedFullNames = @($failedFullNames | Select-Object -Unique)
     failures     = @($failures)
 }
 if ($ExpectTests) { $result['missingTests'] = $missingTests }
+if ($buildFailed -and -not $NoBuild) { $result['buildErrors'] = $buildErrors }
 if ($GroupFailures) { $result['failureGroups'] = @($failureGroups.Values) }
 if ($LinqToDBAsset) { $result['linqToDBAsset'] = $LinqToDBAsset }
+if ($touched.Count) { $result['touched'] = $touched }
 if ($staleBuild)  { $result['staleBuild']   = $staleBuild; if (-not $hint) { $hint = "-NoBuild ran an assembly older than $staleBuild; rebuild (or check the last build log) before trusting this result." } }
 if ($hint)        { $result['hint']         = $hint }
 

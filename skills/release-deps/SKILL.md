@@ -38,6 +38,8 @@ If that final build fails on something none of our predictive audits caught, the
 
 ### 1. Discover
 
+**Run it in a worktree fresh from `origin/master` (`git fetch origin master` first), never in the primary clone.** The script reads the checked-out `Directory.Packages.props`, so a primary clone a few merges behind proposes against the wrong pin set — on 2026-11-12 it predated the .NET 11 switch (#5942) and the whole analysis assumed net8/net9 rows that no longer existed.
+
 ```
 pwsh -NoProfile -File .claude/scripts/release-deps-discover.ps1 -Action discover -Version <ver>
 ```
@@ -71,6 +73,33 @@ Two things this does *not* need, unlike the NuGet walk above: no policy engine (
 **Read the release notes for a major-version bump before proposing it.** The SHA hides the version change, so a v6→v7 that drops an input the workflows pass looks identical to a patch bump in the diff.
 
 Rows join the step-2 table and the step-3 walk as their own small block; the edits land in step 5's batch.
+
+### 1c. Sync the docfx fork
+
+The docs site (`docs/`, built by `docs/build.ps1`) needs a custom docfx: upstream lacks the `assemblyUids` / `assemblyUidOverride` options `docs/source/docfx.json` uses (dotnet/docfx#8966; the fix, dotnet/docfx#11090, is unreleased). `docs/docfx-version.json` pins a `docfx.zip` released from `MaceWindu/docfx` branch `custom/linq2db-assembly-uids` by URL + SHA-256 — how it is produced: `docs/README.md` → *How the docfx build is produced*. This step keeps that build synced with upstream `main` and its Roslyn at or above linq2db's. Drop the step once a released docfx ships `assemblyUids` (`docs/README.md` → *When can this go away*). Needs the `MaceWindu/docfx` clone ([`external-repos.md`](../../docs/release/external-repos.md)).
+
+**docfx's Roslyn must be >= the `Microsoft.CodeAnalysis.CSharp` version `Source/CodeGenerators` is built against**, because docfx loads linq2db's projects and runs that source generator. When docfx's Roslyn is older, the generator refuses to load and the build fails in a way that does not name the real cause:
+
+```
+warning: FailedToLoadAnalyzer: ... AnalyzerName: CodeGenerators,
+         ErrorCode: ReferencesNewerCompiler, ReferencedCompilerVersion: <x>
+error: ExpressionBuilder.cs(38,44): error CS8795: Partial method
+       'ExpressionBuilder.FindBuilderImpl' must have an implementation part
+```
+
+The generated half of the partial never exists, so metadata extraction yields nothing and the run ends with `warning: No .NET API detected for .`. **This recurs on every linq2db Roslyn bump** — 6.3.0 needed 5.0 → 5.3, 6.4.0 needed 5.3 → 5.6, 6.5.0 needed 5.6 → 5.9. Check it up front, against the version step 3 decides: the fork sets docfx's Roslyn through the `RoslynVersion` property of its `Directory.Packages.props`, per TFM — read the one for the TFM `linq2db-build.yml` publishes (`dotnet publish … -f net11.0` as of 6.6.0) at the pinned `sourceCommit`.
+
+> **Read the pin `CodeGenerators` actually uses, not the first one you find.** linq2db's `Directory.Packages.props` carries two Roslyn pins: `Microsoft.CodeAnalysis.CSharp.Workspaces` (*Build: Analyzers and Tools*, the shipped analyzer's IDE floor, 5.0.0 as of 6.6.0) and `Microsoft.CodeAnalysis.CSharp` (*Released Dependencies*, 5.9.0 as of 6.6.0), which `Source/CodeGenerators/CodeGenerators.csproj` (`netstandard2.0`) references. On 6.5.0 the `Microsoft.CodeAnalysis.CSharp` pin was itself **conditional** — 5.6.0 for `net8.0`/`net9.0`, 5.9.0 for everything else, which the netstandard2.0 generator took. Grepping for the first `Microsoft.CodeAnalysis.CSharp` line gives the wrong answer and the sync then lands a docfx that is still too old.
+
+Action (every push and tag is to an external repo, user-confirmed):
+
+1. In the fork clone, `git fetch upstream` and merge `upstream/main` into `custom/linq2db-assembly-uids`. If upstream has nothing new and the Roslyn check passes, the step is done — record that and move on.
+2. After the merge, re-apply / bump the `RoslynVersion` of the published TFM: upstream pins its own Roslyn, so a merge can take docfx below linq2db's pin.
+3. Push the branch, then tag the head `linq2db-<yyyymmdd>-<sha7>` and push the tag. The tag runs the fork's `linq2db-build.yml`, which attaches `docfx.zip` and `docfx.zip.sha256` to a fork release of that tag. Record the fork run id.
+4. Queue the `docs/docfx-version.json` edit for step 5's batch: `tag`, `url` (`https://github.com/MaceWindu/docfx/releases/download/<tag>/docfx.zip`), `sha256`, `sourceCommit`. Transcribe `sha256` from the release's `docfx.zip.sha256` asset — never compute it from the zip you downloaded, or the pin only checks itself.
+5. After step 5's apply, run `./docs/build.ps1 -WarningsAsErrors` once with the new pin — a docs build, not the solution verification build this skill never runs; `/release-verify` step 4b repeats it over the cumulative prep state. A new warning from the upstream merge fails `docs.yml` on the next docs-touching PR and blocks the deploy at publish, so own it now.
+
+**A Roslyn bump can expose latent bugs in the custom patch.** The custom `VisitorHelper.GetGlobalId` had a null-dereference on symbols whose `ContainingAssembly` is null (reached via `XmlComment.ResolveCrefLink`) that had never fired, because the build always died at CS8795 first. Fixed in `MaceWindu/docfx` `591d070e7`. If the synced build fails somewhere inside `Docfx.Dotnet`, check the custom patch (`git show <custom-commit>`) before assuming an upstream docfx bug.
 
 ### 2. Render the table
 
@@ -150,6 +179,8 @@ For every package with a recorded drift-alert rule (e.g. `linq2db4iSeries` mirro
 2. Compute the drift (e.g. compare provider-API surface between linq2db `<dep-target-version>` and the about-to-release linq2db version).
 3. Surface to user. They decide: ship anyway, hold the release until the upstream catches up, or pin our consumer to a workable older version.
 
+**`FSharp.Compiler.Service` follows `FSharp.Core`, per TFM row.** Its nuspec pins FSharp.Core exactly (`[10.1.404, 10.1.404]`), so an FSharp.Core bump without a matching FCS bump breaks restore of the scaffold harness (`Tests/Tests.Scaffold.Harness`, #6037). For each FSharp.Core `<PackageVersion>` row, set the FCS row under the same `Condition` to the release whose nuspec pins that FSharp.Core version. Read it from `https://api.nuget.org/v3-flatcontainer/fsharp.compiler.service/<v>/fsharp.compiler.service.nuspec`; the FCS and FSharp.Core version numbers don't map to each other by rule (43.13.404 ↔ 10.1.404, 43.13.101 ↔ 11.0.101). (2026-11-22, the #5707 → #6037 merge.)
+
 **Cross-TFM drift where a consumer compiles its own version table.** A `<PackageVersion>` split across TFM conditions resolves *per consuming project*, so a bump can land on a branch a given consumer never sees. The LINQPad driver is the case that bites, because its versions are not merely restored — they are **compiled in and shipped to users**: `Source/LinqToDB.LINQPad` hands LINQPad the client package ids *and versions* to provision per connection, generated into a `NuGetPackageVersions` class by the `GenerateNuGetPackageVersions` target in `LinqToDB.LINQPad.csproj`. Those item transforms expand against the **driver's own** `TargetFramework` (`net8.0-windows7.0`), so only the net8.0-compatible branch of a conditioned entry is picked up. Bumping a net10.0-conditioned entry alone never reaches the driver, which then keeps telling every user's LINQPad to download the old client, with nothing in the build to say so.
 
 After the per-package decisions are known, for every id named in that target: if the id has more than one `<PackageVersion>` entry, check whether the bump touched the branch the driver actually resolves. Surface each id where it did not. The user decides whether the driver should follow (bump the net8.0 branch in the same change) or deliberately stay behind — some clients genuinely cannot follow: `Net.IBM.Data.Db2` 10.x ships a **net10.0-only** dependency group, so a `lib/net8.0` driver must stay on 9.x. Record either answer in `nuget-package-notes.md` so the next release doesn't re-derive it.
@@ -179,6 +210,7 @@ Apply all queued edits in one batched pass, grouped by file:
 - Each `VersionOverride` csproj: one edit per file.
 - `.editorconfig`: one edit covering every new rule severity line from step 4a (numerically ordered inserts).
 - Each workflow file with an outdated action pin from step 1b: one edit per file, replacing every site of that action — the script reports them all, and a partial replacement leaves two SHAs for one action in the same workflow.
+- `docs/docfx-version.json`: the new docfx pin from step 1c, if the fork was re-tagged.
 - Any code edits queued from step 4b (polyfill dedups) or other audits.
 
 Show the full diff as a single proposal. Gate on user confirmation before any edits land.
@@ -213,7 +245,9 @@ Show the full diff as a single proposal. Gate on user confirmation before any ed
 
    A `[new]` entry needs a license decision, not just a version: read its license from the harvest line, add the body under `Build/licenses/texts/` if it is a license we do not already carry, and set `redistribution` to `permitted` or `unresolved`. `Build/licenses/README.md` documents the schema and the field traps (`versions` is a per-TFM map, `files` matches exact-then-glob, an absent license text is not automatically a defect).
 
-4. Leave the result uncommitted like every other change this skill makes; `/release-verify` stages it with the rest and its step 4a re-runs `check` + `verify` against the packed output.
+4. **Verify the lpx locally:** build `Source/LinqToDB.LINQPad` **with an explicit `-c Debug`** (it packs `.build/lpx/linq2db.LINQPad.lpx`; without `-c`, `ArtifactsPivots` loses its configuration segment, because `Directory.Build.props` evaluates before the SDK defaults `Configuration`, and `Pack.cmd`'s fixed `..\..\..\..` climb drops the lpx into an untracked `<repo>/lpx/` instead — 6.6.0 prep), then run `third-party-notices.ps1 -Action verify -LpxDir .build/lpx`. The harvest's *"ship in no artifact"* note for the net462/net472 graphs can be wrong for the lpx, which bundles its net472 dependencies — on #6318 MySqlConnector 3.0 put `Microsoft.Bcl.Memory.dll` into the lpx while the harvest listed it as unshipped, and only CI's `Build and pack` caught it.
+
+5. Leave the result uncommitted like every other change this skill makes; `/release-verify` stages it with the rest and its step 4a re-runs `check` + `verify` against the packed output.
 
 ### 6. Mark deps task done — do **not** commit, do **not** push
 
@@ -244,5 +278,5 @@ If a build regression escapes the predictive audits in step 4, `/release-verify`
 - Do **not** auto-include prerelease versions in shipping packages. Always warn + require explicit re-confirmation.
 - Do **not** edit `linq2db.t4models` from this skill outside the override case where the user explicitly asks. The default ownership of that bump is `/release-postpublish` step 4.
 - Do **not** batch multiple unrelated package updates into one review — they're unrelated work and each has its own release-notes / risk profile. Per `agent-rules.md` → **Do not batch code-change reviews**. Step 3's per-package walk and step 5's batched apply are the same logical change (one cohesive deps update), so the per-edit-confirmation rule does not split this single apply.
-- Do **not** commit, push, or trigger CI from this skill. All of those are owned by `/release-verify` after the build proves the consolidated release-prep state is sound.
+- Do **not** commit, push, or trigger CI from this skill. All of those are owned by `/release-verify` after the build proves the consolidated release-prep state is sound. The one exception is step 1c's docfx fork sync, which commits and tags in the external `MaceWindu/docfx` repo, never on the prep branch.
 - Do **not** run a verification build inside this skill. Trust the predictive audits; the orchestrator's `/release-verify` step runs the only build of the release-prep cycle.

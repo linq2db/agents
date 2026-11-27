@@ -1,6 +1,6 @@
 ---
 name: merge-milestone
-description: Merge every open PR on a milestone, one at a time — sync each with master, wait for its GitHub Actions gate, squash-merge it, then merge its baselines PR on linq2db.baselines. Handles the conflict cascade that sequential merges produce (each PR inherits the previous ones). Use when the user says "merge milestone", "/merge-milestone", "merge all PRs in <ver>", or wants a milestone cleared before release prep. Every merge is gated on one up-front authorization; the skill never widens the set it was given.
+description: Merge every open PR on a milestone one at a time — sync with master, wait for its Actions gate, squash-merge, merge its baselines PR — handling the conflict cascade. Use when the user says "merge milestone", "/merge-milestone", "merge all PRs in <ver>". One up-front go-ahead; never widens the set.
 ---
 
 # /merge-milestone
@@ -132,6 +132,10 @@ branch goes `CONFLICTING`…*. (#5673, 2026-11-06.)
 gh pr ready <b> --repo linq2db/linq2db.baselines
 gh pr merge <b> --repo linq2db/linq2db.baselines --squash
 ```
+
+A baselines PR can sit in a GitHub stack too and refuse `gh pr merge` with the same *"part of a stack"* error.
+Use the `merge-async` recipe from step c against `repos/linq2db/linq2db.baselines`, without
+`bypass_rules` — it isn't needed there. (#6194 / baselines #2269, 2026-11-10.)
 
 Then move to the next PR. Report each PR's outcome as it completes rather than saving a summary for the
 end — the run is long and the user needs to see it progressing.
