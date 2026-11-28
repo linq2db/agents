@@ -58,3 +58,36 @@ The five attributed findings fall in five classes (GAP-01, 02, 03, 05, 10), so t
 - **Round 1 recommendation 2 (analyzer census) landed** at `work-plan.ps1:501` and `work-plan.md:198`. This plan is unapplied: G-01 has no "N branches, M uncovered" line.
 - **Round 1 recommendation 3 (critic example and computed `separates:` rows) landed** at `plan-critic.md:84,100`. It never ran on this plan's latest amendment, because A-6 has no P12 round.
 - **Round 1's aggregate point about amendments lagging the code is open again:** P11 ends at A-6, while SC-4, SC-13 and TO-16 still carry the statements this round disproved.
+
+## Round 3 — reviewed HEAD `2f6fe9c63`
+
+### Attribution
+
+- **MIN003** (registrations recognised by 8 literal method names, guarded only by a whole-set `registrations.IsEmpty`) — GAP-06 — A-7's E-1 line claims a renamed `Register*` method no longer leaves a clean build, but `MemberMapShadowAnalyzer.cs:374` fires only when every name is gone; no TO-4 fixture renames one name while the others collect, and no P10 line states the limit. A-7's `conventions:` line records `authoring-analyzers.md` → *Designing a "read X, not Y" rule* as read; its anchor clause (`:294`) asks for a fixture or a stated limit per string-matched name, and was applied to the type anchor and the whole set only. Second class GAP-07: A-10 (`f554f1855`) added four more names under a `conventions:` line embedding only `testing.md`, though `work-plan/SKILL.md:72` requires the analyzer embed; critic round 9 accepted recognition fixtures, not rename fixtures. igor-tkachev's 2026-11-09 review at `685bef665` raised it and appears nowhere in P11 — — — preventable: yes
+- **NIT001** (the `AssertQueryWithinDelta` comment names PostgreSQL and SQLite only) — GAP-10 — the plan's A-10 P10 line names Jet and ACE (measured), but was widened answering critic round 9, 35 s after the code commit, and no round read the comment and the P10 line together; prose floor — — — preventable: no
+- **NIT002** (`#region` blocks around the analyzer tests) — GAP-07 — the regions date from `724178d0a` (2026-10-25), when `testing.md:651` (*Test Patterns*) already banned them, but every plan embed was *Test layout* plus *A narrowed provider set is a claim*; step 4 names the region rule only since `0ed32d2` (2026-11-27), and A-10's `conventions:` line kept the old list. Second class GAP-08: `test-diff-sweep.ps1 -Ref 075f7a5c2` reproduces A-10's recorded counts and also reports `regionBlocks: 8`, which the record dropped; `work-plan.ps1:663-692`'s category-completeness check reads only G-01, and its date gate misses `- (A-n)` labels — G-01 — preventable: yes
+
+### Aggregate
+
+Three findings, three classes (GAP-06, GAP-07, GAP-10): flat for the third round running. Every rule needed existed before the code: `authoring-analyzers.md:294`, `testing.md:651`, `plan-critic.md:174`. The recurring shape is a fix or record coarser than the rule: a whole-set check for a per-name anchor (MIN003), a sweep record listing remembered categories rather than emitted ones (NIT002), a widened P10 line without the comment that restates it (NIT001).
+
+### Recommended durable fixes
+
+1. GAP-07 / GAP-08 (NIT002) → `work-plan.ps1:663-692`: take the latest sweep record from G-01 or a P11 `conventions:` line, accept `- (A-n)` labels at `:683`, and add the category-completeness check to amend mode (`:879-899`).
+2. GAP-06 (MIN003) → `authoring-analyzers.md:294` and `plan-critic.md:178`: a do/don't for name anchors — do: per string-matched name, a drift fixture renaming that one name and expecting 0009 while the others collect; don't: a whole-set `IsEmpty` check, or a fixture that removes the name from the analyzer's list (proves recognition, not drift). Cite #5922 round 3. Also enforce in `work-plan.ps1` that an amendment touching a `Source/CodeGenerators/` edit-point cites `authoring-analyzers.md` on its `conventions:` line.
+3. MIN003's unrecorded external review → `work-plan/SKILL.md` amend mode / *After merging master*: list PR reviews and comments newer than the last amendment and record a disposition for each in P11.
+
+### Continuity
+
+- Round 2 MIN005 recurs as MIN003: same 0009 registration side; round 2 named the `Register*` name list as an anchor, A-7 answered with a whole-set check, A-10 widened the list under it.
+- Round 2 recommendation 1 (analyzer embed, `work-plan/SKILL.md:72`) landed and was not applied by A-10; no validator checks it.
+- Round 2 recommendations 2 and 3 landed and held.
+- Round 1 NIT002 (sweep hit deferred as a "review item") recurs one step further: this hit was not recorded at all.
+- Round 1's analyzer-census recommendation is unapplied after A-10: G-01's census is A-7's.
+- Edits written in answer to a critic round get no further scrutiny (NIT001's P10 line, A-10's half of MIN003).
+
+### Corpus trace
+
+- MIN003 · rule: `authoring-analyzers.md:294`, `plan-critic.md:178` · why it did not fire: read and applied to the whole set; the clause has no name-anchor example · correction: fix 2 · recurs: round 2 MIN005
+- NIT001 · rule: `plan-critic.md:174` · why it did not fire: P10 widened after the last critic round · correction: none durable (prose floor) · recurs: round 2 NIT003
+- NIT002 · rule: `testing.md:651`, `work-plan/SKILL.md:73`, `test-diff-sweep.ps1:75` · why it did not fire: outside the embedded section until `0ed32d2`; A-10 kept the old list and recorded categories from memory; the validator does not read P11 sweep records · correction: fix 1 · recurs: #5969 round 3, #5708 round 4

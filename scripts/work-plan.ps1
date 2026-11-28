@@ -666,11 +666,14 @@ function Invoke-Validate {
     # script's output block, so a new category is enforced without editing this check. Only records belonging to
     # an amendment dated from 2026-11-16, when the check landed, are held to it.
     $sweepScript = Join-Path $PSScriptRoot 'test-diff-sweep.ps1'
-    if ($g01Rows.Count -gt 0 -and (Test-Path -LiteralPath $sweepScript)) {
+    $sweepCats   = @()
+    if (Test-Path -LiteralPath $sweepScript) {
         $outBlock = [regex]::Match([System.IO.File]::ReadAllText($sweepScript), '(?s)\[ordered\]@\{(.*?)\}\s*\|\s*ConvertTo-Json')
         $sweepCats = @(if ($outBlock.Success) {
             [regex]::Matches($outBlock.Groups[1].Value, '(?m)^\s*(\w+)\s*=\s*@\(') | ForEach-Object { $_.Groups[1].Value }
         })
+    }
+    if ($g01Rows.Count -gt 0 -and $sweepCats.Count -gt 0) {
         $sweepRecs = @()
         foreach ($l in @($g01 -split "`r?`n")) {
             if ($sweepRecs.Count -eq 0 -or $l -match '^\s*-\s') { $sweepRecs += $l }
@@ -680,7 +683,8 @@ function Invoke-Validate {
         if ($sweepCats.Count -gt 0 -and $sweepRecs.Count -gt 0) {
             $last    = $sweepRecs[$sweepRecs.Count - 1]
             $p11Text = (@((Get-Block -Blocks $blocks -Id 'P11').lines) -join "`n")
-            $aDate   = if ($last -match '^\s*-\s+(A-\d+)\b' -and $p11Text -match "(?m)^-\s+(?:\*\*)?$($Matches[1])\s*\((\d{4}-\d{2}-\d{2})") { $Matches[1] } else { $null }
+            # "- A-7 …" and "- (A-7) …" both label a record (#5922 round 3: the parenthesised form never matched)
+            $aDate   = if ($last -match '^\s*-\s+\(?(A-\d+)\b' -and $p11Text -match "(?m)^-\s+(?:\*\*)?$($Matches[1])\s*\((\d{4}-\d{2}-\d{2})") { $Matches[1] } else { $null }
             if ($null -ne $aDate -and $aDate -ge '2026-11-16') {
                 $missing = @($sweepCats | Where-Object { $last -notmatch "\b$_\b" })
                 if ($missing.Count -gt 0) {
@@ -884,6 +888,16 @@ function Invoke-Validate {
                     $msg = "P11 : $($e.id) has a conventions: line that cites no test-diff-sweep.ps1 run -- run the sweep and cite its counts per category"
                     if (& $isError $e $trigger '2026-11-22') { $errors += $msg } else { $warnings += $msg }
                 }
+                # The sweep record in an amendment names every category too, as G-01's does: a record kept in P11 was
+                # never read by the G-01 check (#5922 round 3: A-10's record dropped regionBlocks, 8 hits, and the review
+                # found them). Errors from 2026-11-28.
+                elseif ($sweepCats.Count -gt 0) {
+                    $missingCats = @($sweepCats | Where-Object { $convLine -notmatch "\b$_\b" })
+                    if ($missingCats.Count -gt 0) {
+                        $msg = "P11 : $($e.id)'s conventions: line omits test-diff-sweep categories $($missingCats -join ', ') -- cite every category the sweep reports, zeros included"
+                        if (& $isError $e $trigger '2026-11-28') { $errors += $msg } else { $warnings += $msg }
+                    }
+                }
                 # A count of narrowed sets "without a reason" waved through with one blanket explanation hides the
                 # real misses among them. #6111 A-13: "40 narrowed sets without a reason … multi-line signatures"
                 # covered two SQLite-only tests with no reason at all (round 4 NIT004; rounds 1-2 MIN004 / MIN007).
@@ -901,6 +915,22 @@ function Invoke-Validate {
 
             $msg = "P11 : $($e.id) adds test edit-points ($(& $because $trigger)) but has no conventions: line -- record the Test layout embed and the sweep of the branch's test diff"
             if (& $isError $e $trigger '2026-10-19') { $errors += $msg } else { $warnings += $msg }
+        }
+
+        # An amendment touching an analyzer edit-point owes the work-plan skill's step 4 embed of authoring-analyzers.md
+        # (*Designing a "read X, not Y" rule*). #5922 round 3: A-10 added four string-matched registration names under a
+        # conventions: line embedding testing.md only, and a single rename stayed silent (MIN003). Errors from 2026-11-28.
+        $analyzerIds = @($p6Lines | Where-Object { $_ -match '^-\s+(?:\*\*)?(E-\d+)' -and $_ -match 'Source/CodeGenerators/' } |
+            ForEach-Object { [regex]::Match($_, 'E-\d+').Value })
+        if ($analyzerIds.Count -gt 0) {
+            $analyzerRx = '(?:' + (($analyzerIds | ForEach-Object { "\b$([regex]::Escape($_))\b" }) -join '|') + '|Source/CodeGenerators/)'
+            foreach ($e in $entries) {
+                if ($e.text -notmatch $analyzerRx) { continue }
+                if ($e.text -match '(?i)conventions:[^\n]*authoring-analyzers') { continue }
+                $msg = "P11 : $($e.id) touches an analyzer edit-point but its conventions: line does not cite authoring-analyzers.md -- embed *Designing a `"read X, not Y`" rule* and record it"
+                $dated = [regex]::Match($e.text, '\((\d{4}-\d{2}-\d{2})[,)]')
+                if ($dated.Success -and $dated.Groups[1].Value -ge '2026-11-28') { $errors += $msg } else { $warnings += $msg }
+            }
         }
 
         # An amendment that fixes a master bug here changes behaviour outside the feature, so P3's user-visible
@@ -921,7 +951,7 @@ function Invoke-Validate {
         foreach ($e in $entries) {
             # Also another reviewer's review cited by login or id (#6111 A-4: "igor-tkachev's review (5692750948 …)").
             if ($e.text -notmatch "(?i)/review-pr|/verify-review|/code-review|review round|[\w-]+'s review\b|\breview \(?\d{9,}") { continue }
-            if ($e.text -match '(?im)^\s*class:') { continue }
+            if ($e.text -match '(?im)^\s*(?:-\s+)?class:') { continue }
             $dated = [regex]::Match($e.text, '\((\d{4}-\d{2}-\d{2})[,)]')
             if (-not ($dated.Success -and $dated.Groups[1].Value -ge '2026-10-28')) { continue }
             $warnings += "P11 : $($e.id) answers a review finding but has no class: line -- name the search that enumerates every sibling and close or carry each"
