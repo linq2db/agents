@@ -572,7 +572,7 @@ Measured on ACE OleDb / ODBC (#6203): under DISTINCT every NULL-aware key is rej
 
 **Failed because:** two reasons, both measured.
 - The mutant stays green. PostgreSQL's away-from-zero formula is `FLOOR(v * POWER(10, p) + 0.5) / POWER(10, p)`, and `POWER(10, int)` resolves to `power(double precision, double precision)`. So `v::decimal * POWER(10, p)` is a double again, and the cast changes no value.
-- .NET's `Math.Round(double, digits, mode)` scales by `10^digits` before rounding. 1.15 and 2.675 become exact ties (1.2, 2.68), which is what a decimal route gives too.
+- Up to .NET 10, `Math.Round(double, digits, mode)` scales by `10^digits` before rounding. 1.15 and 2.675 become exact ties (1.2, 2.68), which is what a decimal route gives too. .NET 11 rounds the exact binary value instead (1.1, 2.67, measured on 11.0.0), while the SQL formulas still scale. A test asserting the scaled SQL result computes its expected side by scaling (`MathFunctionTests.ScaledRound`), not with the client's `Math.Round`.
 
 **Don't re-attempt:** separating the routes through that formula. The cast is observable only in a native `ROUND(numeric, p)` arm (PostgreSQL's to-even path). Compute any `separates:` row's two answers with `dotnet fsi` and a SQL probe before writing it. (#6151)
 

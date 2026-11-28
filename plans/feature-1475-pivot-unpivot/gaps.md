@@ -188,3 +188,44 @@ The single change that would have prevented the most is enforcing the fold-in de
 - **Round-2 MIN006 (a test rule outside the embedded sections) recurs** as NIT-THROWS and NIT-REGION.
 - **Round-2's "the walk fixed instances, not the class" recurs.** A-19 and A-20 both lack a `class:` line (`validate` warns on both). A-20's E-63 dropped the branch that `Concat` needed, and A-20's E-62 fixed one conversion shape where critic round A-20 found the next.
 - **Did not recur:** round-1 rec 3 (`work-plan.md:154`), round-1 rec 4 (`code-design.md:170`), round-2 rec 1 (sibling-parity row; not landed either).
+
+## Round 5 — reviewed HEAD 995a3374f (2026-11-28)
+
+The round-5 findings were fixed in A-24 (E-80, E-81; TO-57…TO-59), and every item was dispositioned by the user. Two of the four sit in A-21 code (`46ab49922`, E-68 / TO-48). One sits in A-20's layout pass `8f2029f35`. One sits in A-23's close commit `bb7f25ca7`, which reworked TO-56 after the critic round and after the sweep record. None sits in engine code that A-23 or A-24 designed.
+
+### Attribution
+
+- **SUG001** (`Error_PivotCellType` printed a nullable read as ``System.Nullable`1[System.DateTime]``) — GAP-01 — A-21 introduced the error in E-68 without saying how the type is rendered, and no corpus rule says so; TO-45's expected text ran the same `string.Format` over a `Type` as production (`Message(…, typeof(Uri))`), so it could not go red on the format (second class: GAP-05) — — — preventable: partly
+- **NIT001** (trailing whitespace on 3 lines in `AssertEmptyCellsReadNull`) — GAP-07 — left by the A-20 chain split `8f2029f35` (`git diff --check` prints exactly these lines); the author-side rule `definition-of-done.md:26` landed after that pass and has no G-id, no `validate` check, no sweep category and no `conventions:` embed, and the sweep's `invisibleChars 0` is not a whitespace check — — (DoD:26 unmapped; G-06 nearest) — preventable: yes
+- **NIT002** (two one-line chains in TO-56 `ReadsItsOwnRows`) — GAP-08 — TO-56 was reworked after A-23's sweep record ("final A-23 tree", no sha) and committed in `bb7f25ca7` without a re-run, against DoD:11; `validate -Done` checks only that counts exist, not that they postdate the last `Tests/` commit — G-01 — preventable: yes
+- **SUG002** (`ReadsACellThroughAnObjectProperty` claims a SQL cast through both members, only the interface member had a discriminating `(int)` arm) — GAP-05 — close-round objection 5 ("TO-48 does not change type") was answered on the interface route only; TO-48's row labelled the `PivotCells` arm characterization while the summary claimed the cast for both, and nothing reconciled the two — — — preventable: yes
+
+Context (out-of-scope observations, no ledger rows):
+
+- **`FloorBeforeConvert` floors negative fractions.** The P10 A-21 line rested "floor or truncate" on one positive fraction; nobody probed a negative input (a GAP-02-shaped unchecked claim in plan text). Master code (#6070); measured on DuckDB in A-24 and the line reworded.
+- **E-70's arm was unprobed under the Traverse purpose.** The instrumented run measured which purposes the fixture reaches, not which exist. TO-59 is green.
+
+### Aggregate
+
+4 rows: GAP-01 ×1, GAP-05 ×1, GAP-07 ×1, GAP-08 ×1, GAP-10 ×0. Flat: no systemic design miss. Round 4's two landed fixes (the fold-in check, the reader-shape rows) did not recur. The two NIT rows share one mechanism (the author-side pre-push check is not fresh and not complete); the two SUG rows share a weaker one (a test whose expectation or summary was never checked against what its arms can distinguish).
+
+### Recommended durable fixes
+
+1. GAP-08/07 (NIT002, NIT001) → `work-plan.ps1 -Action validate` and `test-diff-sweep.ps1`: a sweep record cites the swept sha, and `-Done` errors when a commit touching a P6 `Tests/` path is newer; add a `trailingWhitespace` sweep category reusing `_shared.ps1`'s styleScan; record accepted false positives by `file:line`, not by count.
+2. GAP-05 (SUG002, and TO-45's arm inside SUG001) → `plan-critic.md`: an objection answered by an arm on one route of a multi-route `TO-n` owes the same arm on every route the test's name or summary claims, or the summary is narrowed; an expected message is a literal, never the production format re-applied with the same arguments.
+3. GAP-01 (SUG001) → `code-reviewer.md` (error-message hygiene) and `code-design.md`: a CLR type in a user-facing message is formatted as C# writes it (`type.DisplayName(fullName: false)`), and its test uses a nullable or generic type.
+
+### Corpus trace
+
+- SUG001 · rule: none (no message-formatting rule in `docs/` / `agents/`; local precedent interpolates `Type` directly: `GroupByBuilder.cs:44`, `JoinBuilder.cs:146`, `TableBuilder.cs:218`, `ExpressionBuilder.QueryBuilder.cs:686`) · correction: durable fix 3, plus a `testing.md` line that an expected exception message is a literal · recurs: round 2 MIN004 (message-hygiene family).
+- NIT001 · rule: `definition-of-done.md:26` (from 2026-11-27), `review-conventions.md:131` · why it did not fire: no gate, check, category or embed put it in front of the author · correction: durable fix 1 · recurs: `plans/feature-6021-scaffold-codegen-harness/gaps.md` NIT001 (chain-split padding).
+- NIT002 · rule: `definition-of-done.md:11`, `testing.md` one call per line · why it did not fire: stale sweep record, accepted "2 false positives" by count · correction: durable fix 1 · recurs: round-4 NIT-CHAINS, #6111's sweep-scope miss.
+- SUG002 · rule: `plan-critic.md` sibling re-check, `work-plan.md` red-first per arm, `work-plan/SKILL.md` reader-shape rows · why it did not fire: no rule compares the per-arm record with the summary claim, and the reader-shape rows are not crossed per member route · correction: durable fix 2, plus "per member route the reader admits" on the SKILL.md row · recurs: round-4 MIN412 / MIN414 / SUG202, round-1 MIN203 / MIN204.
+
+### Continuity
+
+- Round-4 rec 1 (fold-in check) landed and did not recur; its test-side counterpart, a sweep record older than the commit it vouches for, is NIT002.
+- Round-4 rec 3 (reader-shape rows) landed; SUG002 is where its rows were applied per shape but not per member route.
+- Round-4 rec 2 landed in part; the sweep layout class now recurs through staleness (NIT002) and a missing category (NIT001).
+- The non-discriminating-arm class recurs for the third round (round 1 MIN203 / MIN204, round 4 TO-34, round 5 SUG002, and TO-45's mirrored message).
+- Cross-plan: chain-split trailing whitespace from feature-6021 NIT001 to here; the author-side rule landed without a detector.
