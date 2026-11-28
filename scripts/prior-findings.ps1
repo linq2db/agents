@@ -279,7 +279,11 @@ $planKey    = ([string]$ctx.pr.headRefName) -replace '/', '-'
 $gapsLedger = if ($planKey) { Join-Path $PSScriptRoot "../plans/$planKey/gaps.md" } else { $null }
 if ($gapsLedger -and (Test-Path -LiteralPath $gapsLedger -PathType Leaf)) {
     $gapsLedger = (Resolve-Path -LiteralPath $gapsLedger).Path
-    Add-Ids ([System.IO.File]::ReadAllText($gapsLedger))
+    # Only a row's own anchor counts: Corpus-trace lines cite other branches' ledgers ("Recurs: …/gaps.md MIN024").
+    $ledgerIds = [System.IO.File]::ReadAllLines($gapsLedger) |
+        Where-Object { $_ -match '^\s*-\s*\*\*((?:BLK|MAJ|MIN|SUG|NIT)\d{3})\*\*' } |
+        ForEach-Object { $Matches[1] }
+    Add-Ids ($ledgerIds -join "`n")
 }
 else { $gapsLedger = $null }
 

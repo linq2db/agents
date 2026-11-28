@@ -4,6 +4,14 @@ Approaches tried on this codebase and abandoned — a disproven hypothesis, a re
 
 Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-areas.md) — `Grep` it, don't `Read` it), then **Tried:** / **Failed because:** / **Don't re-attempt:**, and the issue / PR it came from. An entry is a codebase fact, so it belongs here rather than in per-user auto-memory, which no other contributor or agent can read. Delete an entry when the constraint it records goes away (a driver fix, an engine change), naming the change in the commit.
 
+## SQL-PROVIDER: cloning `SKIP` / `FIRST` parameters per reference of a multiply-referenced CTE on Informix.DB2
+
+**Tried:** a plain `DbCommand` on an `Informix.DB2` connection running `WITH CTE_1 AS (SELECT SKIP ? FIRST ? … ) … CTE_1 a INNER JOIN CTE_1 b …`. It sent one pair of paging values per CTE reference, four values for two references, so the server would get a full set for each reference if it expands the CTE per reference.
+
+**Failed because:** with two references the statement fails with `07001 Too many or too few host variables given` whether two or four values are sent. A single-reference CTE accepts both counts. Host variables elsewhere in the same CTE (`WHERE`, `SELECT` list, nested subquery, `JOIN … ON`) bind fine, so the server rejects paging host variables in a multiply-referenced CTE at any count.
+
+**Don't re-attempt:** parameter cloning or any other change to the value count. The fix is literal `SKIP` / `FIRST` in a CTE body (`UseParameterizeTakeSkip(false)` produces SQL that works). (#6523)
+
 ## EXPR-TRANS: reading set-operation branches through each handle's own schema by schema identity
 
 **Tried:** marking a `UNION ALL` path divergent in `SetOperationBuilder`'s pairing whenever the two paired column descriptors' `MappingSchema`s differ (`MappingSchema.Equals`, i.e. `ConfigurationID`), so each branch is read a branch at a time through its own schema; and, before that, a schema clause in `SequenceHelper.ReadTheSameWay`.
