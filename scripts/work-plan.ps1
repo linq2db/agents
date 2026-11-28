@@ -1083,6 +1083,42 @@ function Invoke-Validate {
         }
     }
 
+    # A sweep record vouches only for the tree it ran on. #5708 round 5 NIT002: A-23's record said "on the final A-23
+    # tree", TO-56 was reworked and committed after it without a re-run, and two one-line chains shipped. Once the
+    # newest amendment is dated from 2026-11-28, when this check landed, a G-01 / conventions: sweep record names the
+    # swept commit as a backticked sha, and -Done fails when a branch commit touching a P6 Tests/ path is newer.
+    $p11Fresh   = Get-Block -Blocks $blocks -Id 'P11'
+    $newestDate = if ($null -ne $p11Fresh) {
+        @([regex]::Matches(($p11Fresh.lines -join "`n"), '(?m)^-\s+(?:\*\*)?A-\d+\s*\((\d{4}-\d{2}-\d{2})') | ForEach-Object { $_.Groups[1].Value } | Sort-Object | Select-Object -Last 1)
+    } else { $null }
+    if ($p6TestRows.Count -gt 0 -and $g01 -match 'test-diff-sweep' -and $null -ne $newestDate -and "$newestDate" -ge '2026-11-28' -and
+        $null -ne $foldIn -and -not $foldIn.missing) {
+        $recTexts = @(@($g01 -split "`r?`n") | Where-Object { $_ -match 'test-diff-sweep' }) +
+                    @($p11Fresh.lines | Where-Object { $_ -match '(?i)\bconventions:' -and $_ -match 'test-diff-sweep' })
+        $sweptSha  = $null
+        $sweptTime = [long]-1
+        foreach ($sha in @($recTexts | ForEach-Object { [regex]::Matches($_, '`([0-9a-f]{7,40})`') | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)) {
+            $t = Invoke-Process -FilePath 'git' -ArgumentList @('-C', $foldIn.root, 'log', '-1', '--format=%ct', $sha, '--')
+            if ($t.ok -and $t.stdout.Trim() -match '^\d+$' -and [long]$t.stdout.Trim() -gt $sweptTime) {
+                $sweptTime = [long]$t.stdout.Trim()
+                $sweptSha  = $sha
+            }
+        }
+        $testPaths = @($p6TestRows | ForEach-Object { [regex]::Matches($_, '`(Tests/[^`:\s]+)') | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)
+        if ($null -eq $sweptSha) {
+            $msg = "P9 : no test-diff-sweep record names the swept commit -- cite it as a backticked sha so a later Tests/ commit can be told from the swept tree"
+            if ($Done) { $errors += $msg } else { $warnings += $msg }
+        }
+        elseif ($testPaths.Count -gt 0) {
+            $r = Invoke-Process -FilePath 'git' -ArgumentList (@('-C', $foldIn.root, 'log', '--first-parent', '--no-merges', '--format=%h', "$sweptSha..$($foldIn.head)", '--') + $testPaths)
+            if ($r.ok -and -not [string]::IsNullOrWhiteSpace($r.stdout)) {
+                $newer = @($r.stdout -split "`n" | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
+                $msg = "P9 : $($newer.Count) commit(s) touching Tests/ are newer than the last swept commit $sweptSha ($($newer -join ', ')) -- re-run test-diff-sweep.ps1 and record its counts at the new head"
+                if ($Done) { $errors += $msg } else { $warnings += $msg }
+            }
+        }
+    }
+
     $ok = ($errors.Count -eq 0)
 
     if ($Summary) {
