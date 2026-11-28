@@ -4,6 +4,14 @@ Approaches tried on this codebase and abandoned — a disproven hypothesis, a re
 
 Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-areas.md) — `Grep` it, don't `Read` it), then **Tried:** / **Failed because:** / **Don't re-attempt:**, and the issue / PR it came from. An entry is a codebase fact, so it belongs here rather than in per-user auto-memory, which no other contributor or agent can read. Delete an entry when the constraint it records goes away (a driver fix, an engine change), naming the change in the commit.
 
+## SQL-PROVIDER: detecting a per-database fact (identifier charset) while SQL is built
+
+**Tried:** resolving the database charset that decides alias characters and byte counts at aliasing time — inside `DataConnection.QueryRunner.GetCommand` / `ScenarioCommandRenderer.PrepareStructure`, opening the context's connection on a cache miss and caching the answer per connection string.
+
+**Failed because:** `GetCommand` is synchronous and runs under `Monitor.Enter(query)` (`DataConnection.QueryRunner.cs:197`) on every async entry too, so a miss did network I/O under the query lock and fired the sync connection-interceptor hook on async paths; the connection string to key on is not settled before the open; and the prepare-once `BakedQuery` is stored at `:366-367`, so whatever charset the first render saw (including a provisional "unknown" from `ToSqlQuery()` or a failed probe) stayed baked into that query's cache entry. Critic round 2 refuted it on these grounds, and the owner rejected the layer outright.
+
+**Don't re-attempt:** detection during SQL building. Facts about the database (version, charset, and any future ones) are answered by the provider detector (`ProviderDetectorBase`), cached per detector and connection key, and resolved when the `DataConnection` is constructed; SQL building only reads what is attached to the context. (#5772 SUG003 child branch `feature/5772-encoding-aware-aliases`, 2026-11-28.)
+
 ## SQL-PROVIDER: cloning `SKIP` / `FIRST` parameters per reference of a multiply-referenced CTE on Informix.DB2
 
 **Tried:** a plain `DbCommand` on an `Informix.DB2` connection running `WITH CTE_1 AS (SELECT SKIP ? FIRST ? … ) … CTE_1 a INNER JOIN CTE_1 b …`. It sent one pair of paging values per CTE reference, four values for two references, so the server would get a full set for each reference if it expands the CTE per reference.
