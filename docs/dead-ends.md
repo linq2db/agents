@@ -4,6 +4,14 @@ Approaches tried on this codebase and abandoned — a disproven hypothesis, a re
 
 Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-areas.md) — `Grep` it, don't `Read` it), then **Tried:** / **Failed because:** / **Don't re-attempt:**, and the issue / PR it came from. An entry is a codebase fact, so it belongs here rather than in per-user auto-memory, which no other contributor or agent can read. Delete an entry when the constraint it records goes away (a driver fix, an engine change), naming the change in the commit.
 
+## EXPR-TRANS: reading set-operation branches through each handle's own schema by schema identity
+
+**Tried:** marking a `UNION ALL` path divergent in `SetOperationBuilder`'s pairing whenever the two paired column descriptors' `MappingSchema`s differ (`MappingSchema.Equals`, i.e. `ConfigurationID`), so each branch is read a branch at a time through its own schema; and, before that, a schema clause in `SequenceHelper.ReadTheSameWay`.
+
+**Failed because:** the identity test is coarser than the reading. Any schema difference — even one unrelated to the column — splits every paired column, so each is NULL-padded per branch, `Concat(…).Distinct()` stops collapsing rows across branches (by reading of `DistinctBuilder`, unmeasured), and member reads over the set operation go through the builder's own one-reading conditional. The `ReadTheSameWay` clause is worse: that helper also guards operators (`CombinesDivergentStorage`), so it refused 24 two-handle join / `LoadWith` / `TypeAs` cells with `could not be converted to SQL`.
+
+**Don't re-attempt:** a schema-identity trigger at either site. A fix has to compare what the reader applies per column — the `DbDataType` and the `FromDatabase` conversion each schema gives (`ExpressionBuilder.QueryBuilder.cs`, the `GetConvertExpression` beside `ConvertFromDataReaderExpression`) — and still faces the provider-field-type conversion that only runs at read time; comparing set operations and `CASE` cannot read per side at all. (#6145, A-10 / critic round 9; tracked as #6522)
+
 ## EXPR-TRANS: translating a typed member read (`PivotCells.Get<T>`, an indexer) in `ExposeExpressionVisitor`
 
 **Tried:** rewriting `PivotCells.Get<T>(name)` and `(T)cells[name]` into the `Sql.Property` member access at expose, for any receiver whose static type is `PivotCells`.
