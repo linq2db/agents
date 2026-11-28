@@ -177,6 +177,10 @@ When a provider cannot honour an API's documented contract, make the API **throw
 
 Prefer the **broad** throw over the narrow one: on #5643 `UpdateOptimisticWithRefresh`, a no-rowcount `SELECT` fallback mutated the entity yet returned the documented `0`-means-concurrency-failure sentinel, and the verify-by-written-columns fallback was itself unreliable (async ClickHouse mutations read pre-apply). The resolution was to throw `LinqToDBException` — *before* executing any `UPDATE` — whenever the provider supports neither `OUTPUT`/`RETURNING` nor a reliable affected-rows count, deleting the whole best-effort path. Maintainer: *"such databases too broken to use concurrency api — we shouldn't try to do best-effort when it is not guaranteed."*
 
+### A CLR type in a user-facing message is spelled as C# writes it
+
+Format a `Type` in an exception message with `type.DisplayName(fullName: false)` (`Internal/Extensions/SharedTypeExtensions.cs`), which gives `DateTime?`, `decimal?` and `List<int>`. `Type.ToString()` and a `{0}` placeholder over a `Type` give `` System.Nullable`1[System.DateTime] ``, which is not what the caller wrote. Test the message with a nullable or generic type, since a plain class (`Uri`) hides the difference. (#5708 round 5: `Error_PivotCellType` over `Get<DateTime?>`.)
+
 ### Classify a driver exception by type *name*, never by `is` — the remote path re-wraps it
 
 `DmlServiceBase.IsTableNotFoundExceptionCore` and anything else that recognises a driver's error must match with **`TypeOrMessageContains(exception, "SomeException")`**, not `exception is SomeException`. The remote (`LinqService`) transport wraps every exception — `Grpc.Core.RpcException : Status(Detail="System.InvalidOperationException: …")` — so a concrete-type test matches on the direct path and silently fails on the remote one. `TypeOrMessageContains` exists for exactly this, and its sibling `HResultMatches` says so in its own doc comment ("the remote-transport message wrapper").

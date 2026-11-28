@@ -82,6 +82,10 @@ letting through:
      `DataConnection.DefaultOnTraceConnection(` within the next 8 lines. The callback replaces the default trace
      handler, which is what writes baselines, so the test records no SQL - testing.md -> *Baselines*. A method-group
      handler that forwards elsewhere is a false positive; read each hit. (#6133.) Measured: see the check's commit.
+ 19. `trailingWhitespace`: an added line ending in spaces or tabs - definition-of-done.md's `git diff --check` rule,
+     detected author-side. A chain split leaves it behind (#5708 round 5 NIT001, three `.Cell("AtY…") ` lines from
+     `8f2029f35`; feature-6021 NIT001). Measured: #5708 at `995a3374f` 3 hits, the three; at `4261a941e` 0;
+     `origin/master~300...origin/master` 72, most in `Tests/FSharp/`.
 
 Why this script exists
 ----------------------
@@ -126,7 +130,7 @@ unanchoredAssertionGates: [{file, line, errorMessage}], narrowedContinuations: [
 cacheMissOutsideQueryCacheTest: [{file, line, test, text}], handDuplicatedAreEqual: [{file, line, text}],
 invisibleChars: [{file, line, codepoint}], issueNamedMembers: [{file, line, name}], localModels: [{file, line, name, columns}],
 attributePadding: [{file, line, text, column, neighbourColumn}], issueFixtureFiles: [{file}],
-shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
+shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}], trailingWhitespace: [{file, line, text}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
 sweep product code for a raw U+FEFF / U+FFFD / control character a diff renders as nothing (#5991 NIT008).
 #>
 
@@ -186,6 +190,7 @@ $shouldlyThrows = @()
 $regions     = @()
 $spacing     = @()
 $tracing     = @()
+$trailing    = @()
 # check 18: an added `UseTracing(` callback still looking for its `DefaultOnTraceConnection(` forward
 $pendingTrace = $null
 $localModels = @()
@@ -308,6 +313,11 @@ foreach ($l in $diff) {
 
 	if ($l.StartsWith('+')) {
 		$text = $l.Substring(1)
+
+		# check 19: trailing spaces / tabs (a CR line ending is not one)
+		if ($text.TrimEnd("`r") -match '[ \t]+$') {
+			$trailing += [pscustomobject]@{ file = $file; line = $line; text = $text.TrimEnd("`r").Trim() }
+		}
 
 		# check 10: an invisible character typed raw (control, NBSP, format such as U+FEFF / U+200B, U+FFFD); MA0243 is off repo-wide
 		$chars = $text.TrimEnd("`r").ToCharArray()
@@ -568,4 +578,5 @@ $issueFixtures = @($issueFixtures | Where-Object { $_ -match '(^|/)Issue\d+\w*Te
 	regionBlocks = @($regions)
 	memberSpacing = @($spacing)
 	tracingWithoutDefault = @($tracing)
+	trailingWhitespace = @($trailing)
 } | ConvertTo-Json -Depth 4

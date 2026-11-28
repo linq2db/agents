@@ -148,7 +148,7 @@ This is the step that stops a design that violates an already-enforced rule.
 - **Conversions above and below the match** (`(int?)(decimal?)x.Cells[name]`). The rewrite replaces only the matched node and keeps every conversion the user wrote.
 - **A cast receiver** (`((PivotCells)x.Member).Get<T>(…)`). Anything that walks the receiver (a member path, a name) steps through the `Convert`.
 - **An interface-typed member.** It declares what it reads on the interface, so a match keyed on the declaring type misses it.
-- **A read typed other than the bound value** (`Get<int>` over a `decimal?` cell). The rewrite converts the bound value, and a resolver that matches by name returns the bound type unchanged.
+- **A read typed other than the bound value** (`Get<int>` over a `decimal?` cell). The rewrite converts the bound value, and a resolver that matches by name returns the bound type unchanged. Cross it with every member route the reader admits: a read-as-another-type arm on the interface-typed member says nothing about the concrete-typed one. (#5708 round 5 SUG002.)
 - **The same read under a set operation, a sub-query wrap and a `SelectMany` collection.** Each is a different builder path.
 
 (#5708 round 4 and critic rounds A-20 / A-21: a cast chain threw (MIN310); an interface-typed member could not be converted (MIN411); a read as another type threw; a cast receiver lost its Unpivot path; `Concat` over an interface-typed member failed.)
