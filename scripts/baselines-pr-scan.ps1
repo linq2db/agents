@@ -136,6 +136,16 @@ stale keys, an action item. `status: ref_missing` means -SourceRef did not resol
 was checked. A method name that still occurs anywhere under `Tests/` is not flagged, so an empty
 list is a bound, not proof. (#6146: 16 `Issue5984Tests` files from before the tests moved.)
 
+`uncaptured` ({ ref, status, methods, tests: [ { method, file } ] }) lists the `public void` / `Task`
+methods the PR adds under `Tests/` (the diff from `merge-base(origin/master, -SourceRef)` to
+-SourceRef) whose name has no baseline file anywhere in the branch tree and did not exist before
+the PR. `addedTests` cannot show these: it only sees tests with at least one added file. Each entry
+is a lead: a test that should record SQL but switched capture off (a `UseTracing` callback that
+does not forward to `DataConnection.DefaultOnTraceConnection`, a `DisableBaseline` scope), a test
+that throws everywhere, or a public helper that is not a test. `methods` counts the added public
+methods checked. (#6285: `ParentReadsOnlyTheKey` had no baseline on any provider while its six
+sibling tests had 62-66 each.)
+
 `modified` ({ providers, tests }) is the provider and test histogram over the *modified* files
 only; `providers` above counts added and modified together, so a delta dominated by new tests
 hides which providers' existing SQL moved. Test name = file name up to the first `(`.
@@ -417,6 +427,45 @@ if ($addedByTest.Count -gt 0) {
         }
         $staleKeys.files = [int](($stale | Measure-Object -Property files -Sum).Sum)
         $staleKeys.tests = @($stale | Select-Object -First $MaxAddedTests)
+    }
+}
+
+# ---- uncaptured: methods the PR adds under Tests/ with no baseline anywhere -----
+# `addedTests` only sees tests with at least one added file, so a test that never writes a baseline
+# (a non-forwarding UseTracing callback, DisableBaseline, a test that never reaches SQL) is invisible to it.
+$uncaptured = [ordered]@{ ref = $SourceRef; status = 'ok'; methods = 0; tests = @() }
+$ur = SrcGit @('rev-parse', '--verify', '--quiet', $SourceRef)
+$ub = SrcGit @('merge-base', 'origin/master', $SourceRef)
+if ($ur.code -ne 0 -or -not $ur.stdout.Trim() -or $ub.code -ne 0 -or -not $ub.stdout.Trim()) {
+    $uncaptured.status = 'ref_missing'
+} else {
+    $srcDiff = (SrcGit @('diff', '-U0', $ub.stdout.Trim(), $ur.stdout.Trim(), '--', 'Tests/*.cs')).stdout
+    $methRe  = [regex]::new('^\+\s*public\s+(?:async\s+)?(?:void|Task|ValueTask)(?:<[^>]+>)?\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(')
+    $added   = [ordered]@{}
+    $curFile = $null
+    foreach ($l in ($srcDiff -split "`n")) {
+        if ($l.StartsWith('+++ b/')) { $curFile = $l.Substring(6).TrimEnd("`r"); continue }
+        $mm = $methRe.Match($l)
+        if ($mm.Success -and -not $added.Contains($mm.Groups[1].Value)) { $added[$mm.Groups[1].Value] = $curFile }
+    }
+    $uncaptured.methods = $added.Count
+    if ($added.Count -gt 0) {
+        $captured = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        foreach ($l in ((Git -GitArgs @('ls-tree', '-r', '--name-only', $remoteRef)).stdout -split "`n")) {
+            if (-not $l.Trim()) { continue }
+            [void]$captured.Add(((($l.TrimEnd("`r") -split '/')[-1] -replace '\(.*$', '') -split '\.')[-1])
+        }
+        # A method name that existed before the PR (an overload, a renamed sibling) is not new.
+        $baseNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        $names = @($added.Keys | Where-Object { -not $captured.Contains($_) })
+        for ($b = 0; $b -lt $names.Count; $b += 200) {
+            $gargs = @('grep', '-h', '-o', '-w', '-F')
+            foreach ($mn in $names[$b..([Math]::Min($b + 199, $names.Count - 1))]) { $gargs += @('-e', $mn) }
+            $bg = SrcGit ($gargs + @($ub.stdout.Trim(), '--', 'Tests'))
+            foreach ($l in ($bg.stdout -split "`n")) { if ($l.Trim()) { [void]$baseNames.Add($l.Trim()) } }
+        }
+        $uncaptured.tests = @($names | Where-Object { -not $baseNames.Contains($_) } |
+            ForEach-Object { [pscustomobject]@{ method = $_; file = $added[$_] } } | Select-Object -First $MaxAddedTests)
     }
 }
 
@@ -883,6 +932,7 @@ $result = [ordered]@{
         otherSamples   = @($parenOther | Select-Object -First 25)
     }
     staleKeys = $staleKeys
+    uncaptured = $uncaptured
     wrapper   = if ($StripWrapper) {
         [ordered]@{
             function         = $StripWrapper
@@ -908,4 +958,5 @@ Write-JsonOutput -InputObject $result -Depth 6 -OutFile $OutFile -Summary ([orde
     inherited = $inherited.Count
     parentInherited = if ($parentInherited) { [ordered]@{ files = $parentInherited.files; own = $parentInherited.own } } else { $null }
     staleKeys = [ordered]@{ status = $staleKeys.status; files = $staleKeys.files }
+    uncaptured = [ordered]@{ status = $uncaptured.status; tests = @($uncaptured.tests).Count }
 })

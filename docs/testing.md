@@ -931,9 +931,10 @@ So a new `[DataSources]` test using `Except` / `ExceptAll` / `Intersect` / `Inte
 
 The two sections around this one are instances of a general rule. Before adding a `[DataSources]` test to a fixture, find its closest same-shape sibling and carry over everything provider-conditional it does, not just the query and data setup:
 - **gates, with their variant**: `[ThrowsRequiresCorrelatedSubquery]` for a correlated scalar aggregate in a projection, `simple: true` or not as the sibling has it;
-- **expected values read through a fixture helper**: a reader or command count under a strategy the engine remaps per provider, such as `IsCteSupported(context) ? 1 : 2` in `EagerLoadingStrategyUnionTests` (CteUnion runs as KeyedQuery on Access, SqlCe, Sybase and MySQL 5.7).
+- **expected values read through a fixture helper**: a reader or command count under a strategy the engine remaps per provider, such as `IsCteSupported(context) ? 1 : 2` in `EagerLoadingStrategyUnionTests` (CteUnion runs as KeyedQuery on Access, SqlCe, Sybase and MySQL 5.7);
+- **the counting instrument**: count readers or commands the way the siblings do, e.g. the fixture's `SelectQueryCounter` added with `db.AddInterceptor(counter)`. A `UseTracing` callback instead must forward to `DataConnection.DefaultOnTraceConnection` first, or the test records no baseline (*A test's own `UseTracing(e => …)` callback switches capture off unless it forwards*, below).
 
-Then run it on a provider on each side of that capability: a CTE-capable-only run cannot show the non-CTE expectation is wrong. (#6285: `ParentReadsOnlyTheKey` asserted one reader everywhere, and `ParentReadsCheckedAggregate` dropped its sibling's correlated-subquery gate; the author's run covered SQLite, SQL Server and PostgreSQL only.)
+Then run it on a provider on each side of that capability: a CTE-capable-only run cannot show the non-CTE expectation is wrong. (#6285: `ParentReadsOnlyTheKey` asserted one reader everywhere, and `ParentReadsCheckedAggregate` dropped its sibling's correlated-subquery gate; the author's run covered SQLite, SQL Server and PostgreSQL only. In round 2, `ParentReadsOnlyTheKey` counted readers through a non-forwarding `UseTracing` while its 16 siblings used `SelectQueryCounter`, and it was the only new test with no baseline on any provider.)
 
 ### An apply-join test gates ClickHouse and YDB as correlated subqueries, not outer joins
 
