@@ -210,20 +210,24 @@ Use **Release** — the Meziantou / Roslyn analyzer rules that gate the code-fix
 
 It is a **third member of the bare-NUnit-MTP class** described for `Tests.Analyzers` above, and inherits the same trap: the host does not register the test-progress extension, so **`--test-progress` exits 5 as `Zero tests ran`**. Omit it. `--filter` *is* accepted, with the usual VSTest `FullyQualifiedName~` syntax — NUnit where-syntax (`method == X`, `test =~ X`) is **not**, and fails with exit 82 and a `VSTestBridgedTestFrameworkBase` stack rather than anything naming the filter. The CI template's `--filter "TestCategory != SkipCI"` looks like where-syntax but is the VSTest spelling of a category filter.
 
-Build then run the executable, the way `Build/Azure/pipelines/templates/test-cli.yml` does — CI builds once and runs the exe for `net8.0`, `net9.0` and `net10.0` in turn:
+Build then run the executable, the way `Build/Azure/pipelines/templates/test-cli.yml` does — CI builds once and runs the exe for `net10.0` and `net11.0` in turn:
 
 ```bash
 dotnet build Tests/LinqToDB.CLI/Tests.LinqToDB.CLI.csproj -c Testing
-.build/bin/Tests.LinqToDB.CLI/Testing/net10.0/linq2db.CLI.Tests.exe --settings .runsettings
+.build/bin/Tests.LinqToDB.CLI/Testing/net11.0/linq2db.CLI.Tests.exe --settings .runsettings
 ```
 
 ```bash
-.build/bin/Tests.LinqToDB.CLI/Testing/net10.0/linq2db.CLI.Tests.exe --settings .runsettings --filter "FullyQualifiedName~SecretConsoleReader"
+.build/bin/Tests.LinqToDB.CLI/Testing/net11.0/linq2db.CLI.Tests.exe --settings .runsettings --filter "FullyQualifiedName~SecretConsoleReader"
 ```
+
+**From a worktree**, `.claude/scripts/worktree-test.ps1 -RepoRoot <worktree> -Project Tests/LinqToDB.CLI/Tests.LinqToDB.CLI.csproj -Tfm net10.0 -Filter "FullyQualifiedName~<X>"` works and skips `--test-progress` for this project automatically.
+
+**Scaffold tests on `CreateCliSqliteDatabase` need `--include-tables <name>`**: the fixture adds a 513-character table name the scaffold step cannot generate, so an unfiltered `scaffold` fails after the code under test has run.
 
 The suite is ~250 tests and needs no database — it creates its own SQLite files under the NUnit work directory. Budget **~2 minutes** on an idle machine, but the MCP fixtures spawn the built `dotnet-linq2db` exe over STDIO and read its responses with a timeout, so they are **load-sensitive**: the same suite took 6m40s next to a concurrent Release build and `McpInfoMarksDefaultProfileUnusableWhenDefaultHasNoProvider` failed with a bare `TimeoutException`. A lone MCP timeout is the tell — re-run that one test on its own (it takes ~3 s) before treating it as a regression.
 
-Because the CLI multi-targets `net8.0;net9.0;net10.0` and `Testing` collapses to `net10.0`, a pre-push Release check should cover a lower TFM too: `dotnet build Tests/LinqToDB.CLI/Tests.LinqToDB.CLI.csproj -c Release -f net8.0`.
+Because the CLI multi-targets `$(ToolTargetFrameworks)` (`net10.0;net11.0`) and `Testing` collapses to `net11.0`, a pre-push Release check should cover the lower TFM: `dotnet build Tests/LinqToDB.CLI/Tests.LinqToDB.CLI.csproj -c Release -f net10.0`.
 
 **A DB2 `--provider-location` folder for local CLI runs.** DB2 is not bundled with the CLI. Assemble a provider folder from the `Net.IBM.Data.Db2` package in the NuGet cache: copy `lib/net10.0/IBM.Data.Db2.dll` and the `buildTransitive/clidriver/` directory (~81 MB) into one folder, then pass that folder's `IBM.Data.Db2.dll` path to `--provider-location`. The package's own targets lay a consuming app's output out the same way. The IBM client mangles its messages unless `DB2CODEPAGE=1208` is set.
 
@@ -860,6 +864,10 @@ Over ODBC (Jet and ACE), reading back a computed string of about 5000 characters
 
 SQL CE and SQL Server's `datetime` store time in steps of 1/300 s, so a value such as `.345` is stored as `.34667`. The client reads it back rounded (`347`), while a server-side millisecond count truncates (`346`). A test whose expected value comes from the stored read-back then disagrees with the server by one rounding step, which is not the defect under test. When a test needs milliseconds but not sub-10 ms precision, use whole multiples of 10 ms (`new DateTime(…, 780)`), which both types store exactly. (#5969: `MillisecondComponentHoldsPastTheRangeOfItsCounter` failed on SqlCe, 347 vs 346, until its `.345` became `.340`.)
 
+### A `DECIMAL` read back on Sybase.Managed under .NET 11 is not exact
+
+AdoNetCore.AseClient reads `DECIMAL` / `NUMERIC` through a `double` on .NET 11 ([AseClient#240](https://github.com/DataAction/AdoNetCore.AseClient/issues/240)), so `3.75` comes back as `3.7500000000000000780625564125`. A `[DataSources]` test that asserts an exact decimal read from the database fails on the `Lin u_YdbSybase` leg only, and a local net10.0 run does not show it. Round the read value (`Math.Round(x, 10)`, as `AggregationTests.SumClampedValues` does) or compare within `FloatingPointDelta`. Gate with a net11-scoped `[ActiveIssue]` only where the corrupted value changes behaviour, such as a client-side predicate or a value written back (`ConvertTests`, `UpdateTests`). (#6057: four `RemoteExpressionTypeTests` cases red in CI.)
+
 ### ClickHouse and YDB don't report rows affected — assert the stored value
 
 An entity `Update` returns 0 on ClickHouse and -1 on YDB, so `.ShouldBe(1)` on the count fails there for a correct query. When the test is about *which* row changed, drop the count and assert the stored value afterwards — that is the outcome a wrong key or column set breaks anyway. Keep a count assertion only where the count is the subject, behind `context.IsAnyOf(TestProvName.AllClickHouse) ? 0 : 1` (`StringFunctionTests.BracketWildcardsInContainsAndLike`). (#6145: `EntityUpdateFollowsHandleSchema`, 8 ClickHouse/YDB cases.)
@@ -1328,6 +1336,8 @@ The stack names the translator, the visitor entry point, and — through the fra
 Many tests compare emitted SQL against a stored baseline file. Baselines live **outside the main repo** under the path configured by `BaselinesPath` in `UserDataProviders.json` → `MyConnectionStrings`. With `BaselinesPath` set, a mismatched test overwrites the baseline with the new SQL; subsequent runs compare against the updated file. With `BaselinesPath` unset, baselines are neither written nor compared.
 
 Baseline capture is **not** gated on `AssertQuery` / `GetSql`. Emitted SQL is captured at the harness level (`Tests/Base/BaselinesWriter.cs`) for any query a test executes through `GetDataContext`, so a plain `GetDataContext` + `ToList()` + `ShouldBe` test with no `AssertQuery` call still writes `.sql` baselines. Never infer "no baselines" from the assertion style — check the baselines output.
+
+**A test's own `UseTracing(e => …)` callback switches capture off unless it forwards.** The harness records SQL from `DataConnection.WriteTraceLine` (`Tests/Base/TestBase.cs`), which only the default trace handler calls. A callback passed through `UseTracing` replaces that handler, so the test writes no baseline and leaves `LastQuery` and its trace output empty. Call `DataConnection.DefaultOnTraceConnection(e);` first in the callback, then do the test's own counting. `test-diff-sweep.ps1` flags an added callback that does not (`tracingWithoutDefault`). (#6133: four transaction-counting tests had no SQL record until `5afb1c095`. On master, `Tests/` has 45 `UseTracing(` sites and 2 mentions of `DefaultOnTraceConnection`.)
 
 **A failed test writes no baseline.** `BaselinesManager.Dump` returns early when the test failed (`Tests/Base/BaselinesManager.cs:40-41`), and CI pushes baselines only for a leg that succeeded (`Build/Azure/pipelines/templates/test-workflow-linux.yml`, `push-baselines.ps1` under `succeeded()`). To record a per-case verdict through the baselines channel and compare two commits with it:
 - **The test must pass while it records.** Use a fixture-local `const bool RecordVerdicts` that logs `-- cell <id>: green|red|error|skipped` through `BaselinesManager.LogQuery` instead of asserting.
