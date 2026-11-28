@@ -85,6 +85,8 @@ Merge results from A–D (the same issue may appear in multiple). Rank by:
 
 Cap at top 10.
 
+**A hit in the same mechanism family is read in full before it is called "distinct".** A title names one symptom, while the body often lists sibling defects in the same code. Before classifying a hit whose title shares the candidate's mechanism (a numeric conversion, a cache key, a provider's convert visitor), read its body and check the `file:line` references it cites. If the candidate's defect is already named there, even as "reasoned, not run", the new report is a comment on that issue, or at least a `Related: #N — already notes <X>` line, never a silent duplicate. (#6502: an Access numeric-cast bug was filed as "related but distinct" from #6070 on its title, while #6070's body already named `AccessSqlExpressionConvertVisitor.ConvertConversion` returning the operand.)
+
 ## Step 4 — Exclude self (ticket mode)
 
 If the input was a ticket with number `N`, drop any result where `number == N` via
