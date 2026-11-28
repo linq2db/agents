@@ -956,6 +956,37 @@ function Invoke-Validate {
             if (-not ($dated.Success -and $dated.Groups[1].Value -ge '2026-10-28')) { continue }
             $warnings += "P11 : $($e.id) answers a review finding but has no class: line -- name the search that enumerates every sibling and close or carry each"
         }
+
+        # One class: line per amendment is not one class search per finding. #6299: A-11 fixed six findings and its
+        # class: line named four; the unnamed MIN003's sibling (TO-12's `Throw<Exception>`) and the one-phrase
+        # `git grep "fewer result sets"` for NIT002 both shipped as round-1 findings (MIN004, SUG001). Warn per
+        # finding id the entry names but its class: lines do not, and per class: line whose only search is one
+        # unalternated `git grep` literal. From 2026-11-28; older entries predate the rule.
+        foreach ($e in $entries) {
+            # A G-09 amendment lists its findings as `- MIN003 (fix here): …` without citing a review (#6299 A-11).
+            $answersReview = $e.text -match "(?i)/review-pr|/verify-review|/code-review|review round|[\w-]+'s review\b|\breview \(?\d{9,}" `
+                -or $e.text -match '(?m)^\s*-\s+(?:BLK|MAJ|MIN|SUG|NIT)\d{3} \('
+            if (-not $answersReview) { continue }
+            $classLines = @([regex]::Matches($e.text, '(?im)^\s*(?:-\s+)?class:[^\n]*') | ForEach-Object { $_.Value })
+            if ($classLines.Count -eq 0) { continue }
+            $dated = [regex]::Match($e.text, '\((\d{4}-\d{2}-\d{2})[,)]')
+            if (-not ($dated.Success -and $dated.Groups[1].Value -ge '2026-11-28')) { continue }
+
+            $classText = $classLines -join "`n"
+            $named     = @([regex]::Matches($e.text, '\b(?:BLK|MAJ|MIN|SUG|NIT)\d{3}\b') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+            $missing   = @($named | Where-Object { $classText -notmatch "\b$_\b" })
+            if ($missing.Count -gt 0) {
+                $warnings += "P11 : $($e.id) names $($missing -join ', ') but no class: line covers them -- add a ``(<ID>)`` clause with the search for each finding's siblings"
+            }
+
+            foreach ($cl in $classLines) {
+                $greps = @([regex]::Matches($cl, 'git grep[^`]*'))
+                if ($greps.Count -ne 1) { continue }
+                if ($cl -match '(?i)\b(?:sweep|test-diff-sweep|style-sweep|census|every|each)\b') { continue }
+                if ($greps[0].Value -match '\||-E\b|-P\b|\\\(|\[') { continue }
+                $warnings += "P11 : $($e.id)'s class: line searches one literal phrase ($($greps[0].Value.Trim())) -- unless the finding is that wording itself, search its shape, not its text"
+            }
+        }
     }
 
     # P12 verdict — an error at Tier L, a warning at Tier M.
