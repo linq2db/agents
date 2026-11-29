@@ -179,7 +179,7 @@ Prefer the **broad** throw over the narrow one: on #5643 `UpdateOptimisticWithRe
 
 ### A CLR type in a user-facing message is spelled as C# writes it
 
-Format a `Type` in an exception message with `type.DisplayName(fullName: false)` (`Internal/Extensions/SharedTypeExtensions.cs`), which gives `DateTime?`, `decimal?` and `List<int>`. `Type.ToString()` and a `{0}` placeholder over a `Type` give `` System.Nullable`1[System.DateTime] ``, which is not what the caller wrote. Test the message with a nullable or generic type, since a plain class (`Uri`) hides the difference. (#5708 round 5: `Error_PivotCellType` over `Get<DateTime?>`.)
+Format a `Type` in an exception message with `type.DisplayName(fullName: false)` (`Internal/Extensions/SharedTypeExtensions.cs`), which gives `DateTime?`, `decimal?` and `List<int>`. `Type.ToString()` and a `{0}` placeholder over a `Type` give `` System.Nullable`1[System.DateTime] ``, and `Type.Name` gives `` Nullable`1 `` / `` Row`1 ``: none is what the caller wrote (#5708 round 6: `Error_NoDynamicColumnsStore` used `Type.Name`). Test the message with a nullable or generic type, since a plain class (`Uri`) hides the difference. (#5708 round 5: `Error_PivotCellType` over `Get<DateTime?>`.)
 
 ### Classify a driver exception by type *name*, never by `is` — the remote path re-wraps it
 

@@ -229,3 +229,38 @@ Context (out-of-scope observations, no ledger rows):
 - Round-4 rec 2 landed in part; the sweep layout class now recurs through staleness (NIT002) and a missing category (NIT001).
 - The non-discriminating-arm class recurs for the third round (round 1 MIN203 / MIN204, round 4 TO-34, round 5 SUG002, and TO-45's mirrored message).
 - Cross-plan: chain-split trailing whitespace from feature-6021 NIT001 to here; the author-side rule landed without a detector.
+
+## Round 6 — reviewed HEAD 9ec0158f7 (2026-11-29)
+
+Both round-6 findings sit in A-24's two commits `be55584c3` (E-80) and `4261a941e` (E-81), which P12 records as "Not re-attacked: … They are a message format and test-only, recorded as measured in G-01" (plan.md:1342). No critic round attacked TO-59's gate or the A-24 P7 row (plan.md:393) that cleared `Error_NoDynamicColumnsStore`.
+
+G-01 for A-24 (plan.md:555-558) ran SQLite.Classic, SQLite.MS and DuckDB, direct and `LinqService`: "TO-59 pass — characterization; green on the first run", "CI: pending". There was no ClickHouse or YDB run for TO-59; its row (plan.md:459) says "providers: as TO-57", i.e. the rest via CI. The local container was usable (A-23 ran ClickHouse.Driver 223/223, plan.md:546).
+
+### Attribution
+
+- **CI-RED** (TO-59 gated `[ThrowsRequiresCorrelatedSubquery]` default; ClickHouse runs the simple correlated `Any`; ×6 contexts red in GH 46170802698) — GAP-07 — the rules predated A-24 but none reached the author: variant must match same-shape siblings (`testing.md:940`), the `Any` fact (`testing.md:948`, from #5708 itself), "a pre-emptive gate on a provider you never ran is a guess" (`testing.md:590`); A-24's `conventions:` line (plan.md:1165) embedded only *Test layout* and the exception form, omitting the gating sections `SKILL.md:73` requires, and `SKILL.md:73` does not list the `:937` sibling-idioms section; second class GAP-02: TO-59 delegated ClickHouse/YDB to CI while same-shape siblings `PivotTests.cs:351` and `PivotDynamicTests.cs:250` carry `simple: true` — G-01 — preventable: yes
+- **SUG001** (`Error_NoDynamicColumnsStore` formatted `node.Type.Name`, printing ``GenericPersonWithoutDynamicStore`1``; `ExpressionBuildVisitor.cs:1088`) — GAP-02 — the A-24 P7 row (plan.md:393) cleared this sibling site with an unchecked "formats a short name already … covered by E-80", true only for non-generic types; A-24's `class:` line (plan.md:1164) scoped the class to `Error_PivotCellType` / `Error_PivotCellNotFound`; second class GAP-05: TO-23's store-less arm formats its expected text with production's `string.Format` over a non-generic type, so it could not go red — — — preventable: yes
+
+### Aggregate
+
+2 rows: GAP-07 ×1, GAP-02 ×1, GAP-10 ×0. Flat by class, one mechanism: both sit in the two commits P12 waived as "message format and test-only" — the self-exemption `work-plan/SKILL.md:336-337` already refuses for "only narrows" / "doc text only". `-Action validate` accepted it because its check (`work-plan.ps1:828`) is satisfied by the string `A-24` anywhere in P12, and the only P12 mention is the "Not re-attacked" sentence. A delta round would have run `plan-critic.md:61` (which describes CI-RED almost verbatim) against TO-59 and attacked plan.md:393's verdict.
+
+### Recommended durable fixes
+
+1. GAP-07/02 (CI-RED, SUG001) → `work-plan.ps1 -Action validate` (`:819-828`), `work-plan.md:363`, `work-plan/SKILL.md:336/340`: an A-n named in P12 only inside a "not re-attacked" sentence does not count as a critic round naming it; restrict "not re-attacked: `sha`" to commits implementing an already-attacked A-n, never an A-n's own new E-n / TO-n; add "message format" and "test-only" to the named non-exemptions.
+2. GAP-07 (CI-RED) → `work-plan/SKILL.md:73`: add `testing.md:937` to the embed list, and have `validate` fail a `conventions:` line that omits *A narrowed provider set is a claim* / *Gating an assertion failure* when the A-n adds a `[ThrowsForProvider]`-family attribute. `testing.md:940`: key on shape, not adjacency — a correlated `Any`/`All` filter takes `simple: true`, a correlated scalar aggregate in a projection takes the default. `test-diff-sweep.ps1`: a category listing each added `[ThrowsForProvider]`-family gate with its provider set, for G-01 to match against the providers it ran.
+3. GAP-02 (SUG001) → `code-design.md:182`, `code-reviewer.md:269` (c): add `Type.Name` (prints ``Foo`1``) to the wrong forms beside `Type.ToString()` / `{0}`. `work-plan/SKILL.md` *Mode: amend*: when a ledger recommendation lands as a corpus rule, the A-n's `class:` line re-runs it over the branch's existing sites and tests.
+
+### Corpus trace
+
+- CI-RED · rule: `testing.md:940`, `testing.md:948`, `testing.md:590`, `rubric-tests.md:52`, `plan-critic.md:61`, `work-plan/SKILL.md:73` · why it did not fire: A-24's embed list dropped the gating sections and `:937` is not on `SKILL.md:73`'s list; `:940` says "as the sibling has it" and the adjacent sibling `UnpivotValueFeedsASubquery` (`PivotDynamicTests.cs:1411`) correctly carries the default for a correlated `Count` in a projection; `:948` sits under an apply-join heading a `Where`-`Any` test never routes to; the critic round carrying `plan-critic.md:61` was waived; no sweep category reports a new throws-gate · correction: durable fixes 1, 2 · recurs: `plans/issue-6024-fix-oracle11-isnotnull-validator/gaps.md:7` BLK001 (#6027, same shape), `plans/issue-5823-cteunion-parent-slots/gaps.md:8` MAJ002, round 2 MIN006.
+- SUG001 · rule: `code-design.md:180-182`, `code-reviewer.md:269` (c), `testing.md:10` · why it did not fire: they landed 21 minutes after `be55584c3` / `4261a941e`; plan.md:393 predates them and was not re-swept; the wrong-form list omits `Type.Name` · correction: durable fix 3 · recurs: round 5 SUG001 (same family, mirrored-format TO-45), round 2 MIN004.
+
+### Continuity
+
+- Round-5 fix 3 (type formatting) landed after the A-24 code; SUG001 is its class on the sibling site A-24's P7 cleared, and the landed text still does not name `Type.Name`.
+- Round-5 fix 2 (expected message is a literal) landed; TO-23's store-less arm was a pre-existing instance it never swept — the fourth round of the non-discriminating-arm class (round 1 MIN203/MIN204, round 4 TO-34, round 5 SUG002/TO-45, now TO-23).
+- Round-5 fix 1 (sha-dated sweep record, `trailingWhitespace`) landed and did not recur.
+- Round-4 rec 1 (fold-in check) has a new bypass: naming a commit as "not re-attacked" is accepted, and the A-n critic-round check counted the waiver sentence as a round.
+- Round-2 MIN006 recurs as CI-RED: a gate rule that never reached a post-walk test edit.
+- This branch has now paid three CI rounds for correlated-subquery gating (`UnpivotOverACorrelatedSource`, A-23's `UnpivotValueFeedsASubquery` group, TO-59), plus #6027 BLK001 elsewhere; every rule written after those lessons lives in a section that is neither embedded nor detected, or in a waived critic vector.
