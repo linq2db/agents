@@ -1198,6 +1198,51 @@ function Invoke-Validate {
         }
     }
 
+    # A G-09 pass vouches only for the diff its code-reviewer pass read. #6285: G-09 read "pass" on the critic's read
+    # of the first version's diff, the redesign was not re-read, and review found a blocker in it. Once the newest
+    # amendment is dated from 2026-11-29, when this check landed, a G-09 pass names a code-reviewer read and the
+    # backticked sha it read, and -Done fails when a branch commit touching a P6 Source/ path is newer.
+    if ($planTier -ne 'S' -and $null -ne $newestDate -and "$newestDate" -ge '2026-11-29' -and $null -ne $foldIn -and -not $foldIn.missing) {
+        $g09Rows = @()
+        $inG09   = $false
+        foreach ($row in (Get-BlockRows -Block $p9)) {
+            if ($row -match '^-\s*[*_]{0,2}G-(\d+)') { $inG09 = ($Matches[1] -eq '09') }
+            if ($inG09) { $g09Rows += $row }
+        }
+        $g09 = $g09Rows -join "`n"
+        if ($g09 -match '^-\s*[*_]{0,2}G-09[*_]{0,2}:?\s*[*_]{0,2}pass\b') {
+            $readSha  = $null
+            $readTime = [long]-1
+            foreach ($sha in @([regex]::Matches($g09, '`([0-9a-f]{7,40})`') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)) {
+                $t = Invoke-Process -FilePath 'git' -ArgumentList @('-C', $foldIn.root, 'log', '-1', '--format=%ct', $sha, '--')
+                if ($t.ok -and $t.stdout.Trim() -match '^\d+$' -and [long]$t.stdout.Trim() -gt $readTime) {
+                    $readTime = [long]$t.stdout.Trim()
+                    $readSha  = $sha
+                }
+            }
+            $sourcePaths = @()
+            if ($null -ne $p6) {
+                $sourcePaths = @($p6.lines | ForEach-Object { [regex]::Matches($_, '`(Source/[^`:\s]+)') | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)
+            }
+            if ($g09 -notmatch '(?i)code-reviewer') {
+                $msg = "P9 : G-09 passes on no code-reviewer read -- a P12 critic round reads the plan, not the shipped diff; record the pass that read it, or blocked"
+                if ($Done) { $errors += $msg } else { $warnings += $msg }
+            }
+            elseif ($null -eq $readSha) {
+                $msg = "P9 : G-09 names no backticked sha its code-reviewer pass read -- cite it so a later Source/ commit can be told from the reviewed tree"
+                if ($Done) { $errors += $msg } else { $warnings += $msg }
+            }
+            elseif ($sourcePaths.Count -gt 0) {
+                $r = Invoke-Process -FilePath 'git' -ArgumentList (@('-C', $foldIn.root, 'log', '--first-parent', '--no-merges', '--format=%h', "$readSha..$($foldIn.head)", '--') + $sourcePaths)
+                if ($r.ok -and -not [string]::IsNullOrWhiteSpace($r.stdout)) {
+                    $newer = @($r.stdout -split "`n" | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
+                    $msg = "P9 : $($newer.Count) commit(s) touching Source/ are newer than G-09's reviewed commit $readSha ($($newer -join ', ')) -- give them a code-reviewer read, or record G-09 blocked"
+                    if ($Done) { $errors += $msg } else { $warnings += $msg }
+                }
+            }
+        }
+    }
+
     $ok = ($errors.Count -eq 0)
 
     if ($Summary) {
