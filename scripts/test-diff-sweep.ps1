@@ -605,10 +605,15 @@ $signatureRx = '^\s*(?:(?:public|private|protected|internal|static|async|overrid
 
 # the names of the tests reaching line $idx without `[QueryCacheTest]` on the test or its fixture
 function Get-UncoveredTests($src, [int] $idx, [int] $depth) {
-	$tabs = Get-Tabs $src[$idx]
-	$sig  = -1
+	# the enclosing member: shallower than every line passed on the way up, so a local function whose body closed
+	# above the call is skipped; a bare `{` sits at its signature's depth and does not count
+	$min = Get-Tabs $src[$idx]
+	$sig = -1
 	for ($i = $idx - 1; $i -ge 0; $i--) {
-		if ((Get-Tabs $src[$i]) -lt $tabs -and $src[$i] -match $signatureRx) { $sig = $i; break }
+		if (-not $src[$i].Trim()) { continue }
+		$t = Get-Tabs $src[$i]
+		if ($t -lt $min -and $src[$i] -match $signatureRx) { $sig = $i; break }
+		if ($t -lt $min -and $src[$i].Trim() -ne '{') { $min = $t }
 	}
 	if ($sig -lt 0) { return @() }
 	$name = ([regex]::Match($src[$sig], $signatureRx)).Groups[1].Value
