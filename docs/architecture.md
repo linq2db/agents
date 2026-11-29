@@ -75,6 +75,10 @@ A `Set(col, x => (… DefaultIfEmpty() …).Single())` value is built as an OUTE
 
 `BasicSqlOptimizer.Finalize` — and with it `OptimizeQueries` and the pooled `SelectQueryOptimizerVisitor` — runs during LINQ translation (`ExpressionBuilder.cs:311`, `QueryRunner.cs:283`), so a remote client sends a statement that is already finalized. The server's command path (`DataConnection.QueryRunner.GetCommand` behind `LinqService`) runs the convert pass, the expression optimizer and the SQL builder, but calls `Finalize` only for the synthetic scenario steps of some DML statements (`ScenarioCommandRenderer.FinalizeScenarioSteps`, `:182`). Consequence: server-side behaviour of a remote `SELECT` — what it costs, what a mid-walk exception leaves in a pooled visitor — cannot involve `SelectQueryOptimizerVisitor`; a test of that visitor's behaviour drives a local query.
 
+### A connection factory is one configuration
+
+`UseConnectionFactory` gives linq2db a delegate, not a database: the options' configuration identity — and with it the query cache and prepared SQL — includes the delegate itself (`ConnectionOptions.ConfigurationID`, `.Add(ConnectionFactory)`), and provider-version `AutoDetect` on a factory-only route throws "Connection string is not provided" (`ProviderDetectorBase.DetectServerVersion`). So a factory that hands out connections to several databases (multi-tenant) works only when they agree on everything that shapes generated SQL — provider, version, mapping, and any per-database fact a detector caches. A per-tenant difference is not seen; the remedy is one options instance per tenant, or an explicit option for the fact (an explicit version, `IdentifierEncoding`). (Settled on #5772 SUG003: the charset detector pins a factory to its first connection's charsets, the same model.)
+
 ## Other Key Directories
 
 - `Source/LinqToDB/Mapping/` — Attribute-based and fluent mapping configuration (`[Table]`, `[Column]`, `FluentMappingBuilder`)
