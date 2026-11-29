@@ -569,6 +569,29 @@ function Invoke-Validate {
             }
         }
 
+        # A case inside a TO's scope that a recorded mutation leaves green is a seed change, never a relabel
+        # (work-plan.md -> "A recorded mutation that stays green on any case"). #6490 SUG001: TO-4 read "the 3-branch
+        # case does not discriminate", G-01 "red 1/2", and the arm shipped unchanged. Clause-scoped like the check
+        # above, so one G-01 summary line naming several TOs does not charge a partial red to all of them.
+        $p11Block = Get-Block -Blocks $blocks -Id 'P11'
+        $p11Rows  = if ($null -ne $p11Block) { @($p11Block.lines) } else { @() }
+        foreach ($row in (Get-BlockRows -Block $p8)) {
+            if ($row -notmatch '^-\s*[*_]{0,2}(TO-\d+[a-z]?)') { continue }
+            $to      = $Matches[1]
+            $toRx    = "(?<![\w-])$([regex]::Escape($to))(?!\w)"
+            $joined  = (@($g01Lines | Where-Object { $_ -match $toRx }) -join ' ')
+            $clauses = (@([regex]::Matches($joined, "$toRx[^;]*?(?=;|\.\s|$)") | ForEach-Object { $_.Value }) -join ' ')
+            $text    = "$row $clauses"
+            $partial = @([regex]::Matches($text, '(?i)\bred\s+(\d+)\s*/\s*(\d+)') | Where-Object { [int]$_.Groups[1].Value -lt [int]$_.Groups[2].Value }).Count -gt 0
+            # "stays green under" and a bare "does not discriminate" mostly describe another TO or a rejected input
+            # (measured over the plan corpus on 2026-11-29: 5 of 6 such hits), so only a case / arm counts
+            if (-not $partial -and $text -notmatch '(?i)\b(case|arm)\b[^.;]{0,40}\b(does not|cannot|doesn''t) discriminate\b') { continue }
+            $reseeded = @($p11Rows | Where-Object { $_ -match $toRx -and $_ -match '(?i)\b(re)?seed' }).Count -gt 0
+            if (-not $reseeded) {
+                $warnings += "P8 : $to records a case its mutation leaves green (a partial red or 'does not discriminate') and no P11 amendment reseeds it -- change the seed so every case goes red, or drop the case (work-plan.md -> seed change, never a relabel)"
+            }
+        }
+
         # A sweep hit on branch test code is a branch finding (definition-of-done.md), not a deferral. #6151: G-01
         # recorded a one-line chain as "review item" and passed; review then raised it. #5969: the same deferral
         # reworded ("open, dispositioned in the round-1 review walk") passed the literal match, and five of the
