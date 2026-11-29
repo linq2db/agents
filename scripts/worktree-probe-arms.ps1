@@ -31,9 +31,11 @@ Usage
               $(LatestTargetFramework), so any other -Tfm matches nothing ("No test projects were found");
               pass -Tfm only with -Configuration Debug. (#6438: the old net10.0 default ran no test on any arm.)
 
-Prints one JSON object: { ok, arms: [ { name, ok, failed, succeeded, skipped, total,
-failedTests, runLog, probeLog } ] }. `ok` means every arm ran; a failed test is a result, not an
-error, because a control is expected to go red.
+Prints one JSON object: { ok, arms: [ { name, ok, buildFailed, failed, succeeded, skipped, total,
+failedTests, failures, runLog, probeLog } ] }. `ok` means every arm ran; a failed test is a result, not an
+error, because a control is expected to go red. `failures` is worktree-test.ps1's: per failed test its
+first message lines, so an arm's exception text needs no log parsing (#6197: three hand-parsed logs).
+Read `buildFailed` first: an arm that did not build ran nothing, which reads like a survived mutant.
 
 Each arm builds, so allow several minutes per arm and run it in the background.
 #>
@@ -99,6 +101,7 @@ function Invoke-Arm([string] $name)
 		succeeded   = $result.summary.succeeded
 		skipped     = $result.summary.skipped
 		failedTests = @($result.failedTests)
+		failures    = @($result.failures)
 		runLog      = $runLog
 		probeLog    = $kept
 	}
