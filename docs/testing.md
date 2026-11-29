@@ -89,6 +89,24 @@ Two consequences. **`failed: 0` on its own proves nothing about a gate** — a t
 
 **Harvesting what a gate hides is now just a run.** Because gated tests execute, the `still failing as expected:` reason *contains* the observed failure — so triaging whether a gate is still needed costs one ordinary filtered run plus a `Grep` of the log, with no `--report-trx`, no by-name filter trick, and no temporary edit to `ActiveIssueAttribute`. The elaborate by-name / `Explicit`-editing recipes this section used to carry (measured 2026-09-08/09 against the pre-#5882 attribute, including the `SkipForLinqService` half-run trap) describe a mechanism that no longer exists; they are gone rather than corrected.
 
+**Testing a `Tests/Base/Attributes` wrapper itself (`IWrapSetUpTearDown` / `ICommandWrapper`) needs no nested runner.** Build the `Test` and run the wrapper over a stub inner command; in `Tests/Linq/Infrastructure/ActiveIssueTests.cs` (#6332), `ThrowingCommand` throws and `WithoutSetUpTearDown` holds the probe methods:
+
+```csharp
+var test = new NUnitTestCaseBuilder()       // NUnit.Framework.Internal.Builders
+    .BuildTestMethod(
+        new MethodWrapper(typeof(Probe), nameof(Probe.Throwing)),
+        null,
+        new TestCaseParameters(new object[] { value }));   // arguments, for a ThrowsWhen ParameterName
+
+var context = new TestExecutionContext { CurrentTest = test, CurrentResult = test.MakeTestResult() };
+
+var result = attribute
+    .Wrap(new ThrowingCommand(test))
+    .Execute(context);
+```
+
+NUnit 5 has no public `TestCase` constructor and `TestMethod.Arguments` is read-only, but `NUnitTestCaseBuilder` builds a parameterized case. A plain `new TestMethod(new MethodWrapper(...))` is enough when the wrapper reads no arguments. Prove each wrapper's test the same way as a fix: revert that one wrapper to master and watch its test go red. A change copied into two wrappers needs a test per wrapper (#6332: the `ThrowsWhen` test tested `ExpectsException`, untouched by the PR, and passed with the fix reverted).
+
 ## Gating an assertion failure
 
 **A gate proven only by CI is unproven for its message form** — confirm the pattern with one local run, or write it to match both Shouldly forms (below). (#5959: three `ErrorMessage` misses on one branch, the last verified by CI alone.)
@@ -710,6 +728,18 @@ These are the maintainer's house rules for **new** test code, and they win over 
    (await users.CreateAsync(user))
        .Succeeded
        .ShouldBeTrue();
+   ```
+
+   So is a chain that starts at a constructor (#6332):
+
+   ```csharp
+   // not this
+   var result = new ActiveIssueAttribute(6174).Wrap(new ThrowingCommand(test)).Execute(context);
+
+   // this
+   var result = new ActiveIssueAttribute(6174)
+       .Wrap(new ThrowingCommand(test))
+       .Execute(context);
    ```
 
    **Fixing a branch's hits is mechanical:** `.claude/scripts/test-diff-sweep.ps1` finds the one-line chains a branch added, and [`.claude/tools/chain-split`](../tools/chain-split/Program.cs) (a small Roslyn rewriter) splits them in place from the sweep's JSON — usage in its header. It leaves chains nested in an argument on the call's line; pull those into a local by hand, as above. (2026-11: 158 chains split by the tool, 26 nested ones by hand.)
