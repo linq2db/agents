@@ -95,6 +95,11 @@ letting through:
      `Lin u_YdbSybase` leg - testing.md -> *YDB requires a primary key on every table*. A test gated on YDB elsewhere
      (`[ActiveIssue]`, `[ThrowsForProvider]`) is a false positive, so read each hit. (#6342 MAJ002: `NullableOnlyRow`.)
      Measured: `origin/pr/6342` 1 hit, `NullableOnlyRow`; `origin/master~300...origin/master` 2.
+ 21. `throwsGates`: an added `[Throws…]` gate attribute (`ThrowsForProvider`, `ThrowsRequiresCorrelatedSubquery`,
+     `ThrowsRequiredOuterJoins`, …), with its text. Not a defect: G-01 must name a run on every provider the gate
+     covers, since a gate on a provider never run is a guess - testing.md -> *A new test in an existing fixture copies
+     its sibling's capability idioms*. (#5708 round 6: TO-59's default `[ThrowsRequiresCorrelatedSubquery]`, run on
+     SQLite / DuckDB only, failed six ClickHouse contexts.)
 
 Why this script exists
 ----------------------
@@ -139,7 +144,7 @@ unanchoredAssertionGates: [{file, line, errorMessage}], narrowedContinuations: [
 cacheMissOutsideQueryCacheTest: [{file, line, test, text}], handDuplicatedAreEqual: [{file, line, text}],
 invisibleChars: [{file, line, codepoint}], issueNamedMembers: [{file, line, name}], localModels: [{file, line, name, columns}],
 attributePadding: [{file, line, text, column, neighbourColumn}], issueFixtureFiles: [{file}],
-shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}], trailingWhitespace: [{file, line, text}], keylessLocalTables: [{file, line, name}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
+shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}], trailingWhitespace: [{file, line, text}], keylessLocalTables: [{file, line, name}], throwsGates: [{file, line, attribute, text}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
 sweep product code for a raw U+FEFF / U+FFFD / control character a diff renders as nothing (#5991 NIT008).
 #>
 
@@ -200,6 +205,7 @@ $regions     = @()
 $spacing     = @()
 $tracing     = @()
 $trailing    = @()
+$throwsGates = @()
 # check 18: an added `UseTracing(` callback still looking for its `DefaultOnTraceConnection(` forward
 $pendingTrace = $null
 $localModels = @()
@@ -373,6 +379,11 @@ foreach ($l in $diff) {
 		# test needs the exception object (#5708 round 4: 28 `ShouldThrow` sites, converted after review)
 		if ($file -match '\.cs$' -and $text -notmatch '^\s*//' -and $text -match '\.\s*ShouldThrow(?:Async)?\s*<|\bShould\s*\.\s*Throw(?:Async)?\s*<') {
 			$shouldlyThrows += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+		}
+
+		# check 21: an added Throws* gate attribute, listed so G-01 can match its provider set against the providers run
+		if ($file -match '\.cs$' -and $text -match '(?:\[|,)\s*(Throws\w*)\s*(?:\(|\]|,)') {
+			$throwsGates += [pscustomobject]@{ file = $file; line = $line; attribute = $Matches[1]; text = $text.Trim() }
 		}
 
 		# check 16: an added `#region` / `#endregion` in test code (testing.md -> Test Patterns; #5708 round 4)
@@ -605,10 +616,15 @@ $signatureRx = '^\s*(?:(?:public|private|protected|internal|static|async|overrid
 
 # the names of the tests reaching line $idx without `[QueryCacheTest]` on the test or its fixture
 function Get-UncoveredTests($src, [int] $idx, [int] $depth) {
-	$tabs = Get-Tabs $src[$idx]
-	$sig  = -1
+	# the enclosing member: shallower than every line passed on the way up, so a local function whose body closed
+	# above the call is skipped; a bare `{` sits at its signature's depth and does not count
+	$min = Get-Tabs $src[$idx]
+	$sig = -1
 	for ($i = $idx - 1; $i -ge 0; $i--) {
-		if ((Get-Tabs $src[$i]) -lt $tabs -and $src[$i] -match $signatureRx) { $sig = $i; break }
+		if (-not $src[$i].Trim()) { continue }
+		$t = Get-Tabs $src[$i]
+		if ($t -lt $min -and $src[$i] -match $signatureRx) { $sig = $i; break }
+		if ($t -lt $min -and $src[$i].Trim() -ne '{') { $min = $t }
 	}
 	if ($sig -lt 0) { return @() }
 	$name = ([regex]::Match($src[$sig], $signatureRx)).Groups[1].Value
@@ -682,4 +698,5 @@ $issueFixtures = @($issueFixtures | Where-Object { $_ -match '(^|/)Issue\d+\w*Te
 	tracingWithoutDefault = @($tracing)
 	trailingWhitespace = @($trailing)
 	keylessLocalTables = @($keylessTables)
+	throwsGates = @($throwsGates)
 } | ConvertTo-Json -Depth 4

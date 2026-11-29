@@ -937,7 +937,7 @@ So a new `[DataSources]` test using `Except` / `ExceptAll` / `Intersect` / `Inte
 ### A new test in an existing fixture copies its sibling's capability idioms, not only its body
 
 The two sections around this one are instances of a general rule. Before adding a `[DataSources]` test to a fixture, find its closest same-shape sibling and carry over everything provider-conditional it does, not just the query and data setup:
-- **gates, with their variant**: `[ThrowsRequiresCorrelatedSubquery]` for a correlated scalar aggregate in a projection, `simple: true` or not as the sibling has it;
+- **gates, with their variant, chosen by query shape**: a correlated `Any` / `All` filter takes `[ThrowsRequiresCorrelatedSubquery(simple: true)]` (ClickHouse runs it), a correlated scalar aggregate in a projection takes the default. The same-shape sibling is not necessarily the adjacent test (#5708 round 6: `UnpivotsAConvertedCellInsideACorrelatedSubquery` copied the adjacent `UnpivotValueFeedsASubquery`'s default and failed six ClickHouse contexts);
 - **expected values read through a fixture helper**: a reader or command count under a strategy the engine remaps per provider, such as `IsCteSupported(context) ? 1 : 2` in `EagerLoadingStrategyUnionTests` (CteUnion runs as KeyedQuery on Access, SqlCe, Sybase and MySQL 5.7);
 - **the counting instrument**: count readers or commands the way the siblings do, e.g. the fixture's `SelectQueryCounter` added with `db.AddInterceptor(counter)`. A `UseTracing` callback instead must forward to `DataConnection.DefaultOnTraceConnection` first, or the test records no baseline (*A test's own `UseTracing(e => …)` callback switches capture off unless it forwards*, below).
 

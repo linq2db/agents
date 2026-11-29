@@ -39,6 +39,7 @@ a single paragraph.
 
 **Running a master mutation: build the throwaway worktree with `-p:TreatWarningsAsErrors=false`.**
 - `if (false && …)` raises CS0429 (unreachable expression), which `TreatWarningsAsErrors` makes an error.
+- `worktree-test.ps1` takes no `-p:`, so write each mutation to compile under `TreatWarningsAsErrors` instead. Use a non-constant condition (`if (System.Environment.ProcessorCount < 0)` for "never", `> 0` for "always"), since `if (false)` is CS0162 and `if (true)` makes the rest unreachable. Disable an override by renaming it to a `private` member, since a new `protected` member of a `sealed` class is CS0628. Build one mutant before queueing the batch, because a failed build reads as "no red". (#6185 G-01: 8 of 17 mutants failed to build and tested nothing.)
 - One build can carry several mutations, provided each reaches a different test. Read each red against only its own mutation.
 - Copy `UserDataProviders.json` into the worktree without `BaselinesPath`, so the master run cannot overwrite the branch's baselines.
 

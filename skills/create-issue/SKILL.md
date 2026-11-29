@@ -185,6 +185,8 @@ Wait for explicit user confirmation (`post`, `go`, `create`, or equivalent) befo
 
 ### 8. Post
 
+**A stale draft gets its duplicate search again before posting.** When the confirmation comes in a later session than the draft, or hours after step 2 ran, repeat step 2's searches first, narrowed to issues filed since the draft (`gh issue list --repo linq2db/linq2db --search "<terms> created:>=<draft date>" --state all`). Treat a hit as step 2 does: ask continue / reference / abort. (#6530: drafted 2026-11-28 10:53 UTC, posted the next day; #6523 had been filed on the same topic at 20:02 UTC in between, so #6530 was closed as its duplicate.)
+
 Only after explicit confirmation:
 
 1. Ensure the scratch dir exists:
