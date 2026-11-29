@@ -43,3 +43,41 @@ Still no work plan. Round 1's four findings fixed in 447061cdb.
 ## Continuity
 - Round-1 recommendations 1 and 2 landed in corpus e99272c (testing.md:930, testing.md:1366, test-writer.md:91), two minutes after 447061cdb; the fix met them only because the review forced it.
 - MIN002 was present at 297487d7c, the commit round 1 reviewed; round 1 missed it for lack of a rule. Same author habit both rounds: siblings' bodies copied, their conditional idioms (gates, expected values, the counting instrument) not.
+
+## Round 3 — reviewed HEAD 5d4b7baafa
+
+Fable review, 2026-11-29. Attributed against the branch's plan (fce804a), which existed only in the worktree's corpus: rounds 1–2 treated the branch as planless and should be re-read against it.
+
+- **BLK001** (synthesizeParent fires for a table-rooted parent whose reader holds no placeholder, EagerLoadUnion.cs:834-835) — GAP-02 — P4 U-1 probed the swapped `mainPlaceholders` producer only at its lookup reader (reader vs finalized placeholders in `SetupCteUnionQuery`), never at the second reader, the `emitParentBranch`/`synthesizeParent` count test E-1 rewrote; the separating input is a parent member that reads no column (`X = 1`, a captured variable) beside an uncorrelated child. Second class GAP-05: TO-1…TO-7 all correlate on `d.CompanyId == c.Id`, so no TO-n reaches the `allDependencies.Count == 0` arm (work-plan.md:212/:214). Third GAP-08: P9 G-09 is a critic read of the first version's diff, and :834 took its shipped form in the redesign that was not re-read — G-09 — preventable: yes
+- **NIT002** (`#region What the parent row reads`, EagerLoadingStrategyUnionTests.cs:3866) — GAP-07 — step 4 embedded only testing.md → *Test layout*; the region rule is testing.md:654 under *Test Patterns*, and work-plan/SKILL.md:73 started naming it only in 0ed32d2 (2026-11-27), after approval. Second class GAP-08: the `regionBlocks` detector reached the worktree corpus at d2590cc before review-fix commits 447061cdb and 5e757383d1, neither of which has a P11 amendment or a sweep record — G-01 — preventable: yes
+- **NIT003** (stale comments at EagerLoadUnion.cs:221-225 "GetList(0)" and :1290-1292 "no scalar columns, no parent branch") — GAP-03 — P7 swept the removed path by symbol name only (P7 row 1), which fixed the three comments naming the harvester (:1031, :1477, :1494); no row grepped the edited file for the behaviour words D-2 (constant-0 key) and E-1 (parent-branch predicate) change. Second class GAP-08: no G-09 read of the shipped diff — G-09 — preventable: partly
+- **NIT004** (`[DataSources(true, AllNativeAccess, AllFirebirdLess3)]` on the 7 new tests with no reason line) — GAP-07 — TO-1 scoped them "as the fixture's tests", using inheritance as the reason; step 4 never embedded testing.md → *A narrowed provider set is a claim* / *State the reason at the attribute* (:579, :605), required beside *Test layout* by work-plan/SKILL.md:73 since c1abc15. Measured afterwards: Firebird 2.5 passes 7/7 (one reader count needed its KeyedQuery fallback), native Access fails the 7 correlated ones. Second class GAP-08: `narrowedWithoutReason` listed all seven, P9 G-01 records no sweep, and 447061cdb rewrote the attributes without an amendment — G-01 — preventable: yes
+
+Baselines note (COUNT(*) sharing an int carrier slot): no defect; master shares it the same way in `Select_Union_ScalarAndCollection`.
+
+### Aggregate
+
+Primary classes: GAP-07 ×2 (NIT002, NIT004), GAP-02 ×1 (BLK001), GAP-03 ×1 (NIT003). Secondary GAP-08 on all four:
+- G-01 recorded `pass` with no `test-diff-sweep` counts;
+- G-09 recorded `pass` on a critic read of a superseded diff;
+- neither review-fix commit (447061cdb, 5e757383d1) has a P11 amendment, so the sweep and amend mode's convention re-embed never ran;
+- `work-plan.ps1 -Action validate -Done` fails on the plan today with 7 errors.
+
+The sweep at the reviewed head reports exactly NIT002 and NIT004. BLK001 was raised by this round's code pass, which is the pass G-09 calls for. The single change that would have prevented the most findings (2 certainly, 2 plausibly): run the plan's exit gates on the shipped diff before `gh pr create` and before each push.
+
+### Recommended durable fixes
+
+- GAP-08 ×4 → `docs/pr-and-push.md` → *Creating a PR* / *After every successful push*, and `skills/review-pr/SKILL.md` step 3e: on a planned branch, `validate -Done` passes and the plan commit is pushed into the primary corpus before `gh pr create` and each push; before concluding "no plan", check each `git worktree list` entry's `.claude/plans/<key>/` and `git -C <wt>/.claude log origin/master..master -- plans/<key>`.
+- GAP-08 ×2 (BLK001, NIT003) → `scripts/work-plan.ps1 -Action validate -Done`: a G-09 row cites the sha its `code-reviewer` pass read; error when `Source/` commits post-date it or when the row cites only a P12 critic round.
+- GAP-02 ×1 (BLK001) → `docs/work-plan.md:96` (P4): a `D-n` that swaps a value's producer lists every reader of it (code and the comments that state what it means) with `file:line`, and probes each with an input on which old and new producers disagree; `:212` (P8): trigger on any builder route keyed on correlation (`allDependencies.Count`, `simplifiedBranches`), in both directions.
+
+### Corpus trace
+
+- BLK001 · rule: `docs/work-plan.md:90`, `:96`, `:212`/`:214` (all predate approval) · why it did not fire: #5823's failures were all lookup misses, so U-1 framed the swap as reader vs finalized and probed only the lookup; `:212` names subquery/aggregate building and runs only uncorrelated→correlated, while #5823's repros and all TO-n are correlated; the untouched comment at :1290-1292 stated the condition the swap widened; G-09 never read the redesign · correction: `docs/work-plan.md:96` and `:212` as above · recurs: `plans/issue-5787-fix-aggregate-execute-fallback/gaps.md:12`.
+- NIT002 · rule: `docs/testing.md:654`; embed clause `skills/work-plan/SKILL.md:73` and `regionBlocks` (0ed32d2) · why it did not fire: the rule sits in *Test Patterns*, the embed names *Test layout*; the fixture has 31 regions on master; neither review-fix commit ran the sweep · correction: move the :654 bullet into *Test layout* so the default embed carries it · recurs: `plans/feature-1475-pivot-unpivot/gaps.md:135`, `plans/issue-5922-remove-mapmember-shadows/gaps.md:68`, `plans/issue-6303-fix-interceptor-cache-key/gaps.md:14`.
+- NIT003 · rule: `docs/evidence-discipline.md:238` (grep the prose per behaviour word), pointer at `docs/agent-rules.md:100` · why it did not fire: the comment sweep was keyed on removed symbol names · correction: `skills/work-plan/SKILL.md` step 5 scout brief: per `D-n`, grep the edited files' comments for the behaviour words it changes, each hit a P7 row (already recommended at `plans/feature-1404-explicit-query-batch/gaps.md:51`, not landed) · recurs: `plans/feature-1404-explicit-query-batch/gaps.md:20`.
+- NIT004 · rule: `docs/testing.md:605`, `:579-593`; embed `skills/work-plan/SKILL.md:73`; sweep `narrowedWithoutReason` · why it did not fire: the embed carried *Test layout* only and TO-1 cited the fixture; G-01 ran no sweep; 447061cdb rewrote the attributes without an amendment; `testing.md:621` (*a copied list over a provider-agnostic fix*) reads as permission to keep an unmeasured sibling list · correction: `docs/testing.md:621`: the exception holds only when the copied list carries a measured reason line at its source · recurs: `plans/feature-baseline-gating-attributes/gaps.md:27`, `plans/feature-1553-fsharp-codegen/gaps.md:51`, `plans/feature-between-bound-descriptor/gaps.md:10`.
+
+### Continuity
+
+Round 2's finding (MIN002, a new test writing no baseline) and round 3's NIT002 / NIT004 are all `test-diff-sweep` categories: the sweep was run by neither the author nor the reviewers before round 3, and every one of them would have been found by it.
