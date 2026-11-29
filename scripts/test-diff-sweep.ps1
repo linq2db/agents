@@ -75,7 +75,7 @@ letting through:
      `Should.Throw<T>(`) - testing.md asks for `Assert.That(() => ..., Throws...)`, keeping the fully qualified
      `Shouldly.Should.Throw<T>` for a test that needs the exception object, so read each hit. Measured: #5708 at
      `bf00c3547` 28 hits, the 28 round 4 converted; `origin/master~300...origin/master` 101.
- 16. `regionBlocks`: an added `#region` / `#endregion` - testing.md -> *Test Patterns*. Measured: #5708 at `bf00c3547`
+ 16. `regionBlocks`: an added `#region` / `#endregion` - testing.md -> *Test layout*. Measured: #5708 at `bf00c3547`
      2, the pair round 4 removed; `origin/master~300...origin/master` 390, mostly moved or regenerated code.
  17. `memberSpacing`: an added attribute or member line directly after a `}` at the same indent, with no blank line
      between the members; `*.generated.cs` and `Tests/Tests.T4/` scaffold output are exempt. (#6133 NIT006, fix-6303
@@ -386,7 +386,7 @@ foreach ($l in $diff) {
 			$throwsGates += [pscustomobject]@{ file = $file; line = $line; attribute = $Matches[1]; text = $text.Trim() }
 		}
 
-		# check 16: an added `#region` / `#endregion` in test code (testing.md -> Test Patterns; #5708 round 4)
+		# check 16: an added `#region` / `#endregion` in test code (testing.md -> Test layout; #5708 round 4)
 		if ($file -match '\.cs$' -and $text -match '^\s*#(?:end)?region\b') {
 			$regions += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
 		}
