@@ -8,7 +8,10 @@ letting through:
   2. narrowed provider sets on an added line (`[IncludeDataSources(...)]`, `[DataSources(<exclusions>)]`)
      with the nearest non-attribute line above (from three lines of diff context, so an unchanged comment
      further up shows as blank — open the file), so a missing or stale reason line is visible —
-     testing.md -> *A narrowed provider set is a claim* -> *State the reason at the attribute*;
+     testing.md -> *A narrowed provider set is a claim* -> *State the reason at the attribute*. For an
+     attribute on a parameter line the line above is the signature, so the comment above the method's
+     attributes is read instead, and counts as the reason only when it names a provider family the
+     attribute names (#6285: seven tests reported on their signature line);
   3. Shouldly-assertion gates (`[ActiveIssue]` / `[ThrowsForProvider]` naming `Shouldly`) whose
      `ErrorMessage` is the asserted expression (`records[2].FirstName`) and not a `should ...` clause —
      Shouldly writes the expression only when it can read the test source, so CI never matches it —
@@ -286,6 +289,28 @@ function Get-LineAbove {
 	return ''
 }
 
+# For an attribute on a parameter line (`public void T(` / `[DataSources(…)] string context)`): the comment lines above
+# the method's attributes, past its opening line. #6285: Get-LineAbove returned the signature for all seven such tests.
+function Get-CommentAboveSignature {
+	$comments  = @()
+	$signature = $false
+	for ($i = $recent.Count - 1; $i -ge 0; $i--) {
+		$t = ($recent[$i] -replace '^[+ ]', '').Trim()
+		if (-not $t -or $t -match '^\[') { if ($comments.Count -gt 0) { break } else { continue } }
+		if (-not $signature -and $t -match '\($') { $signature = $true; continue }
+		if ($t -match '^//') { $comments = @($t) + $comments; continue }
+		break
+	}
+	return $comments
+}
+
+# provider families: the key matches the attribute's arguments, the value the reason comment
+$providerFamilies = [ordered]@{
+	Access = 'Access'; SqlCe = 'SqlCe|SQL\s*CE'; Sybase = 'Sybase'; MySql = 'MySql'; MariaDB = 'MariaDB'; Firebird = 'Firebird'
+	Oracle = 'Oracle'; PostgreSQL = 'Postgre'; SqlServer = 'SQL\s*Server'; SQLite = 'SQLite'; DB2 = 'DB2'; Informix = 'Informix'
+	SapHana = 'SAP\s*HANA|HANA'; ClickHouse = 'ClickHouse'; Ydb = 'YDB'; DuckDB = 'DuckDB'
+}
+
 foreach ($l in $diff) {
 	if ($pendingTrace -and ($l -match '^\+\+\+ ' -or $l -match '^@@ ')) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
 	if ($l -match '^\+\+\+ b/(.*?)\t?$') { $file = $Matches[1]; $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; $locals = @{}; $pendingLocal = $null; $pendingKeyless = $null; continue }
@@ -528,13 +553,24 @@ foreach ($l in $diff) {
 			$isNarrowed = $Matches[1] -eq 'IncludeDataSources' -or ($attrArgs -match '\S' -and $attrArgs -notmatch '^\s*(true|false)\s*$')
 
 			if ($isNarrowed) {
-				$above = Get-LineAbove
+				$above     = Get-LineAbove
+				$hasReason = [bool]($above -and $above -match '^\s*//')
+				# On a parameter line the line above is the signature. The comment above [Test] usually describes the test,
+				# so it counts as the reason only when it names a provider family the attribute names.
+				if (-not $hasReason -and $above -match '\($' -and $text -match '\]\s*[\w<>\[\]?,.]+\s+\w+\s*[,)]') {
+					$block = (Get-CommentAboveSignature) -join ' '
+					if ($block) {
+						$above     = $block
+						$named     = @($providerFamilies.Keys | Where-Object { $attrArgs -match $_ })
+						$hasReason = $named.Count -eq 0 -or @($named | Where-Object { $block -match $providerFamilies[$_] }).Count -gt 0
+					}
+				}
 				$sets += [pscustomobject]@{
 					file      = $file
 					line      = $line
 					attribute = $attribute
 					lineAbove = $above
-					hasReason = [bool]($above -and $above -match '^\s*//')
+					hasReason = $hasReason
 				}
 			}
 		}
