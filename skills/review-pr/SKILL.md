@@ -832,7 +832,7 @@ Matches on these tokens are an assembly bug, not a reviewer-style preference —
 
 Then show the user:
 
-- The assembled review body
+- The assembled review body, verbatim, with every line and file comment's text. A summary of what will be posted makes the user ask for the real content before deciding (#6441).
 - Summary counts: N per-line comments, M file-level comments, K body-section findings by severity, O out-of-scope observations, baselines status
 - Any `compressionFeedback[]` entries from `baselines-reviewer` — present these as **"Proposed follow-up improvements to `baselines-diff.ps1`'s normaliser"**, one short bullet per entry. These are not part of the review itself; the point is to let the user decide whether to act on them in a separate change after the review is posted.
 
