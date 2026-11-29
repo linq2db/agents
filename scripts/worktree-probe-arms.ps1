@@ -24,14 +24,18 @@ Usage
   -Mutate     optional; one more arm, `mutant`, on the current tree with the literal text replaced
               in <file> (relative to the worktree). <old> must occur exactly once.
   -ProbeLog   optional; a file the tests write. Removed before each arm and copied to OutDir.
+              Test cases run in parallel, so serialise the writes (a static lock around the append):
+              an unguarded File.AppendAllText throws IOException and ends that case early (#5913).
   -OutDir     optional; default <Worktree>/.build/.agents/probe-arms.
   -Project / -Tfm / -Configuration   defaults Tests/Linq/Tests.csproj, none, Testing. `Testing` builds only
               $(LatestTargetFramework), so any other -Tfm matches nothing ("No test projects were found");
               pass -Tfm only with -Configuration Debug. (#6438: the old net10.0 default ran no test on any arm.)
 
-Prints one JSON object: { ok, arms: [ { name, ok, failed, succeeded, skipped, total,
-failedTests, runLog, probeLog } ] }. `ok` means every arm ran; a failed test is a result, not an
-error, because a control is expected to go red.
+Prints one JSON object: { ok, arms: [ { name, ok, buildFailed, failed, succeeded, skipped, total,
+failedTests, failures, runLog, probeLog } ] }. `ok` means every arm ran; a failed test is a result, not an
+error, because a control is expected to go red. `failures` is worktree-test.ps1's: per failed test its
+first message lines, so an arm's exception text needs no log parsing (#6197: three hand-parsed logs).
+Read `buildFailed` first: an arm that did not build ran nothing, which reads like a survived mutant.
 
 Each arm builds, so allow several minutes per arm and run it in the background.
 #>
@@ -97,6 +101,7 @@ function Invoke-Arm([string] $name)
 		succeeded   = $result.summary.succeeded
 		skipped     = $result.summary.skipped
 		failedTests = @($result.failedTests)
+		failures    = @($result.failures)
 		runLog      = $runLog
 		probeLog    = $kept
 	}
