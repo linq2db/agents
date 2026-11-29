@@ -280,6 +280,21 @@ A `Convert*` / `Visit*` override in a provider's `SqlExpressionConvertVisitor` r
 
 Projection finalization (`ExpressionBuilder.QueryBuilder.cs`) loops `Visit` + `TranslateExpression` until the result is reference-equal to the input, so any rewrite installed where that visitor can re-enter is applied **once per pass**, not once. A non-idempotent one grows the tree each pass and dies as a `Stack overflow` inside `ExpressionEqualityComparer.GetHashCode` — which reads as an unrelated hashing bug. Make the rewrite return early on its own output; an existing marker is the cheap carrier (`MarkerExpression.PreferClientSide` around the result, plus an early return when it is already set — stripped before materialization). Verify convergence with a full run, not a single query: the growth only shows once the loop iterates. (#5929)
 
+### An optimizer-visitor rewrite returns `VisitReplacement(NotifyReplaced(new, old))`
+
+A `Visit*` override in `SqlExpressionOptimizerVisitor` that builds a new node returns it through `VisitReplacement(NotifyReplaced(newNode, element))`, never bare. `NotifyReplaced` records the replacement in `SqlQueryVisitor`'s transformation info, which keeps a shared element pointing at the new node. `VisitReplacement` re-visits the new node, so the remaining folds apply to it. A bare return skips both. Returning an existing child (`element.TrueValue`) needs neither.
+
+```csharp
+// not this
+return new SqlConditionExpression(nested.Condition, a, b);
+
+// this
+var newConditionExpression = new SqlConditionExpression(nested.Condition, a, b);
+return VisitReplacement(NotifyReplaced(newConditionExpression, element));
+```
+
+The output must still not match the rewrite's own condition, or the re-visit recurses (next section). (#6461 SUG001: the nested-condition fold returned a bare node, following the pre-PR swap arm, which #6255 had already flagged.)
+
 ### A convert-visitor rewrite must not match its own output
 
 `SqlExpressionConvertVisitor` visits a replaced node again (`VisitSqlBinaryExpression` / `VisitSqlUnaryExpression`: `Visit(Optimize(NotifyReplaced(new, old)))`), so a `Convert*` override whose output still satisfies its own condition recurses until the stack overflows, which kills the test host instead of failing a test. Shape the output so the key cannot fire on it: a function or a template, a node with another operation string (`//`, `DIV`), or an inner node typed so the condition reads false — a `ulong`-typed operator under `CAST(… AS SIGNED)`, a decimal-typed `/` under `Trunc(…)`. Key on `SystemType`, not `DataType`: LINQ-built binaries carry `DataType.Undefined`, and the remote serializer keeps only `SystemType` for binary and unary nodes. (#6427: the `IntegerDivide` hook and the MySQL / YDB signed-bitwise lowering.)
