@@ -27,7 +27,7 @@
 - SC-6 Generated procedures and functions execute on real SqlServer and PostgreSQL in the provider legs, against objects that already exist in the init scripts. → TO-13a…TO-13h
 - SC-7 Each of the 15 `ScaffoldInterceptors` hooks has an observable effect on the compiled/executed output, in both languages, or a stated reason why it cannot be observed. → TO-12a…TO-12o
 - SC-8 CLI `scaffold --customize` with a `.tt` template and with a `.dll` produces customized output that compiles; the CLI's error exits are pinned. → TO-14a…TO-14e
-- SC-9 The three moved DB-free fixtures run in the new project with the same test count, and they run per PR. → TO-15
+- SC-9 The three moved DB-free fixtures run in the new project with the same test count, and they run per PR. → TO-15. Superseded at A-12: they stay in `Tests/Linq` and run on every test TFM, on the `Tests/Linq` legs only (per-PR coverage traded for TFM coverage, P10).
 - SC-10 The new `scaffold-tests` job runs on every PR on ubuntu-24.04 and windows-2025 and is green. → TO-16
 - SC-11 #4831 (a view named `Table`) is pinned by a test: green if it already compiles, otherwise `[ActiveIssue(4831)]`. → TO-17
 - SC-12 `Tests/Linq` still builds on net462 (harness excluded) and on net8+, and its existing tests are unaffected. → TO-18
@@ -58,7 +58,7 @@
 - U-12 How is the new exe run? — resolved-by scout: it is a bare-NUnit MTP host, so `--test-progress` exits 5 (`testing.md:148,162`). `/test` does not cover it. The `require-test-progress` hook regex (`.claude/hooks/require-test-progress.ps1:38`) does not match `linq2db.Tests.Scaffold.exe`.
 - U-13 Is there harness capability for TO-13 (provider legs)? — resolved-by scout: `[IncludeDataSources(TestProvName.AllSqlServer2016Plus, TestProvName.AllPostgreSQL)]` plus `GetDataConnection(context)`, with lane-per-context dispatch (`Tests/Base/DatabaseLaneStrategy.cs:14-28`). Locally runnable via `/test` on SqlServer.2022/PostgreSQL containers. Generated procedure and function methods extend the *generated context type* (`Tests/Tests.T4/Cli/All/SqlServer/TestDataDB.cs:1906,1924,2014`), not `TestDataConnection`, so E-10 builds the generated context from `new DataOptions().UseConfiguration(context)` (the same root `TestBase.Context.cs:168` uses), plus `.UseFSharp()` for F#, through the typed-options constructor (forced for F# by `Scaffolder.cs:58-63`). Baselines still record through the global trace (`Tests/Base/TestBase.cs:74`).
 - U-14 Generation-only assertions (TO-10/TO-11) are allowed only with explicit user acceptance (`testing.md:534`). — resolved-by user answer: "DB-free + provider legs" was chosen with the SQL-text layer named in the option. Each such test carries a comment noting the exception.
-- U-15 Where do the moved fixtures run after the move? — resolved-by scout: today they run in every provider leg via `linq2db.Tests`. After the move, only E-16 runs them. Runtime dependency: `SqlServerDecimalOverflowProtectionTests` needs `Microsoft.Data.SqlClient` loadable (`SqlServerProviderAdapter.cs:263-267`), so E-4 references it.
+- U-15 Where do the moved fixtures run after the move? — resolved-by scout: today they run in every provider leg via `linq2db.Tests`. After the move, only E-16 runs them. Runtime dependency: `SqlServerDecimalOverflowProtectionTests` needs `Microsoft.Data.SqlClient` loadable (`SqlServerProviderAdapter.cs:263-267`), so E-4 references it. Moot since A-12 (no move); E-4 keeps the reference for the SqlServer profile.
 - U-16 Will E-10 run concurrently? Yes: `DatabaseLaneStrategy.cs:27` runs contexts concurrently, and one `linq2db.Tests` process hosts several SqlServer/PostgreSQL contexts (`test-matrix.yml:216-218`, `:351`). FCS's `Compile` documentation is silent on concurrent calls, and the probe compiled sequentially. Handled by D-15. — resolved-by scout (critic), with FCS concurrency itself left unprobed and designed around
 - U-17 Can SQLite execute a multi-schema model? `SQLiteSqlBuilder.BuildObjectName` (`SQLiteSqlBuilder.cs:141-160`) renders `temp.` or `Database`, never `Schema`. Schema-as-type groups on `Schema` (`DataModelLoader.Entities.cs:95`). `IncludeDatabaseName` defaults to off and strips `Database` (`DataModelLoader.Generic.cs:26-27`). The generator emits `Database` when present (`AttributeBasedMetadataBuilder.cs:108`, `FluentMetadataBuilder.cs:53`). Handled by D-14. — resolved-by scout
 
@@ -100,7 +100,7 @@
 
 ### D-6 — Execution is a generic reflection smoke plus targeted reflection asserts
 - **chosen:** `ModelSmoke`:
-  - for each entity: `CreateTable<T>`, insert sample rows, read them back and compare;
+  - for each entity: `CreateTable<T>`, insert sample rows, read them back and compare (since A-12: tables are created from the loaded schema, not the model);
   - call each generated `Find*` method;
   - `LoadWith` each association.
   Feature tests add targeted reflection asserts on top. F#: `DataOptions.UseFSharp()`, records built via their primary constructor, `option` values via `FSharpOption`.
@@ -146,7 +146,7 @@
 - These cover every axis value and every metadata × NRT pair. The schema includes an identity column and a two-schema layout, so schema-as-type is actually exercised. ModelSmoke runs for C1–C4; C5/C6 (metadata None) are compile-only, because there is no mapping to execute against.
 
 ### D-13 — Names
-- **chosen:** assemblies `linq2db.Tests.Scaffold` (exe) and `linq2db.Tests.Scaffold.Harness`, namespace `Tests.Scaffold` (moved fixtures keep theirs) and `Tests.Scaffold.Harness`.
+- **chosen:** assemblies `linq2db.Tests.Scaffold` (exe) and `linq2db.Tests.Scaffold.Harness`, namespace `Tests.Scaffold` (the fixtures kept in `Tests/Linq` since A-12 keep theirs) and `Tests.Scaffold.Harness`.
 - **rejected:** `linq2db.Scaffold.Tests` — inconsistent with `linq2db.Tests.Analyzers`.
 - **failure mode of the choice:** `Tests/Linq` also uses namespace `Tests.Scaffold` (SchemaProviderTests, FSharpCodeGenerationTests). It references only the harness, whose types live under `Tests.Scaffold.Harness`, so there is no type clash (scout §6).
 
@@ -174,10 +174,10 @@
 - E-2 `Tests/Tests.Scaffold.Harness/Tests.Scaffold.Harness.csproj` — new class library: net8.0;net9.0;net10.0 (Testing → net10.0); references LinqToDB, LinqToDB.Scaffold, LinqToDB.FSharp, LinqToDB.Tools, Microsoft.CodeAnalysis.CSharp, FSharp.Compiler.Service, FSharp.Core, Microsoft.Data.Sqlite, NUnit; no provider packages; `SatelliteResourceLanguages=en` (drops FCS's 13 culture folders).
 - E-3 `Tests/Tests.Scaffold.Harness/*` — harness sources: `TestSchema`, `TestTypeMappings`, `ProviderProfile`, `Generator`, `CSharpCompiler`, `FSharpCompiler`, `CompileResult` (diagnostics + numbered source), `ScaffoldedModel`, `SqliteTestDb`, `ModelSmoke`, `SqlShape`, plus the D-15 model cache and FCS lock.
 - E-4 `Tests/Tests.Scaffold/Tests.Scaffold.csproj` — new NUnit MTP exe, net10.0, mirrors Tests.LinqToDB.CLI.csproj. References the harness, plus `Microsoft.Data.SqlClient`, `Npgsql`, and `Microsoft.SqlServer.Types` (Redist dll, as in `Tests/FSharp/Tests.FSharp.fsproj:48-57`) for the provider profiles; `SatelliteResourceLanguages=en`.
-- E-5 `Tests/Tests.Scaffold/*` — fixtures: `HarnessSelfTests`, `OptionMatrixTests`, `IdentifierTests`, `NullabilityTests`, `MetadataTests`, `AssociationTests`, `FindMethodTests`, `MultiSchemaTests`, `ProviderCallableTests`, `ProviderTypeTests`, `InterceptorTests`, plus the moved fixtures.
-- E-6 `Tests/Linq/Scaffold/NameGenerationTests.cs` — moved to `Tests/Tests.Scaffold/NameGenerationTests.cs`; `: TestBase` dropped.
-- E-7 `Tests/Linq/Scaffold/SqlServerDecimalOverflowProtectionTests.cs` — moved to `Tests/Tests.Scaffold/`; `: TestBase` dropped.
-- E-8 `Tests/Linq/Scaffold/TypeParserTests.cs` — moved to `Tests/Tests.Scaffold/`; `: TestBase` dropped.
+- E-5 `Tests/Tests.Scaffold/*` — fixtures: `HarnessSelfTests`, `OptionMatrixTests`, `IdentifierTests`, `NullabilityTests`, `MetadataTests`, `AssociationTests`, `FindMethodTests`, `MultiSchemaTests`, `ProviderCallableTests`, `ProviderTypeTests`, `InterceptorTests` (the moved fixtures went back to `Tests/Linq` at A-12).
+- E-6 `Tests/Linq/Scaffold/NameGenerationTests.cs` — moved to `Tests/Tests.Scaffold/NameGenerationTests.cs`; `: TestBase` dropped. Reverted at A-12: stays in `Tests/Linq`.
+- E-7 `Tests/Linq/Scaffold/SqlServerDecimalOverflowProtectionTests.cs` — moved to `Tests/Tests.Scaffold/`; `: TestBase` dropped. Reverted at A-12.
+- E-8 `Tests/Linq/Scaffold/TypeParserTests.cs` — moved to `Tests/Tests.Scaffold/`; `: TestBase` dropped. Reverted at A-12.
 - E-9 `Tests/Linq/Tests.csproj` — harness `ProjectReference` under the existing `'$(TargetFramework)' != 'net462'` item group, plus `SatelliteResourceLanguages=en` so FCS culture folders stay out of the published artifacts.
 - E-10 `Tests/Linq/Scaffold/ScaffoldExecutionTests.cs` — new provider-leg fixture (`#if !NETFRAMEWORK`) over the U-10 objects.
 - E-11 `Tests/LinqToDB.CLI/Tests.LinqToDB.CLI.csproj` — harness `ProjectReference`.
@@ -193,7 +193,7 @@
 - References to the moved fixtures outside their files: none in Playground, slnf, runsettings, Build/**, .github/** (searched the fixture and method names repo-wide) — covered by E-6
 - KB / plan text citing `Tests/Linq/Scaffold/TypeParserTests.cs` (`.claude/knowledge-base/detected-issues/items/DI-0493.md:19`, `index.json:8874`, `areas/TESTS-LINQ/INDEX.md:60`) — deferred: the KB is skill-maintained (`/kb-refresh` rewrites paths), and hand-editing it is against the corpus rule
 - `.claude/plans/feature-1553-fsharp-codegen/plan.md:216` — a historical measurement that names `SqlServerDecimalOverflowProtectionTests` inside `linq2db.Tests` — out-of-scope: a dated record, not a live claim
-- CI coverage of the moved fixtures: today the provider matrix through `linq2db.Tests` (`build-job.yml:122-123`); after the move nothing runs them until the new job exists — covered by E-16
+- CI coverage of the moved fixtures: today the provider matrix through `linq2db.Tests` (`build-job.yml:122-123`); after the move nothing runs them until the new job exists — covered by E-16. Since A-12 the three P7 rows on the move (this one and the compile-glob / references rows above) are void: the fixtures stay where they were.
 - `Tests/linq2db.TestProjects.props` consumers (Tests, Playground, T4) — out-of-scope: the harness reference goes directly in `Tests/Linq/Tests.csproj` (P3)
 - `linq2db.Testing.slnf` lacks the harness, so the CI `Tests/Linq` build (`tests.yml:254`, `build-job.yml:111`) would fail to resolve the ProjectReference — covered by E-15
 - `tests.yml:265-270` / `build-job.yml:122-125` publish `Tests/Linq` framework-dependent per TFM, so FCS + Roslyn ride into every net8+ artifact; leg disk is tight (`tests.yml:519-521`) — deferred: sized at G-11 after the first CI run, with remedies under D-4
@@ -454,8 +454,23 @@
 - **Generation-only assertions in TO-10f/10g/10i and TO-11.** These do not execute SQL. Reason: the per-PR job has no SqlServer/PostgreSQL. User-accepted (U-14), and execution is covered on the provider legs by TO-13.
 - **`FSharpCodeGenerationTests` stays in `Tests/Linq` until #5707 merges.** Reason: user decision, to minimise merge churn on the parent branch.
 - **#5707's linked goldens, `GeneratedCode.fs` and compile-gate projects are kept.** Reason: user decision. `GeneratedCode.fs` also executes SQL Server option-typed procedure parameters on real DBs.
-- **The new exe is net10.0 only.** Reason: the generator is TFM-independent library code, and one TFM keeps the per-PR job cost down (D-1). The CLI tests still exercise net8/9 hosts for the customize path.
-- **D-10 split confirmed by the user (2026-10-12):** F# generator defects are fixed on `feature/1553-fsharp-codegen` and merged forward. C# generator / CLI defects get an `[ActiveIssue]` test here and a fix in their own PR.
+- **The new exe is one TFM only.** Reason: one TFM keeps the per-PR job cost down (D-1). The CLI tests still exercise net8/9 hosts for the customize path. The original "generator is TFM-independent" reason is false (`DataModelConstants.cs` `#if SUPPORTS_COMPOSITE_FORMAT`), so since A-12 the DB-free generator fixtures stay in `Tests/Linq`, which covers net462 and every net TFM, at the price of running on `Tests/Linq` legs rather than in the per-PR scaffold job (review round 3, MIN012).
+- **D-10 split confirmed by the user (2026-10-12):** F# generator defects are fixed on `feature/1553-fsharp-codegen` and merged forward. C# generator / CLI defects get an `[ActiveIssue]` test here and a fix in their own PR. Runtime (engine / `LinqToDB.FSharp`) defects the harness surfaces follow the C# arm: an issue, an `[ActiveIssue]` pin here, and a fix in their own PR (user decision 2026-11-28, #6519).
+- **`ModelSmoke` limits (A-12, critic rounds 4–5):**
+  - Before FK linking, columns of one table get distinct values, with these exceptions:
+    - `bool`, which has two values: a swapped composite key over two `bool` columns passes;
+    - an identity column, whose index is the row, which equals the in-table index of a `short` / `byte` / `char` column at ordinal 0.
+  - FK linking then copies target key values into FK columns, so FK columns share values with their targets and with each other. Two FKs to one target with the same `k` parity get equal values row for row.
+  - Columns of different tables share values only on a table-slot collision (FNV-1a mod 10 000). Associations are matched to foreign keys by column names, not values, so a collision weakens only the data check.
+  - The coverage pass assumes default association options. `GenerateAssociations = false`, extension-only associations, or `IgnoreDuplicateForeignKeys = false` with duplicate FKs fail it (false red). A self-FK over identical column pairs (`Id` → `Id`) counts both associations as forward. No current fixture uses any of these.
+  - Still undetected: association nullability, and a collection where the schema allows one-to-one.
+  - Loud false failures, with no current fixture: two FKs covering a composite PK with the same `k` parity (duplicate PK); an FK whose source and target CLR types differ; an FK to a nullable target column with a NOT NULL source; an FK source that is an identity rowid; an identity column that is not the sole PK.
+  - Not detected:
+    - a wrong schema name, because `SameTable` and the DDL use database and name only, and SQLite has no schemas;
+    - a model that drops a nullable column, because readback compares the model's columns;
+    - a model that loses `IsIdentity`, because the explicit value becomes the rowid.
+  - A column in two foreign keys, or a chain of foreign keys linked source-first, links order-dependently. That gives a loud false failure, not a false pass, and no current schema has either.
+  - Reason: each limit needs schema facts the harness does not model (unique constraints, schemas) or a second oracle. None hides a defect class the current fixtures target.
 - **Corpus doc updates are deferred until after merge:** testing.md harness section, nuget-package-notes FCS lockstep. Reason: user preference (auto-memory: defer `.claude` docs until merge).
 - **The warning allowlist is per diagnostic id, across both language-version arms.** Reason: no caller passes an allowlist for generated code; the only users are the self-tests, whose ids fire identically in both arms (critic round 2). Key it on `(id, langversion)` if a per-arm need appears.
 - **`latest` is a different language per harness TFM** (FCS 43.13.404 off net11, 43.13.101 on net11). Reason: nothing relies on one version; a `latest`-only diagnostic in generated code surfaces on net11 hosts first, which is the intended early warning.
@@ -506,6 +521,49 @@
   - TO-14a…c relabelled `control, static`: no run without `--customize` exists, and none is needed, because the asserted `Client` / `aaaaaaaaaa` outcomes cannot come from the default scaffold of the fixture database (review round 2).
   - conventions: testing.md *Test layout* rule 1; `test-diff-sweep.ps1 -Base 362348bdb -IncludeWorkingTree` before: chains 24, nestedChains 10 (harness only), every other category 0; after: chains 0, nestedChains 0, narrowedWithoutReason 0, every other category 0.
   - re-derives: TO-1h (new), TO-2a, TO-2b, TO-5a, TO-9d, TO-14a…c, TO-15, TO-17.
+
+- **A-12 (2026-11-28): review round 3 fixes (igor-tkachev's agentic review, MIN011 and MIN012; uncommitted at the time of writing).**
+  - MIN011, re-derives D-6. `ModelSmoke` executed the model against itself: tables came from `CreateTable<T>`, and `SampleValue` gave every column of one CLR type the same value per row. A wrong association key, swapped composite `Find` parameters and a column name not in the schema all passed. Now:
+    - `GeneratedSource` carries the schema the scaffolder loaded: `RecordingInterceptors` (new, within E-3) wraps the test interceptors and records the tables, views and foreign keys the loader received from `GetTables` / `GetViews` / `GetForeignKeys`. It sees the loader's single, `LoadedObjects`-gated call; it is not a second invocation. The interceptor tests add a table and an FK through those hooks, so the raw `TestSchema` is not enough.
+    - The SQLite tables are created from that schema (views as tables). A single-column identity primary key becomes a rowid alias, and its value index is the row, which is the value SQLite assigns.
+    - `RowCount` goes from 2 to 3, and only row 1 has NULL in nullable columns (before: every row after 0), so a nullable FK still links two source rows. Value index per column: `(table slot * 64 + column ordinal) * RowCount + row`, with the table slot from FNV-1a mod 10 000. Before FK linking, columns of one table never share values; `short` / `byte` / `char` use the in-table index (192 values). Exceptions are in P10 *`ModelSmoke` limits*.
+    - Foreign keys are linked to another row, never the same row index. When the FK columns are exactly the source primary key, source row `i` of the `k`-th FK references target row `(i + 1 + k % 2) % 3`, a permutation. Otherwise rows 0 and 2, the rows with values in nullable columns, both reference target row 1, and row 1 references `(2 + k % 2) % 3`. So one target row has two source rows for any `k`, nullable or not, and cardinality shows in the data. NULL foreign keys stay NULL.
+    - Row comparison includes identity columns, whose rowid values are the row's value index. Without them, an identity table whose other columns are FK columns has equal row keys for rows 0 and 2 (critic round 6).
+    - Associations are checked in three passes, so each failure names its own clause:
+      - structure: each association follows a schema FK over the same column pairs, either forward (from the FK source, single-valued, else "is collection on source side of") or as a backreference on the target;
+      - coverage: each FK between tables with rows is followed by exactly one forward association and at most one backreference ("`<n>` associations from `<source>`, `<m>` backreferences on `<target>`");
+      - data: each loaded row gets exactly the target rows the keys predict from the inserted values ("association `<name>` of row [...]"), and the "loaded for any row" check stays. A target without a context property has a table but no rows, and skips this pass.
+    - `Report.Associations` counts associations, not (FK, direction) pairs.
+    - `SampleValue(Type, int)` becomes `SampleValue(Type, int?)`, where the argument is a value index and `null` means NULL. `CreateRow` is still deterministic per row index, so TO-4b's equal-rows check holds. New `ModelSmoke.Failure(model, options)` runs smoke for a model expected to contradict its schema, in an isolated NUnit context, and returns the failure message.
+  - New TO-1i `HarnessSelfTests` rejection tests, each a mutant the old smoke passed:
+    - `SmokeRejectsAssociationOnWrongColumn` (C#/F#), `SmokeRejectsColumnNotInSchema` (C#/F#) and `SmokeRejectsFindWithSwappedKeys` (C#): the reviewer's three cases.
+    - `SmokeRejectsAssociationOnOtherForeignKey` (C#/F#, `FK_Message_To` keyed on `FromId`) and `SmokeRejectsReversedSelfReference` (C#/F#, `FromColumns` / `ToColumns` swapped on `FK_Node_Node`): critic round 4.
+    - `SmokeRejectsMissingForeignKeyAssociation` (C#/F#, `Property = null`, so the FK has a backreference only): critic round 5. It is the coverage pass's `forward = 0` witness.
+    - Critic round 6:
+      - `SmokeRejectsOneToOneOverNullableSecondForeignKey` (C#/F#): `ManyToOne = false` on the nullable second FK `FK_Message_To`.
+      - `SmokeRejectsFindWithoutPredicateOnIdentityTable` (C#): `e.Id == id` replaced by `true` on an identity `Child` whose only other column is an FK. The Find key assert now carries "found another row".
+      - `SmokeAcceptsAssociationToEntityWithoutContextProperty` (C#/F#): `Parent` without a context property or Find; smoke passes with 1 table and 1 association. It is the witness of the data-pass skip.
+      - `SmokeRejectsColumnNotInSchema` now asserts "no column named NotInSchema" (the model name contains "NotInSchema", so the old assert could not pin the clause).
+    - Each asserts its clause's message: `OtherForeignKey` "FK_Message_From: 2 associations from Message, 2 backreferences on User", `ReversedSelfReference` "is collection on source side of FK_Node_Node", `MissingForeignKeyAssociation` "FK_Child_Parent: 0 associations from Child, 1 backreferences on Parent".
+    - Proof:
+      - red→green: the first five were red on `1de362913` ("should throw but did not"); the critic-round-4 four, plus the TO-12n change below, were red against A-12's first smoke ("smoke passed, failure expected").
+      - mutation (critic round 5, one run with three mutants: NULLs in every row after 0, the collection-on-source check off, `forward != 1` off): `MissingForeignKeyAssociation` 2/2, `ReversedSelfReference` 2/2 (the data clause fired instead) and `PreprocessAssociationCardinality(nullable)` 2/2 red; `PreprocessAssociationCardinality(non-null)` 2/2 green. Reverted, then all green.
+      - mutation (critic round 6): one run with the old linking formula and identity excluded from row keys, where `OneToOneOverNullableSecondForeignKey` 2/2 and `FindWithoutPredicateOnIdentityTable` 1/1 went red ("smoke passed, failure expected"). Then a run with only the data-pass skip turned into a failure, where `SmokeAcceptsAssociationToEntityWithoutContextProperty` 2/2 went red ("MUTANT no target rows"). Reverted, then all green. Per-mutant attribution in a combined run is reasoned from which code each test reaches.
+      - The coverage pass's `forward > 1` and `backward > 1` arms have no separate witness: forward and backward share the association's key columns, so no interceptor mutant moves one without the other, and `OtherForeignKey` reaches both at once (2 and 2).
+  - TO-12n re-derived: `PreprocessAssociationCardinality` gains a `[Values] bool nullableForeignKey` axis. It executes the control model, and asserts that smoke rejects the hooked model with "association Parent." and " of row [". A one-to-one backreference over the non-unique `Child.ParentId` loads one of two children, which makes it the witness of the data pass, for a non-null and a nullable FK alike.
+  - TO-7f's recorded mutation (`IncludeDatabaseName = false` → "count 0, expected 1") now fails earlier: the schema DDL creates `"s2"."Child"`, and the model inserts into `main`, so `ModelSmoke.Run` throws before the qualifier count. It is still red, for another reason; reasoned, not re-run.
+  - TO-13-adjacent `ProviderCallableTests.SqliteScalarFunctionExecutes` asserted `[2, 4]`, relying on ids 1 and 2. It now asserts `twice(Id) == Id * 2` over the read ids, plus the row count.
+  - TO-12h `InterceptorTests.GetTypeMapping(FSharp)` is pinned `[ActiveIssue(6519)]` per D-10's runtime arm. The `text` → `Guid` remap reads back the blob that the linq2db insert stores, and F# `Guid option` fails with `Unrecognized Guid format`, while C# `Guid?` and F# `Guid` read the same blob. Measured by probe:
+    - It fails over `text`, `uniqueidentifier` and `CreateTable<T>`'s `Guid` column.
+    - The old harness path (`CreateTable<T>` + linq2db insert of `Guid(1, 0, 0, …)`, stored `X'0100…'`) reads fine in F#. The new values (`X'F77E05…'`, `X'59060D…'`) fail.
+    - So the failure depends on the value, not on the harness DDL. That explains why the old harness passed; the mechanism is not identified. #6519's body predates this finding.
+  - Removed: the stale `AssociationTests.CrossSchemaForeignKey` comment ("smoke creates, seeds and reads tables through the same model").
+  - MIN012, reverses E-6 / E-7 / E-8 and re-derives TO-15 and P10 *The new exe is net10.0 only*. `NameGenerationTests`, `SqlServerDecimalOverflowProtectionTests` and `TypeParserTests` go back to `Tests/Linq/Scaffold` with `: TestBase`, taken from the base branch, so they run on every test TFM again. `linq2db.Scaffold` is TFM-conditional (`DataModelConstants.cs` `#if SUPPORTS_COMPOSITE_FORMAT`), and T4 runs its .NET Framework build. P7's "after the move nothing runs them until the new job exists" row no longer applies.
+  - Measured on the working tree over `1de362913` (logs under the worktree's `.build/.agents/`):
+    - `Tests.Scaffold` net11.0 after the critic-round-6 changes: 196 total / 188 passed / 0 failed / 8 pinned (the 7 of A-11 plus #6519; the #6519 pin reports "still failing as expected"). After round 5: 191 / 183 / 0 / 8. After round 4: 187 / 179 / 0 / 8. First version: 183 / 175 / 0 / 8.
+    - `Tests/Linq` moved-back fixtures: 37/37 on net10.0 and 37/37 on net462, equal to TO-15's 37. These runs predate the harness edits; the fixtures do not use the harness.
+    - Release builds after the critic-round-6 changes, with `-v:m` (`release-scaffold-a12d.log`, `release-linq-a12d.log`; also clean after round 5, `…-a12c.log`): `Tests.Scaffold` net11.0 (harness included) and `Tests/Linq` net10.0 (harness, `ScaffoldExecutionTests` and the moved-back fixtures included), 0 warnings and 0 errors each. `ScaffoldExecutionTests`' SQL Server / PostgreSQL legs are not run locally; CI decides.
+  - re-derives: D-6, D-10 (runtime arm), SC-9, U-15, D-13, E-5, P7 move rows, P10 *one TFM only*, P10 *`ModelSmoke` limits* (new), TO-1i (new), TO-7a…g (association data and FK coverage checks), TO-8a…m (Find discriminates column order), TO-12h, TO-12n, TO-15, E-6, E-7, E-8.
 
 ## P12 Critic verdict
 
@@ -576,3 +634,42 @@
 | lead | The harness was rebuilt only on net11.0 after A-11 | Release build on every harness TFM: net10.0 and net11.0 (`$(ToolTargetFrameworks)`), 0 warnings, 0 errors |
 
 **Found sound by round 3:** the header-form pins fail loud on any new id or header drift; no reader of the old `Compilation failed:` literal remains; the chain split preserves behaviour (`+ TimeSpan.FromDays(row)` equals `.AddDays(row)`, the `Normalize` type pattern is equivalent including `null`, hoisted locals keep evaluation order — reasoned); every round 3 row the critic checked matches the TRX.
+
+**Round 4 — `refuted`** (`plan-critic`, model fable, 2026-11-28; scope A-12 first version, uncommitted working tree over `1de362913`). It refuted the claim that MIN011's wrong-association-key class was closed. Every objection was accepted and answered in A-12.
+
+| # | Objection | Response |
+|---|---|---|
+| 1 | An association keyed on another FK's columns passes: `CheckAssociation` only asks `ForeignKeys.Any(Follows …)` | Each FK between tables with rows must be followed by exactly one forward association and at most one backreference. New `SmokeRejectsAssociationOnOtherForeignKey` (red against the first version) |
+| 2 | A reversed self-reference passes: both directions are tried, and with `RowCount = 2` the rows form a 2-cycle | Forward associations must be single-valued. `RowCount = 3`, and a non-injective link unless the FK is the source PK. New `SmokeRejectsReversedSelfReference` (red against the first version) |
+| 3 | `(i + 1 + k) % 2` links odd k to the same row, and one-to-one and one-to-many are indistinguishable | Shift `1 + k % 2` over 3 rows never hits the same row index, and the last row shares row 0's target. `PreprocessAssociationCardinality` now asserts rejection (red against the first version) |
+| 4 | "Own value range per column" is false for bool, char, byte and int slot collisions | Per-table column ordinal; narrow types use the in-table index; bool and cross-table slot collisions recorded in P10 *`ModelSmoke` limits* |
+| 5 | The exact-rows clause has no witness | TO-12n's hooked model is the witness (one of two children loaded) |
+| 6 | Schema ignored, dropped nullable column, lost identity, FK-chain order not recorded | P10 *`ModelSmoke` limits* |
+| 7 | `EffectiveSchema` re-invokes the hooks without the `LoadedObjects` gate | Replaced by `RecordingInterceptors`, which records the loader's own calls |
+| 8 | #6519 attribution unproven: the value changed too; DDL is a suspect; lead to measure the old path | Measured: the old path stored `X'0100…'` and reads in F#; the new values fail over every declared type. Value-dependent, not DDL. The C# reader takes the same blobs. Recorded in A-12 |
+| 9 | D-10 has no arm for runtime defects | P10 D-10 runtime arm (user decision, #6519) |
+| 10 | SC-9, U-15, D-13, E-5, P7 move rows and P10 *net10.0 only* are stale; `AssociationTests.cs:138` comment is stale | Re-derived in place; comment replaced |
+| 11 | Unobserved: the runs and the Release build | Logs under the worktree's `.build/.agents/`; Release `Tests.Scaffold` net11.0 0 warnings, 0 errors after the changes |
+
+**Round 5 — `weak`** (`plan-critic`, model fable, 2026-11-28; scope A-12 after the round-4 responses). Round-4 responses 1, 2, 3, 5, 7, 9 and 11 hold. No false red and no false pass was found in any current fixture. Every objection was accepted.
+
+| # | Objection | Response |
+|---|---|---|
+| 1 | A nullable FK links row 0 only (rows 1–2 NULL), so the cardinality witness is absent for that shape | Only row 1 is NULL now. `PreprocessAssociationCardinality` gains a `nullableForeignKey` axis; the nullable arm went red under the old NULL rule (mutation run) |
+| 2 | "Distinct values except bool" is false after linking, and identity collides with an ordinal-0 narrow column | P10 limits reworded: "before FK linking", identity and FK sharing listed |
+| 3 | lead: a target without a context property fails "not loaded for any row" (false red) | The data pass is skipped for such targets, and so is the coverage pass for their FKs; only structure applies (corrected at round 6). Witness added at round 6 |
+| 4 | Unrecorded loud-failure linking limits (composite-PK parity, cross-type FK, nullable target, identity FK source, non-sole identity) | P10 limits |
+| 5 | The coverage rule holds for default options only; `Report.Associations` counts pairs | Default-options limit in P10; `Report.Associations` counts associations |
+| 6 | Rejection tests do not pin the clause that fired; `forward = 0` is never reached | Three passes (structure, coverage, data), each with its own message; tests assert clause text; new `SmokeRejectsMissingForeignKeyAssociation`. Mutation run (one run, three mutants at once): each witness went red, and per-mutant attribution is reasoned (corrected at round 6). `forward > 1` and `backward > 1` have no separate witness (shared key columns), recorded in A-12 |
+| 7 | D-6's body still says `CreateTable<T>`; TO-7f's recorded mutation evidence is stale | D-6 annotated; A-12 notes TO-7f now fails earlier (reasoned, not re-run) |
+| 8 | `Tests/Linq` not rebuilt after the harness edit; no Release `Tests/Linq` build; the Release log was a summary only | Release `Tests.Scaffold` net11.0 and `Tests/Linq` net10.0 with `-v:m`, 0 warnings, 0 errors each, after all edits |
+
+**Round 6 — `weak`** (`plan-critic`, model fable, 2026-11-28; scope A-12 after the round-5 responses). Round-5 responses 2, 3, 4, 5, 7 and 8 hold; 1 and 6 hold in part. Every cited run and build number reproduces from the logs. No false red and no false pass in any current fixture. Every objection was accepted.
+
+| # | Objection | Response |
+|---|---|---|
+| 1 | For odd `k` the shared target falls on `NullRow`'s link, so a nullable odd-`k` FK is injective: no cardinality witness, and "the last row references the target of row 0" is false | Linking reworked: rows 0 and 2 both reference target row 1 for any `k`. New `SmokeRejectsOneToOneOverNullableSecondForeignKey`, red under the old formula |
+| 2 | Since NULLs moved to row 1, an identity table whose other columns are FK columns has equal row keys for rows 0 and 2: a Find false pass and a source-lookup false red | Identity columns join the row comparison (their rowid values are known). New `SmokeRejectsFindWithoutPredicateOnIdentityTable`, red with identity excluded |
+| 3 | `SmokeRejectsColumnNotInSchema` asserts a substring of the model name | Asserts "no column named NotInSchema" |
+| 4 | The data-pass skip has no witness; P12 round 5 row 3 says coverage still applies | New `SmokeAcceptsAssociationToEntityWithoutContextProperty`, red when the skip becomes a failure; row 3 corrected |
+| 5 | Round 5 row 6 overstates the combined mutation run; `forward > 1` is unwitnessed too | Row 6 and A-12 corrected |

@@ -17,6 +17,10 @@ To respond to or add to someone else's content, post a new comment / reply / rev
 
 Metadata changes — closing/reopening, labels, milestones, assignees — are **not** content edits and remain allowed under their usual confirmation rules (commits need explicit user ask, pushes need explicit user ask, etc.).
 
+### Posting a decision on the user's behalf
+
+A comment that announces the user's decision states **only what the user decided**. A reviewer's suggestion the user did not adopt, or a consequence you inferred from the decision, does not go into the posted text as part of it. Ask about it under **Questions** first. (#5772, 2026-11-27: the design comment added a reviewer's "configurable through options" and an inferred "object names stay as on master"; both had to be edited out, and the second was later reversed.)
+
 ### Retraction mechanics
 
 Also applies to your **own** submitted review/comment — overwriting erases public history.

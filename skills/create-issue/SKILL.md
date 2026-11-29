@@ -103,6 +103,8 @@ Keep the body focused on what the user reported. Don't invent extra scope. Relat
 
 **Calibrate confidence — don't dress a hypothesis as a finding.** Separate what was verified from what is inferred. If the root cause wasn't reproduced end to end, say so explicitly in **Notes**: list the mechanics that *are* confirmed (with `file:line`), state which step is a hypothesis, and note any artifact that wasn't captured (a failing `.sql.other`, a repro script). A confidently-worded but unproven cause sends the assignee down the wrong path; an honest "confirmed X and Y; Z not reproduced" is more useful than a clean-looking but speculative narrative.
 
+**A Bug filed from an investigation carries the fix candidates.** When the issue comes out of a probe, a review's out-of-scope observation or a CI triage, **Notes** lists the candidate fixes smallest first. Give each one its `file:line` edit points and its cost (what else it changes, what it gives up). Then name the alternatives the probes ruled out. The investigator has already read the code the fix touches, and a body without fixes makes the assignee re-derive them. (#6523: the draft offered none until the user asked *"if you propose issue - you have ideas for fix?"*.)
+
 ### 5. Propose labels (up to 3)
 
 Read the current label list once per session:

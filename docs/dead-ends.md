@@ -4,6 +4,30 @@ Approaches tried on this codebase and abandoned — a disproven hypothesis, a re
 
 Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-areas.md) — `Grep` it, don't `Read` it), then **Tried:** / **Failed because:** / **Don't re-attempt:**, and the issue / PR it came from. An entry is a codebase fact, so it belongs here rather than in per-user auto-memory, which no other contributor or agent can read. Delete an entry when the constraint it records goes away (a driver fix, an engine change), naming the change in the commit.
 
+## SQL-PROVIDER: detecting a per-database fact (identifier charset) while SQL is built
+
+**Tried:** resolving the database charset that decides alias characters and byte counts at aliasing time — inside `DataConnection.QueryRunner.GetCommand` / `ScenarioCommandRenderer.PrepareStructure`, opening the context's connection on a cache miss and caching the answer per connection string.
+
+**Failed because:** `GetCommand` is synchronous and runs under `Monitor.Enter(query)` (`DataConnection.QueryRunner.cs:197`) on every async entry too, so a miss did network I/O under the query lock and fired the sync connection-interceptor hook on async paths; the connection string to key on is not settled before the open; and the prepare-once `BakedQuery` is stored at `:366-367`, so whatever charset the first render saw (including a provisional "unknown" from `ToSqlQuery()` or a failed probe) stayed baked into that query's cache entry. Critic round 2 refuted it on these grounds, and the owner rejected the layer outright.
+
+**Don't re-attempt:** detection during SQL building. Facts about the database (version, charset, and any future ones) are answered by the provider detector (`ProviderDetectorBase`), cached per detector and connection key, and resolved when the `DataConnection` is constructed; SQL building only reads what is attached to the context. (#5772 SUG003 child branch `feature/5772-encoding-aware-aliases`, 2026-11-28.)
+
+## SQL-PROVIDER: cloning `SKIP` / `FIRST` parameters per reference of a multiply-referenced CTE on Informix.DB2
+
+**Tried:** a plain `DbCommand` on an `Informix.DB2` connection running `WITH CTE_1 AS (SELECT SKIP ? FIRST ? … ) … CTE_1 a INNER JOIN CTE_1 b …`. It sent one pair of paging values per CTE reference, four values for two references, so the server would get a full set for each reference if it expands the CTE per reference.
+
+**Failed because:** with two references the statement fails with `07001 Too many or too few host variables given` whether two or four values are sent. A single-reference CTE accepts both counts. Host variables elsewhere in the same CTE (`WHERE`, `SELECT` list, nested subquery, `JOIN … ON`) bind fine, so the server rejects paging host variables in a multiply-referenced CTE at any count.
+
+**Don't re-attempt:** parameter cloning or any other change to the value count. The fix is literal `SKIP` / `FIRST` in a CTE body (`UseParameterizeTakeSkip(false)` produces SQL that works). (#6523)
+
+## EXPR-TRANS: reading set-operation branches through each handle's own schema by schema identity
+
+**Tried:** marking a `UNION ALL` path divergent in `SetOperationBuilder`'s pairing whenever the two paired column descriptors' `MappingSchema`s differ (`MappingSchema.Equals`, i.e. `ConfigurationID`), so each branch is read a branch at a time through its own schema; and, before that, a schema clause in `SequenceHelper.ReadTheSameWay`.
+
+**Failed because:** the identity test is coarser than the reading. Any schema difference — even one unrelated to the column — splits every paired column, so each is NULL-padded per branch, `Concat(…).Distinct()` stops collapsing rows across branches (by reading of `DistinctBuilder`, unmeasured), and member reads over the set operation go through the builder's own one-reading conditional. The `ReadTheSameWay` clause is worse: that helper also guards operators (`CombinesDivergentStorage`), so it refused 24 two-handle join / `LoadWith` / `TypeAs` cells with `could not be converted to SQL`.
+
+**Don't re-attempt:** a schema-identity trigger at either site. A fix has to compare what the reader applies per column — the `DbDataType` and the `FromDatabase` conversion each schema gives (`ExpressionBuilder.QueryBuilder.cs`, the `GetConvertExpression` beside `ConvertFromDataReaderExpression`) — and still faces the provider-field-type conversion that only runs at read time; comparing set operations and `CASE` cannot read per side at all. (#6145, A-10 / critic round 9; tracked as #6522)
+
 ## EXPR-TRANS: translating a typed member read (`PivotCells.Get<T>`, an indexer) in `ExposeExpressionVisitor`
 
 **Tried:** rewriting `PivotCells.Get<T>(name)` and `(T)cells[name]` into the `Sql.Property` member access at expose, for any receiver whose static type is `PivotCells`.
@@ -572,7 +596,7 @@ Measured on ACE OleDb / ODBC (#6203): under DISTINCT every NULL-aware key is rej
 
 **Failed because:** two reasons, both measured.
 - The mutant stays green. PostgreSQL's away-from-zero formula is `FLOOR(v * POWER(10, p) + 0.5) / POWER(10, p)`, and `POWER(10, int)` resolves to `power(double precision, double precision)`. So `v::decimal * POWER(10, p)` is a double again, and the cast changes no value.
-- .NET's `Math.Round(double, digits, mode)` scales by `10^digits` before rounding. 1.15 and 2.675 become exact ties (1.2, 2.68), which is what a decimal route gives too.
+- Up to .NET 10, `Math.Round(double, digits, mode)` scales by `10^digits` before rounding. 1.15 and 2.675 become exact ties (1.2, 2.68), which is what a decimal route gives too. .NET 11 rounds the exact binary value instead (1.1, 2.67, measured on 11.0.0), while the SQL formulas still scale. A test asserting the scaled SQL result computes its expected side by scaling (`MathFunctionTests.ScaledRound`), not with the client's `Math.Round`.
 
 **Don't re-attempt:** separating the routes through that formula. The cast is observable only in a native `ROUND(numeric, p)` arm (PostgreSQL's to-even path). Compute any `separates:` row's two answers with `dotnet fsi` and a SQL probe before writing it. (#6151)
 

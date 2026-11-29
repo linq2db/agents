@@ -47,6 +47,9 @@ letting through:
      rows, aggregates over a navigation) still use `AreEqual`, so read each hit. (#5969 round 4 NIT007:
      four new `WhereTests.Binary*` tests followed the fixture's `AreEqual` form.) Measured: `bcefe37bb` 4 hits,
      the four; `origin/master~300...origin/master` 10, whole-table `AreEqual(T, db.T)` compares among them.
+     `AreEqual(<local>, <local>)` is resolved through the two locals' added `var <name> = ...;` initialisers
+     (#6342 NIT003: `AreEqual(expected, query)` with both built on earlier lines was invisible). Measured with it:
+     `origin/pr/6342` 17 hits, NIT003's three among them; `origin/master~300...origin/master` 60.
  11. an added `Issue<N>`-named type or test method (`void` / `Task` / `ValueTask`) in any test file — only the EF
      `IssueModel` and generated `Tests/Tests.T4/` scaffold output are skipped (#6463) — a test
      fixture names members for the behaviour they check and puts the issue in `[Test(Description = ...)]` —
@@ -82,6 +85,16 @@ letting through:
      `DataConnection.DefaultOnTraceConnection(` within the next 8 lines. The callback replaces the default trace
      handler, which is what writes baselines, so the test records no SQL - testing.md -> *Baselines*. A method-group
      handler that forwards elsewhere is a false positive; read each hit. (#6133.) Measured: see the check's commit.
+ 19. `trailingWhitespace`: an added line ending in spaces or tabs - definition-of-done.md's `git diff --check` rule,
+     detected author-side. A chain split leaves it behind (#5708 round 5 NIT001, three `.Cell("AtY…") ` lines from
+     `8f2029f35`; feature-6021 NIT001). Measured: #5708 at `995a3374f` 3 hits, the three; at `4261a941e` 0;
+     `origin/master~300...origin/master` 72, most in `Tests/FSharp/`.
+ 20. `keylessLocalTables`: an added mapped class (`[Table]` above it, or `[Column]` members) with no base type and no
+     `PrimaryKey` / `Identity` / `IsPrimaryKey = true` member, passed to an added `CreateLocalTable` (directly or as its
+     rows) in a test whose provider attribute can reach YDB - YDB rejects `CREATE TABLE` without a key, on CI's
+     `Lin u_YdbSybase` leg - testing.md -> *YDB requires a primary key on every table*. A test gated on YDB elsewhere
+     (`[ActiveIssue]`, `[ThrowsForProvider]`) is a false positive, so read each hit. (#6342 MAJ002: `NullableOnlyRow`.)
+     Measured: `origin/pr/6342` 1 hit, `NullableOnlyRow`; `origin/master~300...origin/master` 2.
 
 Why this script exists
 ----------------------
@@ -126,7 +139,7 @@ unanchoredAssertionGates: [{file, line, errorMessage}], narrowedContinuations: [
 cacheMissOutsideQueryCacheTest: [{file, line, test, text}], handDuplicatedAreEqual: [{file, line, text}],
 invisibleChars: [{file, line, codepoint}], issueNamedMembers: [{file, line, name}], localModels: [{file, line, name, columns}],
 attributePadding: [{file, line, text, column, neighbourColumn}], issueFixtureFiles: [{file}],
-shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
+shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}], trailingWhitespace: [{file, line, text}], keylessLocalTables: [{file, line, name}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
 sweep product code for a raw U+FEFF / U+FFFD / control character a diff renders as nothing (#5991 NIT008).
 #>
 
@@ -186,6 +199,7 @@ $shouldlyThrows = @()
 $regions     = @()
 $spacing     = @()
 $tracing     = @()
+$trailing    = @()
 # check 18: an added `UseTracing(` callback still looking for its `DefaultOnTraceConnection(` forward
 $pendingTrace = $null
 $localModels = @()
@@ -197,6 +211,13 @@ $pendingPad   = $null
 $lastPadHit   = -1
 # check 9: an added `AreEqual(` opening line and the argument lines added after it
 $pendingAreEqual = $null
+# check 9: added `var <name> = ...;` initialisers of the current file, and the one still being read
+$locals       = @{}
+$pendingLocal = $null
+# check 20: added mapped classes without a key, the one still being read, and each file's added lines
+$keylessModels = @()
+$pendingKeyless = $null
+$addedByFile   = @{}
 $pendingGate = $null
 # the opening text of a provider attribute whose closing `)]` has not been seen yet, added or context line
 $openAttr    = $null
@@ -261,9 +282,9 @@ function Get-LineAbove {
 
 foreach ($l in $diff) {
 	if ($pendingTrace -and ($l -match '^\+\+\+ ' -or $l -match '^@@ ')) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
-	if ($l -match '^\+\+\+ b/(.*?)\t?$') { $file = $Matches[1]; $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; continue }
+	if ($l -match '^\+\+\+ b/(.*?)\t?$') { $file = $Matches[1]; $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; $locals = @{}; $pendingLocal = $null; $pendingKeyless = $null; continue }
 	if ($l -match '^\+\+\+ ')          { continue }
-	if ($l -match '^@@ .*\+(\d+)')    { $line = [int]$Matches[1] - 1; $recent.Clear(); $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; continue }
+	if ($l -match '^@@ .*\+(\d+)')    { $line = [int]$Matches[1] - 1; $recent.Clear(); $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; $pendingLocal = $null; $pendingKeyless = $null; continue }
 	if ($l.StartsWith('-'))            { continue }
 
 	$line++
@@ -299,6 +320,19 @@ foreach ($l in $diff) {
 		if ($opening -notmatch '\)\]') { $openAttr = $opening.Trim() }
 	}
 
+	# check 20: the body of an added mapped class, added or context; a class whose closing brace the hunk never shows is dropped
+	if ($pendingKeyless -and $pendingKeyless.line -ne $line) {
+		$body20 = if ($l.Length -gt 0) { $l.Substring(1) } else { '' }
+		if ($body20 -match "^\t{$($pendingKeyless.tabs)}\}") {
+			if ($pendingKeyless.mapped -and -not $pendingKeyless.keyed) { $keylessModels += $pendingKeyless }
+			$pendingKeyless = $null
+		}
+		else {
+			if ($body20 -match '\[[^\]]*\b(PrimaryKey|Identity)\b|\bIsPrimaryKey\s*=\s*true') { $pendingKeyless.keyed = $true }
+			if ($body20 -match '\[[^\]]*\bColumn\b')               { $pendingKeyless.mapped = $true }
+		}
+	}
+
 	# a multi-line gate attribute: its `ErrorMessage` may sit on a later line, added or context
 	if ($pendingGate) {
 		$body = if ($l.Length -gt 0) { $l.Substring(1) } else { '' }
@@ -308,6 +342,11 @@ foreach ($l in $diff) {
 
 	if ($l.StartsWith('+')) {
 		$text = $l.Substring(1)
+
+		# check 19: trailing spaces / tabs (a CR line ending is not one)
+		if ($text.TrimEnd("`r") -match '[ \t]+$') {
+			$trailing += [pscustomobject]@{ file = $file; line = $line; text = $text.TrimEnd("`r").Trim() }
+		}
 
 		# check 10: an invisible character typed raw (control, NBSP, format such as U+FEFF / U+200B, U+FFFD); MA0243 is off repo-wide
 		$chars = $text.TrimEnd("`r").ToCharArray()
@@ -393,6 +432,44 @@ foreach ($l in $diff) {
 			}
 			if ($reported) { $lastPadHit = $line }
 			$pendingPad = [pscustomobject]@{ file = $file; line = $line; text = $text.Trim(); column = $close; tabs = (Get-Tabs $text); reported = ($reported -or $prevOpen -ge 0) }
+		}
+
+		if ($file -match '\.cs$' -and $text -notmatch '^\s*//') {
+			if (-not $addedByFile.ContainsKey($file)) { $addedByFile[$file] = [System.Collections.Generic.List[object]]::new() }
+			$addedByFile[$file].Add([pscustomobject]@{ line = $line; text = $text })
+
+			# check 20: an added mapped class, read to its closing brace below (added or context lines - a renamed class
+			# keeps its key on context lines); `[Table]` above it or a `[Column]` member makes it mapped
+			if ($text -match '^\s*(?:(?:public|private|protected|internal|sealed|static|partial|abstract)\s+)*(?:class|record)\s+(?<name>\w+)') {
+				# a derived class inherits its key from the base, so only a class with no base type (interfaces aside) counts
+				$hasBase  = $text -cmatch '\w\s*:\s*(?!I[A-Z])\w'
+				$name20   = $Matches['name']
+				# `[Table]` only in the attribute block directly above the declaration, not on an earlier class
+				$tableAttr = $false
+				for ($i = $recent.Count - 1; $i -ge 0; $i--) {
+					$t = ($recent[$i] -replace '^[+ ]', '').Trim()
+					if ($t -notmatch '^\[') { break }
+					if ($t -match '^\[\s*Table\b') { $tableAttr = $true }
+				}
+				$pendingKeyless = [pscustomobject]@{ file = $file; line = $line; name = $name20; tabs = (Get-Tabs $text); mapped = $tableAttr; keyed = $hasBase }
+			}
+
+			# check 9: collect `var <name> = ...;` initialisers, read across lines to the statement's `;`
+			if ($pendingLocal) {
+				$pendingLocal.text += ' ' + $text.Trim()
+				if ($text -match ';\s*$') { $locals[$pendingLocal.name] = $pendingLocal.text; $pendingLocal = $null }
+			}
+			elseif ($text -match '^\s*var\s+(?<name>\w+)\s*=\s*(?<init>.*)$') {
+				$pendingLocal = [pscustomobject]@{ name = $Matches['name']; text = $Matches['init'] }
+				if ($text -match ';\s*$') { $locals[$pendingLocal.name] = $pendingLocal.text; $pendingLocal = $null }
+			}
+		}
+
+		# check 9: `AreEqual(<local>, <local>)` - the expected local is built without `db.`, the actual one from it
+		if ($text -match '^\s*AreEqual\s*\(\s*(?<a>\w+)\s*,\s*(?<b>\w+)\s*\)\s*;' -and $locals.ContainsKey($Matches['a']) -and $locals.ContainsKey($Matches['b'])) {
+			if ($locals[$Matches['a']] -notmatch '\b(db|await)\b' -and $locals[$Matches['b']] -match '\bdb\.\w') {
+				$areEquals += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+			}
 		}
 
 		# check 9: the expected argument reads no `db.`, the actual argument after it does
@@ -488,6 +565,41 @@ foreach ($l in $diff) {
 }
 if ($pendingTrace) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
 
+# check 20: a keyless model counts once the same file's added lines create a local table and name the type
+$keylessTables = @()
+$sweptFiles    = @{}
+foreach ($m in $keylessModels) {
+	$added = @($addedByFile[$m.file])
+	if (-not ($added.text -match '\bCreateLocalTable\b')) { continue }
+	if (-not $sweptFiles.ContainsKey($m.file)) {
+		$sweptFiles[$m.file] = if ($IncludeWorkingTree) { @(Get-Content -LiteralPath (Join-Path $Repo $m.file)) }
+			else { @(git -C $Repo show "$(if ($Ref) { $Ref } else { 'HEAD' }):$($m.file)") }
+	}
+	$src = $sweptFiles[$m.file]
+	# the type named on an added `CreateLocalTable` line, or as the element of the rows it is given (`X[] rows`, `new X`,
+	# `List<X>`) with a `CreateLocalTable` within the next lines - not the model's own `X[] Data` - in a test whose provider
+	# attribute, read from the swept file, can reach YDB: an `[IncludeDataSources]` naming it, or a `[DataSources]` /
+	# feature source not excluding it. Most keyless local tables sit in tests narrowed to other providers.
+	$n   = [regex]::Escape($m.name)
+	$hit = $false
+	foreach ($u in $added) {
+		if ($hit) { break }
+		$create = -1
+		if ($u.text -match '\bCreateLocalTable\b' -and $u.text -match "\b$n\b") { $create = $u.line - 1 }
+		elseif ($u.text -match "\b$n\s*\[\]|\bnew\s+$n\b|\b(?:List|IEnumerable|IList)<$n>") {
+			for ($k = $u.line - 1; $k -le [Math]::Min($src.Count - 1, $u.line + 9); $k++) { if ($src[$k] -match '\bCreateLocalTable\b') { $create = $k; break } }
+		}
+		if ($create -lt 0) { continue }
+		# the provider attribute of the test holding the `CreateLocalTable` call
+		for ($j = $create; $j -ge [Math]::Max(0, $create - 60); $j--) {
+			$a = $src[$j]
+			if ($a -match '\[\s*IncludeDataSources\s*\(') { $hit = $a -match 'Ydb'; break }
+			if ($a -match '\[\s*(?:DataSources|\w+(?:ContextSource|DataSources))\s*[\(\]]') { $hit = $a -notmatch 'Ydb'; break }
+		}
+	}
+	if ($hit) { $keylessTables += [pscustomobject]@{ file = $m.file; line = $m.line; name = $m.name } }
+}
+
 # check 8: read each file once, at the swept state, and look for `[QueryCacheTest]` on the test and its fixture
 $signatureRx = '^\s*(?:(?:public|private|protected|internal|static|async|override|virtual|sealed|unsafe)\s+)*(?!(?:return|await|yield|throw|new|else|var)\b)[\w<>\[\],\?\.]+\s+(\w+)\s*(?:<[^()]*>)?\s*\('
 
@@ -568,4 +680,6 @@ $issueFixtures = @($issueFixtures | Where-Object { $_ -match '(^|/)Issue\d+\w*Te
 	regionBlocks = @($regions)
 	memberSpacing = @($spacing)
 	tracingWithoutDefault = @($tracing)
+	trailingWhitespace = @($trailing)
+	keylessLocalTables = @($keylessTables)
 } | ConvertTo-Json -Depth 4

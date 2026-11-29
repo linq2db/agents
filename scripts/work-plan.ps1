@@ -666,11 +666,14 @@ function Invoke-Validate {
     # script's output block, so a new category is enforced without editing this check. Only records belonging to
     # an amendment dated from 2026-11-16, when the check landed, are held to it.
     $sweepScript = Join-Path $PSScriptRoot 'test-diff-sweep.ps1'
-    if ($g01Rows.Count -gt 0 -and (Test-Path -LiteralPath $sweepScript)) {
+    $sweepCats   = @()
+    if (Test-Path -LiteralPath $sweepScript) {
         $outBlock = [regex]::Match([System.IO.File]::ReadAllText($sweepScript), '(?s)\[ordered\]@\{(.*?)\}\s*\|\s*ConvertTo-Json')
         $sweepCats = @(if ($outBlock.Success) {
             [regex]::Matches($outBlock.Groups[1].Value, '(?m)^\s*(\w+)\s*=\s*@\(') | ForEach-Object { $_.Groups[1].Value }
         })
+    }
+    if ($g01Rows.Count -gt 0 -and $sweepCats.Count -gt 0) {
         $sweepRecs = @()
         foreach ($l in @($g01 -split "`r?`n")) {
             if ($sweepRecs.Count -eq 0 -or $l -match '^\s*-\s') { $sweepRecs += $l }
@@ -680,7 +683,8 @@ function Invoke-Validate {
         if ($sweepCats.Count -gt 0 -and $sweepRecs.Count -gt 0) {
             $last    = $sweepRecs[$sweepRecs.Count - 1]
             $p11Text = (@((Get-Block -Blocks $blocks -Id 'P11').lines) -join "`n")
-            $aDate   = if ($last -match '^\s*-\s+(A-\d+)\b' -and $p11Text -match "(?m)^-\s+(?:\*\*)?$($Matches[1])\s*\((\d{4}-\d{2}-\d{2})") { $Matches[1] } else { $null }
+            # "- A-7 …" and "- (A-7) …" both label a record (#5922 round 3: the parenthesised form never matched)
+            $aDate   = if ($last -match '^\s*-\s+\(?(A-\d+)\b' -and $p11Text -match "(?m)^-\s+(?:\*\*)?$($Matches[1])\s*\((\d{4}-\d{2}-\d{2})") { $Matches[1] } else { $null }
             if ($null -ne $aDate -and $aDate -ge '2026-11-16') {
                 $missing = @($sweepCats | Where-Object { $last -notmatch "\b$_\b" })
                 if ($missing.Count -gt 0) {
@@ -884,6 +888,16 @@ function Invoke-Validate {
                     $msg = "P11 : $($e.id) has a conventions: line that cites no test-diff-sweep.ps1 run -- run the sweep and cite its counts per category"
                     if (& $isError $e $trigger '2026-11-22') { $errors += $msg } else { $warnings += $msg }
                 }
+                # The sweep record in an amendment names every category too, as G-01's does: a record kept in P11 was
+                # never read by the G-01 check (#5922 round 3: A-10's record dropped regionBlocks, 8 hits, and the review
+                # found them). Errors from 2026-11-28.
+                elseif ($sweepCats.Count -gt 0) {
+                    $missingCats = @($sweepCats | Where-Object { $convLine -notmatch "\b$_\b" })
+                    if ($missingCats.Count -gt 0) {
+                        $msg = "P11 : $($e.id)'s conventions: line omits test-diff-sweep categories $($missingCats -join ', ') -- cite every category the sweep reports, zeros included"
+                        if (& $isError $e $trigger '2026-11-28') { $errors += $msg } else { $warnings += $msg }
+                    }
+                }
                 # A count of narrowed sets "without a reason" waved through with one blanket explanation hides the
                 # real misses among them. #6111 A-13: "40 narrowed sets without a reason … multi-line signatures"
                 # covered two SQLite-only tests with no reason at all (round 4 NIT004; rounds 1-2 MIN004 / MIN007).
@@ -901,6 +915,22 @@ function Invoke-Validate {
 
             $msg = "P11 : $($e.id) adds test edit-points ($(& $because $trigger)) but has no conventions: line -- record the Test layout embed and the sweep of the branch's test diff"
             if (& $isError $e $trigger '2026-10-19') { $errors += $msg } else { $warnings += $msg }
+        }
+
+        # An amendment touching an analyzer edit-point owes the work-plan skill's step 4 embed of authoring-analyzers.md
+        # (*Designing a "read X, not Y" rule*). #5922 round 3: A-10 added four string-matched registration names under a
+        # conventions: line embedding testing.md only, and a single rename stayed silent (MIN003). Errors from 2026-11-28.
+        $analyzerIds = @($p6Lines | Where-Object { $_ -match '^-\s+(?:\*\*)?(E-\d+)' -and $_ -match 'Source/CodeGenerators/' } |
+            ForEach-Object { [regex]::Match($_, 'E-\d+').Value })
+        if ($analyzerIds.Count -gt 0) {
+            $analyzerRx = '(?:' + (($analyzerIds | ForEach-Object { "\b$([regex]::Escape($_))\b" }) -join '|') + '|Source/CodeGenerators/)'
+            foreach ($e in $entries) {
+                if ($e.text -notmatch $analyzerRx) { continue }
+                if ($e.text -match '(?i)conventions:[^\n]*authoring-analyzers') { continue }
+                $msg = "P11 : $($e.id) touches an analyzer edit-point but its conventions: line does not cite authoring-analyzers.md -- embed *Designing a `"read X, not Y`" rule* and record it"
+                $dated = [regex]::Match($e.text, '\((\d{4}-\d{2}-\d{2})[,)]')
+                if ($dated.Success -and $dated.Groups[1].Value -ge '2026-11-28') { $errors += $msg } else { $warnings += $msg }
+            }
         }
 
         # An amendment that fixes a master bug here changes behaviour outside the feature, so P3's user-visible
@@ -921,10 +951,41 @@ function Invoke-Validate {
         foreach ($e in $entries) {
             # Also another reviewer's review cited by login or id (#6111 A-4: "igor-tkachev's review (5692750948 …)").
             if ($e.text -notmatch "(?i)/review-pr|/verify-review|/code-review|review round|[\w-]+'s review\b|\breview \(?\d{9,}") { continue }
-            if ($e.text -match '(?im)^\s*class:') { continue }
+            if ($e.text -match '(?im)^\s*(?:-\s+)?class:') { continue }
             $dated = [regex]::Match($e.text, '\((\d{4}-\d{2}-\d{2})[,)]')
             if (-not ($dated.Success -and $dated.Groups[1].Value -ge '2026-10-28')) { continue }
             $warnings += "P11 : $($e.id) answers a review finding but has no class: line -- name the search that enumerates every sibling and close or carry each"
+        }
+
+        # One class: line per amendment is not one class search per finding. #6299: A-11 fixed six findings and its
+        # class: line named four; the unnamed MIN003's sibling (TO-12's `Throw<Exception>`) and the one-phrase
+        # `git grep "fewer result sets"` for NIT002 both shipped as round-1 findings (MIN004, SUG001). Warn per
+        # finding id the entry names but its class: lines do not, and per class: line whose only search is one
+        # unalternated `git grep` literal. From 2026-11-28; older entries predate the rule.
+        foreach ($e in $entries) {
+            # A G-09 amendment lists its findings as `- MIN003 (fix here): …` without citing a review (#6299 A-11).
+            $answersReview = $e.text -match "(?i)/review-pr|/verify-review|/code-review|review round|[\w-]+'s review\b|\breview \(?\d{9,}" `
+                -or $e.text -match '(?m)^\s*-\s+(?:BLK|MAJ|MIN|SUG|NIT)\d{3} \('
+            if (-not $answersReview) { continue }
+            $classLines = @([regex]::Matches($e.text, '(?im)^\s*(?:-\s+)?class:[^\n]*') | ForEach-Object { $_.Value })
+            if ($classLines.Count -eq 0) { continue }
+            $dated = [regex]::Match($e.text, '\((\d{4}-\d{2}-\d{2})[,)]')
+            if (-not ($dated.Success -and $dated.Groups[1].Value -ge '2026-11-28')) { continue }
+
+            $classText = $classLines -join "`n"
+            $named     = @([regex]::Matches($e.text, '\b(?:BLK|MAJ|MIN|SUG|NIT)\d{3}\b') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+            $missing   = @($named | Where-Object { $classText -notmatch "\b$_\b" })
+            if ($missing.Count -gt 0) {
+                $warnings += "P11 : $($e.id) names $($missing -join ', ') but no class: line covers them -- add a ``(<ID>)`` clause with the search for each finding's siblings"
+            }
+
+            foreach ($cl in $classLines) {
+                $greps = @([regex]::Matches($cl, 'git grep[^`]*'))
+                if ($greps.Count -ne 1) { continue }
+                if ($cl -match '(?i)\b(?:sweep|test-diff-sweep|style-sweep|census|every|each)\b') { continue }
+                if ($greps[0].Value -match '\||-E\b|-P\b|\\\(|\[') { continue }
+                $warnings += "P11 : $($e.id)'s class: line searches one literal phrase ($($greps[0].Value.Trim())) -- unless the finding is that wording itself, search its shape, not its text"
+            }
         }
     }
 
@@ -1049,6 +1110,42 @@ function Invoke-Validate {
                            'name each under the round whose delta answers it, or as "not re-attacked: `<sha>`"; a fold-in of a critic objection needs a delta round'
                     if ($Done) { $errors += $msg } else { $warnings += $msg }
                 }
+            }
+        }
+    }
+
+    # A sweep record vouches only for the tree it ran on. #5708 round 5 NIT002: A-23's record said "on the final A-23
+    # tree", TO-56 was reworked and committed after it without a re-run, and two one-line chains shipped. Once the
+    # newest amendment is dated from 2026-11-28, when this check landed, a G-01 / conventions: sweep record names the
+    # swept commit as a backticked sha, and -Done fails when a branch commit touching a P6 Tests/ path is newer.
+    $p11Fresh   = Get-Block -Blocks $blocks -Id 'P11'
+    $newestDate = if ($null -ne $p11Fresh) {
+        @([regex]::Matches(($p11Fresh.lines -join "`n"), '(?m)^-\s+(?:\*\*)?A-\d+\s*\((\d{4}-\d{2}-\d{2})') | ForEach-Object { $_.Groups[1].Value } | Sort-Object | Select-Object -Last 1)
+    } else { $null }
+    if ($p6TestRows.Count -gt 0 -and $g01 -match 'test-diff-sweep' -and $null -ne $newestDate -and "$newestDate" -ge '2026-11-28' -and
+        $null -ne $foldIn -and -not $foldIn.missing) {
+        $recTexts = @(@($g01 -split "`r?`n") | Where-Object { $_ -match 'test-diff-sweep' }) +
+                    @($p11Fresh.lines | Where-Object { $_ -match '(?i)\bconventions:' -and $_ -match 'test-diff-sweep' })
+        $sweptSha  = $null
+        $sweptTime = [long]-1
+        foreach ($sha in @($recTexts | ForEach-Object { [regex]::Matches($_, '`([0-9a-f]{7,40})`') | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)) {
+            $t = Invoke-Process -FilePath 'git' -ArgumentList @('-C', $foldIn.root, 'log', '-1', '--format=%ct', $sha, '--')
+            if ($t.ok -and $t.stdout.Trim() -match '^\d+$' -and [long]$t.stdout.Trim() -gt $sweptTime) {
+                $sweptTime = [long]$t.stdout.Trim()
+                $sweptSha  = $sha
+            }
+        }
+        $testPaths = @($p6TestRows | ForEach-Object { [regex]::Matches($_, '`(Tests/[^`:\s]+)') | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)
+        if ($null -eq $sweptSha) {
+            $msg = "P9 : no test-diff-sweep record names the swept commit -- cite it as a backticked sha so a later Tests/ commit can be told from the swept tree"
+            if ($Done) { $errors += $msg } else { $warnings += $msg }
+        }
+        elseif ($testPaths.Count -gt 0) {
+            $r = Invoke-Process -FilePath 'git' -ArgumentList (@('-C', $foldIn.root, 'log', '--first-parent', '--no-merges', '--format=%h', "$sweptSha..$($foldIn.head)", '--') + $testPaths)
+            if ($r.ok -and -not [string]::IsNullOrWhiteSpace($r.stdout)) {
+                $newer = @($r.stdout -split "`n" | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
+                $msg = "P9 : $($newer.Count) commit(s) touching Tests/ are newer than the last swept commit $sweptSha ($($newer -join ', ')) -- re-run test-diff-sweep.ps1 and record its counts at the new head"
+                if ($Done) { $errors += $msg } else { $warnings += $msg }
             }
         }
     }

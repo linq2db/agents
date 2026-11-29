@@ -1,0 +1,51 @@
+# Review gap ledger — feature-1404-explicit-query-batch (PR #6299)
+
+## Round 1 — reviewed HEAD 3f3e0bd7b
+
+- **MAJ001** (`AsAsyncEnumerable` untested) — GAP-05 — P8 has no cell for `QueryBatchStream<T>.AsAsyncEnumerable`; A-12 gave it its own `[EnumeratorCancellation]` token (critic round 19 obj. 4; P11:749) but re-derived TO-53 over `GetAsyncEnumerator` only; P7:400 (A-11) marks `AsEnumerable` / `AsAsyncEnumerable` "covered by E-10, TO-36, TO-37, TO-52" because they "go through" the enumerators, and none of those calls it. Second class GAP-08: no G-09 pass recorded after A-11 although A-12 re-worded E-9/E-10 — G-01 — preventable: yes
+- **MIN001** (PR body omits MySql.Data's `UseCombinedCommands` gate) — GAP-02 — U-26 (P4:113) answered "which providers combine" from `IsMultiStatementBatchSupported` / `IsMultipleResultSetsSupported` alone, citing `MySqlDataProvider.cs:68,71` and skipping `:70` (`IsMultiStatementBatchConnectionDependent`); P7:395 cites the consuming gate `CanCombineQueryBatch` as "read only"; P10:635 carried the four-family list into the body; the parent plan had already decided this gate (feature-1404-query-batch plan.md:119) — — — preventable: yes
+- **MIN002** (connection-hold sentence not scoped to the combined route) — GAP-03 — after critic round 15 split SC-24 per route, no class: search looked for remarks still stating a route-independent "holds its connection"; A-11 authorised E-9's unscoped wording (P6:335) and P10:625 repeats it. Second class GAP-02 — — — preventable: partly
+- **MIN003** (`ExplicitBatchSendsOneCommand` excludes remote for a false reason) — GAP-06 — TO-3 (P8:410) set `[DataSources(false, NoFromlessSubquery)]` with no reason although SC-2's "elsewhere" covers remote; the reason written at implementation was never run; G-01 sweeps count only that a reason line exists — G-01 — preventable: yes
+- **MIN004** (`DatabaseErrorLeavesTheBatchRetryable` accepts any Exception) — GAP-03 — A-11 fixed the TO-40 instance (P11:734) with no class: clause for it (P11:740 covers other findings only), so the TO-12 sibling at `QueryBatchTests.cs:3882` was never searched. Second class GAP-05 — — — preventable: yes
+- **MIN005** (Shouldly `ThrowAsync` in `ExplicitBatchCancelledTokenSendsNothing`) — GAP-07 — the site (3b6348f1d, 2026-11-11) predates testing.md:11 (62b6f2a, 2026-11-15); A-9…A-13 conventions: lines never embedded the exception-assertion form; sweep check 15 landed 2026-11-27, after the last G-01 sweep — G-01 — preventable: partly
+- **MIN006** (Shouldly `ThrowAsync` in `CancelledHandleReadClosesTheBatch`) — GAP-07 — written 2026-11-25 with testing.md:11 in force; A-12's conventions: line (P11:751) did not embed it — G-01 — preventable: yes
+- **MIN007** (`AddStreamRequest` / Execute-while-streaming / `CreateQueryBatch(null)` guards untested) — GAP-05 — P8 has no TO for `AddStreamRequest`'s refusals though E-9 authorises them and SC-24 promises them; A-9 scoped TO-32/18/7/9 to `AddRequest` and A-10 never re-derived them; TO-38's refusal arm has no mutation, so G-01 passed without the `Execute` cell; `CreateQueryBatch(null)` has had no TO since step 1 — G-01 — preventable: yes
+- **MIN008** (docs promise a part reading its own result fails; a sequential stream part reads it) — not-a-gap: reviewer-disagrees-with-P10 — P10:628 ("already documented as failing; not guarded further"); if the finding stands it is GAP-02: the entry's "already documented" contradicts its own first sentence and was never checked against the remarks — — — preventable: yes
+- **SUG001** (inline error literals on unreached guards) — GAP-03 — A-11's NIT002 class: clause (P11:740) grepped one phrase, not the shape (inline message in a file whose other messages come from `ErrorHelper`); the three literals were already in the A-10 tree — — — preventable: yes
+- **SUG002** (remarks don't say how to pass a token to a handle) — GAP-01 — U-31 round 2 (P4:118) measured that the handle reaches `WithCancellation` / `ConfigureAwait` only through `AsAsyncEnumerable()`; D-12 / E-10 never required the docs to say where the token goes — — — preventable: partly
+- **NIT001** (`_sinks` field block misaligned) — GAP-07 — no author-side alignment check; the `misaligned_column` detector runs only in `diff-reader.ps1` styleScan, unavailable to an uncommitted-tree G-09 — G-09 — preventable: partly
+- **NIT002** (`CombinedQueryBatchStreamSource` ctor parameters misaligned) — GAP-07 — as NIT001 — G-09 — preventable: partly
+- **NIT003** (cursor fields misaligned) — GAP-07 — as NIT001 — G-09 — preventable: partly
+- **NIT004** (cursor ctor parameters misaligned) — GAP-07 — as NIT001 — G-09 — preventable: partly
+- **NIT005** (stale monitor-order comment in `QueryRunner.BuildPlan`) — GAP-03 — P7:398's stale-comment row was built by reading; P7:387 maps `BuildPlan` to E-16 without searching the comments around the edited `CombinableMonitors` call; A-11's MIN004 class: clause searched other wording — — — preventable: yes
+- **NIT006** (discarded `Should.Throw` result) — GAP-07 — site predates testing.md:11; no later conventions: line embedded it; the parent fixture's precedent is the Shouldly form — G-01 — preventable: partly
+- **NIT007** (~20 single-chain `Should.Throw` sites) — GAP-07 — 7 sampled sites predate testing.md:9-11, 9 postdate it; A-9…A-13 never embedded the form; check 15 lists them on a merge-base sweep — G-01 — preventable: partly
+
+### Aggregate
+
+16 attributed + 1 not-a-gap (MIN008 contests P10:628). GAP-07 ×8, GAP-03 ×4, GAP-05 ×2, GAP-01 / GAP-02 / GAP-06 ×1 each.
+
+- GAP-07 exception-assertion half (MIN005, MIN006, NIT006, NIT007): already fixed in the corpus (SKILL.md:73 embed + `test-diff-sweep.ps1` check 15, 0ed32d2, 2026-11-27); the next amendment's merge-base sweep lists them.
+- GAP-07 alignment half (NIT001–004): no author-side detector exists.
+- GAP-03: class: searches too narrow or missing; `validate` only checks a class: line is present.
+
+### Recommended durable fixes
+
+1. GAP-07 ×4 (NIT001–004) → working-tree mode for `_shared.ps1` `Find-MisalignedColumns` (e.g. `test-diff-sweep.ps1` widened to `Source/**/*.cs`), run before push and recorded in P9; `definition-of-done.md` item. (Also recommended in fix-6303-interceptor-cache/gaps.md:26, not landed.)
+2. GAP-03 ×2 (MIN004, SUG001; partly MIN002) → `work-plan.ps1 -Action validate`: warn when an A-n names a finding id with no `(<ID>)` clause on its class: line, and when a clause is a single-phrase grep.
+3. GAP-05 ×2 (MAJ001, MIN007) → `plan-critic.md` vector enforcing work-plan.md:194: census every `PublicAPI.Unshipped.txt` line and promised `<exception>` against P8 cells; a P7 "covered by TO-n" must name a test that calls the member; a TO arm with no mutation does not count in G-01.
+
+### Corpus trace
+
+- MAJ001 · rule: `docs/work-plan.md:194` · why it did not fire: no critic vector / validate check enforces the per-member census; P7:400 substituted "goes through the enumerator" for a test · correction: `agents/plan-critic.md` public-member / `<exception>` vs P8 census · recurs: —
+- MIN001 · rule: none for this shape · why: U-26 read the capability flags, not the predicate consuming them; parent plan and KB both named the gate · correction: `skills/work-plan/SKILL.md` step 5 scout brief — derive a provider list through the consuming `CanCombine*` predicate, quote a parent plan's decision on the same flag · recurs: `plans/feature-1404-query-batch/gaps.md:79` (MAJ005, MySql.Data combining)
+- MIN002 · rule: `docs/evidence-discipline.md:231`, `docs/work-plan.md:335` · why: the per-route split revised SC-24/D-14 instead of adding an E-n, so no class: line was owed by the letter of :335 · correction: `docs/work-plan.md:335` trigger extended to "an SC or D split per route / provider" · recurs: —
+- MIN003 · rule: `docs/testing.md:603` · why: embedded, but the sweep counts any `//` line as a reason; TO-3's row already carried the unreasoned `false` · correction: `agents/plan-critic.md` — a P8 row narrower than its SC's scope needs a measured exclusion · recurs: —
+- MIN004 · rule: `docs/work-plan.md:316`, `skills/work-plan/SKILL.md:332` · why: A-11 has a class: line, so validate passed; per-finding coverage unchecked · correction: `scripts/work-plan.ps1` validate per-finding class: coverage · recurs: `plans/feature-1404-query-batch/gaps.md:47`
+- MIN005 / MIN006 / NIT006 / NIT007 · rule: `docs/testing.md:9-11` · why: code predates the rule or the rule was not embedded; no detector until 2026-11-27; parent fixture precedent is Shouldly · correction: none new (0ed32d2) · recurs: `plans/feature-5717-dml-output-as-source/gaps.md:38`, `plans/feature-1475-pivot-unpivot/gaps.md:134`, `plans/feature-4992-select-dynamic/gaps.md:11`
+- MIN007 · rule: `docs/work-plan.md:194` · why: as MAJ001; TO-38's refusal arm had no mutation · correction: `docs/work-plan.md` P8 semantics — every clause of a TO row names its mutation · recurs: —
+- MIN008 · rule: `docs/evidence-discipline.md:231` · why: P10:628 asserted "already documented" without reading the remarks against the sequential behaviour it described · correction: `agents/plan-critic.md` — a P10 line resting on "documented" quotes the documented sentence · recurs: —
+- SUG001 · rule: `docs/work-plan.md:335` · why: class search was the literal text, not the shape · correction: as MIN004 · recurs: `plans/feature-1404-query-batch/gaps.md:47`
+- SUG002 · rule: none · why: D-12 recorded the LINQ cost of dropping the interfaces, not the `await foreach` cost · correction: `docs/code-design.md` — a public type omitting an interface documents how each idiom it provided is reached · recurs: —
+- NIT001–NIT004 · rule: `docs/code-design.md:484-488` · why: detector only in `diff-reader.ps1`; no author-side gate · correction: `docs/definition-of-done.md` + working-tree styleScan · recurs: `plans/feature-5717-dml-output-as-source/gaps.md:15-16`, `plans/fix-6303-interceptor-cache/gaps.md:26`
+- NIT005 · rule: `docs/evidence-discipline.md:231` · why: P7 stale-comment row built by reading, not by a grep per behaviour word around the edited call · correction: `skills/work-plan/SKILL.md` step 5 — for each edited call, grep its enclosing method's comments for the property the edit changes · recurs: —
