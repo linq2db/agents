@@ -37,6 +37,10 @@ a single paragraph.
 
 ## Probes, instrumentation and controls
 
+**More than one mutant: run them through `.claude/scripts/mutation-run.ps1`**, not a hand-rolled loop — it takes a JSON manifest, runs the unmutated tree first and restores each file byte-exact. (#5772 SUG003 child: three hand-rolled runners in one session cost four re-runs — a `$args` splat, CRLF anchors, constant-condition compile errors, a broken summary.)
+
+**A mutant that changes rendering stays green when the asserted context shares an options ID with an earlier one** — the query cache serves the first context's prepared SQL. Call `Query.ClearCaches()` before the asserted render, or give each context distinct options. (#5772 SUG003 child, TO-29(b): green until `ClearCaches` was added.)
+
 **Running a master mutation: build the throwaway worktree with `-p:TreatWarningsAsErrors=false`.**
 - `if (false && …)` raises CS0429 (unreachable expression), which `TreatWarningsAsErrors` makes an error.
 - `worktree-test.ps1` takes no `-p:`, so write each mutation to compile under `TreatWarningsAsErrors` instead. Use a non-constant condition (`if (System.Environment.ProcessorCount < 0)` for "never", `> 0` for "always"), since `if (false)` is CS0162 and `if (true)` makes the rest unreachable. Disable an override by renaming it to a `private` member, since a new `protected` member of a `sealed` class is CS0628. Build one mutant before queueing the batch, because a failed build reads as "no red". (#6185 G-01: 8 of 17 mutants failed to build and tested nothing.)

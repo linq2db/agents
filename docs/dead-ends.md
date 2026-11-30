@@ -18,7 +18,15 @@ Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-
 
 **Failed because:** `GetCommand` is synchronous and runs under `Monitor.Enter(query)` (`DataConnection.QueryRunner.cs:197`) on every async entry too, so a miss did network I/O under the query lock and fired the sync connection-interceptor hook on async paths; the connection string to key on is not settled before the open; and the prepare-once `BakedQuery` is stored at `:366-367`, so whatever charset the first render saw (including a provisional "unknown" from `ToSqlQuery()` or a failed probe) stayed baked into that query's cache entry. Critic round 2 refuted it on these grounds, and the owner rejected the layer outright.
 
-**Don't re-attempt:** detection during SQL building. Facts about the database (version, charset, and any future ones) are answered by the provider detector (`ProviderDetectorBase`), cached per detector and connection key, and resolved when the `DataConnection` is constructed; SQL building only reads what is attached to the context. (#5772 SUG003 child branch `feature/5772-encoding-aware-aliases`, 2026-11-28.)
+**Don't re-attempt:** detection during SQL building. Facts about the database (version, charset, and any future ones) are answered by the provider detector (`ProviderDetectorBase`), cached per detector and connection key, and resolved before the first render takes its lock (since A-5 — not at construction); SQL building only reads what is attached to the context. (#5772 SUG003 child branch `feature/5772-encoding-aware-aliases`, 2026-11-28; updated 2026-11-30.)
+
+## SQL-PROVIDER: unwrapping a profiled connection to read Npgsql's startup parameters
+
+**Tried:** handing the charset probe `DynamicDataProviderBase.TryGetProviderConnection`'s unwrapped `NpgsqlConnection`, so a MiniProfiler-wrapped context reads `server_encoding` from `NpgsqlConnection.PostgresParameters` (no SQL inside a user transaction).
+
+**Failed because:** the context's transaction stays the wrapped `ProfiledDbTransaction`, and `NpgsqlCommand.DbTransaction`'s setter casts it to `NpgsqlTransaction` (`InvalidCastException`, Npgsql 8.0.9 decompiled) on the `SHOW` fallback; and `TryGetProviderConnection` exists only on the generic `DynamicDataProviderBase<>`, out of reach of `DataConnection.ProbeOnConnection`. Critic round 18.
+
+**Don't re-attempt:** unwrapping for the probe. A wrapped connection reads through `SHOW server_encoding` on the wrapper with its own transaction, which `ProfiledDbCommand` passes through. (#5772 SUG003 child, 2026-11-30.)
 
 ## SQL-PROVIDER: cloning `SKIP` / `FIRST` parameters per reference of a multiply-referenced CTE on Informix.DB2
 
