@@ -610,7 +610,10 @@ rather than carrying them forward. Widen to bare `[DataSources]` with **no** exc
 justify each exclusion you then add — a pre-emptive gate on a provider you never ran is a guess that outlives the
 person who made it (`AGENTS.md` → *Keep digging to the root*). Tests that legitimately stay narrow are the ones
 narrow for a non-provider reason: SQL-text assertions, call-site guards that throw before any SQL is built,
-query-cache tests, and anything embedding literal `FromSql` text.
+query-cache tests, and anything embedding literal `FromSql` text. They still state the reason at the attribute
+and name the provider family the attribute keeps, which is what `test-diff-sweep.ps1` checks for
+(`// Query-cache behaviour, independent of the provider: SQLite runs it without a server.`); being on this list is not
+an exemption (#6444 NIT008: 22 reason lines without "SQLite" stayed in `narrowedWithoutReason`).
 
 (2026-09-21, #5708: the pivot/unpivot tests were pinned to SQLite + DuckDB + SQL Server + Oracle because those were
 the providers with a native `PIVOT`/`UNPIVOT` keyword and the tests asserted native-vs-lowered SQL. When native
