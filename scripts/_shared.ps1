@@ -374,6 +374,7 @@ function Find-MisalignedColumns {
             line = $i + 1
             col  = $indent.Length + $m.Groups[2].Value.Length + $m.Groups[3].Value.Length
             gap  = $m.Groups[3].Value.Length
+            name = $m.Groups[4].Value
             text = $m.Value.Trim()
         })
     }
@@ -382,6 +383,18 @@ function Find-MisalignedColumns {
 
 function Get-BlockMisalignment {
     param([Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[object]]$Block)
+    # A 2-line block has no majority column. It counts as aligned when one line pads with 2+ spaces, and a name
+    # column one or two off is drift: report the less-padded line (#6444 NIT006, `InterceptorsTests.cs:2318`).
+    if ($Block.Count -eq 2) {
+        $a, $b = $Block[0], $Block[1]
+        $diff  = [Math]::Abs($a.col - $b.col)
+        if ($diff -lt 1 -or $diff -gt 2)                           { return @() }
+        if ($a.gap -lt 2 -and $b.gap -lt 2)                        { return @() }
+        # A backing field beside its property hangs its `_` one column out on purpose (`_insert` over `Insert`).
+        if ($diff -eq 1 -and ($a.name.StartsWith('_') -xor $b.name.StartsWith('_'))) { return @() }
+        $off = if ($b.gap -le $a.gap) { $b } else { $a }
+        return @([pscustomobject]@{ kind = 'misaligned_column'; line = $off.line; snippet = $off.text })
+    }
     if ($Block.Count -lt 3)                                        { return @() }
     if (@($Block | Where-Object { $_.gap -ge 2 }).Count -lt 2)     { return @() }
     $mode = $Block | Group-Object col | Sort-Object Count -Descending | Select-Object -First 1

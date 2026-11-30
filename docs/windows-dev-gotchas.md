@@ -396,6 +396,10 @@ cmd.exe expands `%USERPROFILE%` to the actual profile path; PowerShell does NOT 
 
 Quote any path that may contain spaces. Bit PR #5539 rounds 2 + 4 (Copilot caught it twice — the side-by-side `--tool-path` install recipe initially used `%USERPROFILE%` without naming the shell).
 
+### Clearing an environment variable: `Remove-Item Env:X`, not an empty assignment
+
+`$env:X = ''` and `[Environment]::SetEnvironmentVariable('X', $null)` leave `X` defined as an empty string in child processes; PowerShell passes `$null` to a `string` parameter as `""`. A test or script that treats "variable present" as a filter (`if (value != null)`) then filters on an empty value and silently skips everything — a run that reports success with every test skipped. Remove the variable with `Remove-Item Env:X -ErrorAction SilentlyContinue`; in a tool command an inline `Remove-Item Env:…` can trip a guard hook, so put the reset in a script file. (2026-11-30: two gate runs skipped every corpus test this way, and the stale output files on disk were read as their result.)
+
 ### Capturing a script's log: `*>` into a directory that exists, never `| Select-Object -Last N`
 
 - **`./script.ps1 | Select-Object -Last N` loses everything when the script throws.** `-Last` buffers until the pipeline ends, and a terminating error discards the buffer, so a failure comes back with no reason (`docs/build.ps1` printed only `DocFx build failed`).

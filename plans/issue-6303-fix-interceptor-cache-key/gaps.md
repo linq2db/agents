@@ -53,3 +53,73 @@ None of the three #6314-ledger durable fixes landed (fix 1: no "extension point'
 - SUG004 · rule: `docs/work-plan.md:164`; `definition-of-done.md:28` (body claims checked against code — wording, not test coverage) · why not: no plan; no rule asks for a test of a cost claim on a built-in implementer · correction: durable fix 1 · recurs: —
 - NIT001/NIT002/NIT003 · rule: `docs/testing.md:655`, `:703`, `:641`; `definition-of-done.md:11` · why not: sweep reports 26 chains + 14 nested at head, so not run or not acted on; unknown whether the author's session loaded this corpus; `#region`, one-line query syntax and nested site 1941 have no detector · correction (optional): `test-diff-sweep.ps1` category for an added `#region` under `Tests/` · recurs: fix-6303-interceptor-cache/gaps.md:15; issue-v6-regression-long-alias/gaps.md:52
 - goal-level rescope · rule: `AGENTS.md:72`; `skills/work-plan/SKILL.md:93` · why not: no plan · correction: none new · recurs: —
+
+## Round 3 — reviewed HEAD 679bde314118a0cab1b2d04b99547584326f60b8
+
+Fresh pass after round 2 (MaceWindu, `de1da5b39`, no ledger written) and igor-tkachev's two agentic rounds (MIN004, SUG005, both fixed). No work plan on this branch (no-plan); no P9 record. Posted as review 6114230991 (COMMENT).
+
+- **SUG006** (EF Core default interceptor keyed only on the exact `LinqToDBForEFToolsImplDefault` type) — GAP-02 — unprobed assumption at `LinqToDBForEFToolsDataConnection.cs:58-59` ("a custom implementation may depend on more"), encoded as `Implementation.GetType() == typeof(LinqToDBForEFToolsImplDefault)` at `:108` (9b64cb882); `ImplDefault.TransformExpression` calls back into no `Implementation` member; second class GAP-03: df9b62021 fixed round-1 MIN001's identical exact-type override test in `ExpressionCacheManager.cs` (`HasCustomObjectsEqual`) without sweeping the branch's other `GetType() == typeof(` site — — — preventable: partly (deliberate perf/safety trade a plan could have adjudicated into P10)
+- **SUG007** (`QueryCache` value `Query<T>` → `Query<T>[]` while `entry.Size` stays 1) — GAP-01 — P2 never stated that `SizeLimit` (1000) bounds cached queries per `T`, so the cardinality change at `CompiledTable{T}.cs:125-137` (4e31bbd90) had no criterion to break; second class GAP-03: P7 needed a row for the entry's size/eviction accounting when a cache value goes from one item to many — — — preventable: partly (no corpus rule names the bound)
+- **NIT005** (`QueryCacheCompareInfo.cs:38` `_more` one column short) — GAP-07 — rule exists (`code-design.md:497-499`, `definition-of-done.md:25`); the author-side `style-sweep.ps1` (`definition-of-done.md:28`) landed in 9b69ddb on 2026-11-28, after 4e31bbd90 (2026-11-20); reviewer-side styleScan flagged it this round — G-09 — preventable: partly
+- **NIT006** (`[Values(ExpressionKind…)]` lines one column short at `InterceptorsTests.cs:1754`, 1874, 2045, 2261, 2289, 2318, 2649) — GAP-07 — same chain as NIT005; lines from 43012f224, 9b64cb882, df9b62021, all before `style-sweep.ps1`; styleScan flags 6 of 7, missing `:2318` because `Get-BlockMisalignment` skips blocks under 3 lines (`_shared.ps1:385`) — G-09 — preventable: partly (6 of 7 detectable today)
+- **NIT007** (`CachingTests.cs:486` one-line chain added by 5ca356e27) — GAP-08 — the `test-diff-sweep.ps1` gate (`definition-of-done.md:11`) binds plan or not and existed when the line was written (2255788, 2026-10-19); its chain pattern matches the line; the same round hand-fixed round-2 NIT004 (`BothChains`) without re-running the sweep — G-01 — preventable: yes
+
+### Aggregate
+
+5 findings, no plan. 2 (SUG006, SUG007) trace to blocks a Tier M/L plan would have required: a P4 probe / the `skills/work-plan/SKILL.md:140` override rule's TO-n, and a P2 cache-bound criterion. 3 (NIT005–NIT007) trace to mechanical DoD sweeps that bind plan-less branches; only the chain sweep existed when its line was written.
+
+### Continuity
+
+- Test/source layout is the third round running: round 1 NIT001–NIT003 (GAP-08), round 2 NIT004, round 3 NIT005–NIT007. Each round's fixes were made by hand per cited site; the sweep was never run over the new delta. Round 1 recorded it as unknown whether the author's session loads this corpus, so author-side rules may not reach this author.
+- SUG006 is round-1 MIN001's shape (exact runtime-type test as override detection) at a sibling site. MIN001's fix applied the round-1 correction (`SKILL.md:137` → now `:140`) to one site only.
+- None of round 1's three recommended durable fixes is needed for this round's findings; their status is unchanged.
+
+### Recommended durable fixes
+
+- GAP-07/GAP-08 ×3 (NIT005, NIT006, NIT007) → run `test-diff-sweep.ps1` (`chains`, `nestedChains`) and `style-sweep.ps1` (`misaligned_column`) as a non-blocking linq2db PR check on added lines, since a plan-less branch whose author doesn't load the corpus never runs them (linq2db commit + corpus); and in `scripts/_shared.ps1:385` flag a 2-line block where one line is off by one column.
+- GAP-02/GAP-03 ×1 (SUG006) → `docs/acting-on-findings.md`, mirrored in `code-reviewer.md`'s finding guidance: a fix for a code-pattern finding greps the diff for the pattern and fixes every site in the same commit; a reviewer raising one lists every site.
+- GAP-01 ×1 (SUG007) → `agents/plan-critic.md` vector and a `skills/work-plan/SKILL.md` scout-brief line: when an edit changes a cache entry's value from one item to many, P2 states the cache's memory bound and P7 lists the entry's `Size` / eviction accounting.
+
+## Corpus trace — round 3
+
+- SUG006 · rule: `skills/work-plan/SKILL.md:140` (detect an override by the overridden member; no-override user subclass gets a TO-n) · why not: plan-time rule, branch has no plan; MIN001's fix applied it to one site and no rule asks a finding's fix to sweep for siblings; rounds 1–2 did not raise `:108` either · correction: `docs/acting-on-findings.md` pattern-sweep rule · recurs: this ledger's round-1 MIN001; #6003 round 2
+- SUG007 · rule: none (no corpus text mentions `SizeLimit`, `entry.Size` or cache-entry cardinality) · why not: no rule · correction: `agents/plan-critic.md` cardinality vector · recurs: —
+- NIT005/NIT006 · rule: `docs/code-design.md:497-499`; `definition-of-done.md:25`, `:28` · why not: author-side sweep landed after the lines; 2-line blocks undetected; reviewer styleScan likely listed most lines at round 1 and they were not raised (unverified) · correction: durable fix 1 · recurs: #6299 NIT001–NIT004
+- NIT007 · rule: `docs/testing.md:687`; `definition-of-done.md:11`; `.github/copilot-instructions.md:41` · why not: sweep not run over 5ca356e27; corpus reach to the author unknown · correction: durable fix 1 · recurs: round-1 NIT001–NIT003, round-2 NIT004
+
+## Round 4 — reviewed HEAD 1526eb564586ddfd21d9c49483887e494f14f98f
+
+There is no work plan on this branch (no-plan) and no P9 record. Each row names the block that a Tier L plan would have needed to carry the finding.
+
+- **MIN005** (compiled cache hit skips the #4266 `DependentValuesMatch`) — GAP-03 — no P7 row for reuse paths that skip their own compare because the key covers the value: `TryReuse` returns early at `Query{T}.cs:60-61`, so the compiled path depends on the `CompiledTable` key alone, whose `DependentArgumentValues` holds the caller's live collection and matches it by `ReferenceEquals` once the hash matches; `work-plan.md:143` asks for this holder row; second class GAP-05: `SqlQueryDependentCollection_ChangedInPlace_CompiledQuery` changes {1,2} to {3,4}, which moves the hash, so it is green with or without the check — G-01 — preventable: partly (a P7 row exposes the path; seeing the equal-hash hole still takes the identity-match question)
+- **MIN006** (`SqlTypeFunctionAttribute` snapshots only an inline parameterless lambda) — GAP-02 — unprobed premise written as a code comment at `SqlFn.cs:166-167` ("a lambda gives a new delegate to every query"); the `ReferenceEquals` shortcut at `:173` and the inline-lambda-only snapshot at `:183` rest on it; one P4 probe (a `Func<SqlType<T>>` in a variable, captured size changed) refutes it; second class GAP-03: no holder row listing argument shapes (inline lambda, variable/field delegate, compiled argument) — — — preventable: yes
+- **MIN007** (`GetInterfaceMapEx` empty-map fallback gives `FindIndex` -1, then `IndexOutOfRange` in the ctor) — GAP-02 — 6d3688656 (round-3 SUG006 fix) assumed the interface map always contains `TransformExpression`, while the helper returns an empty stub on NativeAOT/CoreRT (`ReflectionExtensions.cs:518-519`); a planned branch would have recorded the review fix as an `A-n` with a P4 row on the helper's failure outcome mapped to the unkeyed side; second class GAP-05: no TO-n reaches the not-found arm (AOT only, a P10 note was the realistic home) — — — preventable: yes
+- **SUG008** (`IQueryExpressionInterceptor` remarks name only the `Query` stage as per-execution) — GAP-03 — no census of `ProcessExpression(` call sites by `ExpressionKind`; the remark omits the master-unchanged per-execution function-filter `QueryFilter` accessor (`TableBuilder.cs:173-212`) and `AssociationExpression` (`AssociationHelper.cs:57-70`); an earlier draft (round-1 SUG003 reply) named both and df9b62021 dropped them; second class GAP-08 (`definition-of-done.md:16`) — G-03 — preventable: yes
+- **NIT008** (~26 narrowed `[IncludeDataSources]` cache tests with no reason line) — GAP-08 — the `test-diff-sweep.ps1` gate (`definition-of-done.md:11`) binds plan-less branches and reports these in `narrowedWithoutReason`; the category (42fbe7e, 2026-11-08) and rule (`testing.md:625`, 2255788) predate the first narrowed set (43012f224, 2026-11-18); second class GAP-07: unknown whether the author's session loads the corpus — G-01 — preventable: yes
+
+### Aggregate
+
+5 findings, no plan. 4 of 5 trace to blocks a Tier L plan would have required (P7 holder/reuse-path row, P4 premise probe, `A-n` + P4 row for a review fix, P7 call-site census); NIT008 to a mechanical DoD sweep that binds plan-less branches. Classes spread flat (GAP-03 ×2, GAP-02 ×2, GAP-08 ×1). Two threads recur: MIN005 and MIN006 share one shape (a cache comparison short-circuits on the identity of a caller-owned value — "same instance, changed state"); MIN007 and SUG008 sit in commits that answered earlier review findings (6d3688656, df9b62021).
+
+### Recommended durable fixes
+
+1. GAP-03/GAP-02 ×2 (MIN005, MIN006) → `skills/work-plan/SKILL.md:136` scout brief, mirrored in `docs/query-cache-mechanics.md:81`: widen the trigger to a check added for a value the key or a comparer holds by reference; list every reuse path that skips the check because the key covers the value, and every identity shortcut over a caller-owned collection or delegate; probe each with the same instance in changed state (equal-hash mutation {0,397}→{1,0}; delegate in a variable with changed captured state). Note at `:81` that a mutation that changes the key proves the key, not a copy check.
+2. GAP-02 (MIN007) → `skills/work-plan/SKILL.md:142`, mirrored in `docs/acting-on-findings.md:63`: reflection-based override detection maps a not-found / unsupported-runtime result (the `GetInterfaceMapEx` empty stub) to the unshared/unkeyed side, and the fix says which side it takes.
+3. GAP-03 (SUG008) → `docs/code-design.md:124`: the per-stage list comes from a grep of the interface method's call sites by stage, including stages the change leaves as on master; a review-fix rewrite keeps every stage the previous draft named unless a measurement refutes it.
+4. NIT008 → `docs/testing.md:611-613`: a narrow query-cache test still states its reason; `docs/review-rubric/rubric-tests.md:69`: add "except a `narrowedWithoutReason` hit — see `:86`".
+
+## Corpus trace — round 4
+
+- MIN005 · rule: `skills/work-plan/SKILL.md:136`, `docs/work-plan.md:143` · did not fire: plan-time rules, no plan; `:136`'s trigger is "takes a constant out of the key / weakens its compare", while this PR adds a check beside an unchanged key; its "mutated in place" probe does not ask for an equal-hash mutation; master's `DependentArgumentValues.cs:9-16` comment reads as if the key were sound; `query-cache-mechanics.md:81` endorses a key-changing mutation · correction: fix 1 · recurs: #5843 gaps.md:9, :32; this ledger's round-1 MIN001
+- MIN006 · rule: `docs/work-plan.md:143` · did not fire: plan-time rule, no plan; the author's comment states the false premise as fact; `plan-critic.md:201` covers only the opposite failure of a `ReferenceEquals` key · correction: fix 1 · recurs: —
+- MIN007 · rule: `docs/acting-on-findings.md:63`, `:23`; `skills/work-plan/SKILL.md:142` · did not fire: the fix followed `:142`, which is silent on how the lookup fails; `BannedSymbols.txt:248-249` routes to `GetInterfaceMapEx` without its empty-stub contract · correction: fix 2 · recurs: round-1 MIN001 → round-3 SUG006 → round-4 MIN007
+- SUG008 · rule: `docs/code-design.md:124`, `definition-of-done.md:16` · did not fire: "per stage" read as the changed stages only; draft wording trimmed in df9b62021 · correction: fix 3 · recurs: round-1 SUG001; fix-6303-interceptor-cache/gaps.md:8-9
+- NIT008 · rule: `docs/testing.md:625`, `definition-of-done.md:11` · did not fire: sweep not run or not acted on; `testing.md:611-613` reads as an exemption; the CI layout sweep leaves narrowed sets out by design; reviewer side, `rubric-tests.md:69` (neighbour convention) until `:86` landed (b51106a, 2026-11-29) · correction: fix 4 · recurs: fix-object-to-string-invariant/gaps.md:8; issue-5843-compare-cache-constants-by-content/gaps.md:61; feature-query-batches/gaps.md:30
+
+## Continuity — round 4
+
+- All six durable fixes recommended in rounds 1 and 3 have landed; none of round 3's findings recurs.
+- Override detection, third generation: round-1 MIN001 → round-3 SUG006 → round-4 MIN007; each fix closed the reported shape and brought a new condition no one attacked.
+- Per-stage interceptor contract, second time: round-1 SUG001 → round-4 SUG008; round 1's rule landed and was applied only to the changed stages.
+- #4266 coverage: round-1 MIN001 (snapshot by attribute type) and MIN005 (a reuse path that never runs the check) both sit in d3e730046's design.
+- Test-layout nits four rounds running; round 4's category existed since round 1 and surfaced only once the reviewer rubric changed.
