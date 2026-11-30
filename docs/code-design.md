@@ -179,7 +179,7 @@ Prefer the **broad** throw over the narrow one: on #5643 `UpdateOptimisticWithRe
 
 ### A CLR type in a user-facing message is spelled as C# writes it
 
-Format a `Type` in an exception message with `type.DisplayName(fullName: false)` (`Internal/Extensions/SharedTypeExtensions.cs`), which gives `DateTime?`, `decimal?` and `List<int>`. `Type.ToString()` and a `{0}` placeholder over a `Type` give `` System.Nullable`1[System.DateTime] ``, which is not what the caller wrote. Test the message with a nullable or generic type, since a plain class (`Uri`) hides the difference. (#5708 round 5: `Error_PivotCellType` over `Get<DateTime?>`.)
+Format a `Type` in an exception message with `type.DisplayName(fullName: false)` (`Internal/Extensions/SharedTypeExtensions.cs`), which gives `DateTime?`, `decimal?` and `List<int>`. `Type.ToString()` and a `{0}` placeholder over a `Type` give `` System.Nullable`1[System.DateTime] ``, and `Type.Name` gives `` Nullable`1 `` / `` Row`1 ``: none is what the caller wrote (#5708 round 6: `Error_NoDynamicColumnsStore` used `Type.Name`). Test the message with a nullable or generic type, since a plain class (`Uri`) hides the difference. (#5708 round 5: `Error_PivotCellType` over `Get<DateTime?>`.)
 
 ### Classify a driver exception by type *name*, never by `is` — the remote path re-wraps it
 
@@ -279,6 +279,21 @@ A `Convert*` / `Visit*` override in a provider's `SqlExpressionConvertVisitor` r
 ### A rewrite the projection finalizer can re-enter must recognise its own output
 
 Projection finalization (`ExpressionBuilder.QueryBuilder.cs`) loops `Visit` + `TranslateExpression` until the result is reference-equal to the input, so any rewrite installed where that visitor can re-enter is applied **once per pass**, not once. A non-idempotent one grows the tree each pass and dies as a `Stack overflow` inside `ExpressionEqualityComparer.GetHashCode` — which reads as an unrelated hashing bug. Make the rewrite return early on its own output; an existing marker is the cheap carrier (`MarkerExpression.PreferClientSide` around the result, plus an early return when it is already set — stripped before materialization). Verify convergence with a full run, not a single query: the growth only shows once the loop iterates. (#5929)
+
+### An optimizer-visitor rewrite returns `VisitReplacement(NotifyReplaced(new, old))`
+
+A `Visit*` override in `SqlExpressionOptimizerVisitor` that builds a new node returns it through `VisitReplacement(NotifyReplaced(newNode, element))`, never bare. `NotifyReplaced` records the replacement in `SqlQueryVisitor`'s transformation info, which keeps a shared element pointing at the new node. `VisitReplacement` re-visits the new node, so the remaining folds apply to it. A bare return skips both. Returning an existing child (`element.TrueValue`) needs neither.
+
+```csharp
+// not this
+return new SqlConditionExpression(nested.Condition, a, b);
+
+// this
+var newConditionExpression = new SqlConditionExpression(nested.Condition, a, b);
+return VisitReplacement(NotifyReplaced(newConditionExpression, element));
+```
+
+The output must still not match the rewrite's own condition, or the re-visit recurses (next section). (#6461 SUG001: the nested-condition fold returned a bare node, following the pre-PR swap arm, which #6255 had already flagged.)
 
 ### A convert-visitor rewrite must not match its own output
 

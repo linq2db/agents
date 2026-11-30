@@ -4,6 +4,38 @@ Approaches tried on this codebase and abandoned — a disproven hypothesis, a re
 
 Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-areas.md) — `Grep` it, don't `Read` it), then **Tried:** / **Failed because:** / **Don't re-attempt:**, and the issue / PR it came from. An entry is a codebase fact, so it belongs here rather than in per-user auto-memory, which no other contributor or agent can read. Delete an entry when the constraint it records goes away (a driver fix, an engine change), naming the change in the commit.
 
+## EXPR-TRANS: keying an `Equals(object)` rewrite on the receiver's `Convert` shape in `TryConvertPredicate`
+
+**Tried:** converting a boxed enum argument only where `TryGetRegisteredEnumCast(node.Object)` sees the receiver as `(E)column`, as the reviewer suggested for #6277 MIN002.
+
+**Failed because:** a projected receiver reaches `TryConvertPredicate` unexpanded. In `Select(p => new { Gender = (ApiGender)p.Gender }).Where(p => p.Gender.Equals(obj))`, `node.Object` is the anonymous-type member typed `ApiGender`, and its cast appears only after `Visit`, inside `ConvertCompareExpression`. The direct shape matches; the projected one, the issue's own, does not.
+
+**Don't re-attempt:** a shape match on the `Equals` receiver. Key on its static type and the mapping schema (`AsRegisteredEnumValue`: `E` registered onto another enum, so the value is compared as an `E?`), or decide after the operands are visited. (#6277, `783cf45a2`, 2026-11-30.)
+
+## SQL-PROVIDER: detecting a per-database fact (identifier charset) while SQL is built
+
+**Tried:** resolving the database charset that decides alias characters and byte counts at aliasing time — inside `DataConnection.QueryRunner.GetCommand` / `ScenarioCommandRenderer.PrepareStructure`, opening the context's connection on a cache miss and caching the answer per connection string.
+
+**Failed because:** `GetCommand` is synchronous and runs under `Monitor.Enter(query)` (`DataConnection.QueryRunner.cs:197`) on every async entry too, so a miss did network I/O under the query lock and fired the sync connection-interceptor hook on async paths; the connection string to key on is not settled before the open; and the prepare-once `BakedQuery` is stored at `:366-367`, so whatever charset the first render saw (including a provisional "unknown" from `ToSqlQuery()` or a failed probe) stayed baked into that query's cache entry. Critic round 2 refuted it on these grounds, and the owner rejected the layer outright.
+
+**Don't re-attempt:** detection during SQL building. Facts about the database (version, charset, and any future ones) are answered by the provider detector (`ProviderDetectorBase`), cached per detector and connection key, and resolved before the first render takes its lock (since A-5 — not at construction); SQL building only reads what is attached to the context. (#5772 SUG003 child branch `feature/5772-encoding-aware-aliases`, 2026-11-28; updated 2026-11-30.)
+
+## SQL-PROVIDER: unwrapping a profiled connection to read Npgsql's startup parameters
+
+**Tried:** handing the charset probe `DynamicDataProviderBase.TryGetProviderConnection`'s unwrapped `NpgsqlConnection`, so a MiniProfiler-wrapped context reads `server_encoding` from `NpgsqlConnection.PostgresParameters` (no SQL inside a user transaction).
+
+**Failed because:** the context's transaction stays the wrapped `ProfiledDbTransaction`, and `NpgsqlCommand.DbTransaction`'s setter casts it to `NpgsqlTransaction` (`InvalidCastException`, Npgsql 8.0.9 decompiled) on the `SHOW` fallback; and `TryGetProviderConnection` exists only on the generic `DynamicDataProviderBase<>`, out of reach of `DataConnection.ProbeOnConnection`. Critic round 18.
+
+**Don't re-attempt:** unwrapping for the probe. A wrapped connection reads through `SHOW server_encoding` on the wrapper with its own transaction, which `ProfiledDbCommand` passes through. (#5772 SUG003 child, 2026-11-30.)
+
+## SQL-PROVIDER: cloning `SKIP` / `FIRST` parameters per reference of a multiply-referenced CTE on Informix.DB2
+
+**Tried:** a plain `DbCommand` on an `Informix.DB2` connection running `WITH CTE_1 AS (SELECT SKIP ? FIRST ? … ) … CTE_1 a INNER JOIN CTE_1 b …`. It sent one pair of paging values per CTE reference, four values for two references, so the server would get a full set for each reference if it expands the CTE per reference.
+
+**Failed because:** with two references the statement fails with `07001 Too many or too few host variables given` whether two or four values are sent. A single-reference CTE accepts both counts. Host variables elsewhere in the same CTE (`WHERE`, `SELECT` list, nested subquery, `JOIN … ON`) bind fine, so the server rejects paging host variables in a multiply-referenced CTE at any count.
+
+**Don't re-attempt:** parameter cloning or any other change to the value count. The fix is literal `SKIP` / `FIRST` in a CTE body (`UseParameterizeTakeSkip(false)` produces SQL that works). (#6523)
+
 ## EXPR-TRANS: reading set-operation branches through each handle's own schema by schema identity
 
 **Tried:** marking a `UNION ALL` path divergent in `SetOperationBuilder`'s pairing whenever the two paired column descriptors' `MappingSchema`s differ (`MappingSchema.Equals`, i.e. `ConfigurationID`), so each branch is read a branch at a time through its own schema; and, before that, a schema clause in `SequenceHelper.ReadTheSameWay`.

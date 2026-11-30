@@ -103,6 +103,8 @@ Keep the body focused on what the user reported. Don't invent extra scope. Relat
 
 **Calibrate confidence — don't dress a hypothesis as a finding.** Separate what was verified from what is inferred. If the root cause wasn't reproduced end to end, say so explicitly in **Notes**: list the mechanics that *are* confirmed (with `file:line`), state which step is a hypothesis, and note any artifact that wasn't captured (a failing `.sql.other`, a repro script). A confidently-worded but unproven cause sends the assignee down the wrong path; an honest "confirmed X and Y; Z not reproduced" is more useful than a clean-looking but speculative narrative.
 
+**A Bug filed from an investigation carries the fix candidates.** When the issue comes out of a probe, a review's out-of-scope observation or a CI triage, **Notes** lists the candidate fixes smallest first. Give each one its `file:line` edit points and its cost (what else it changes, what it gives up). Then name the alternatives the probes ruled out. The investigator has already read the code the fix touches, and a body without fixes makes the assignee re-derive them. (#6523: the draft offered none until the user asked *"if you propose issue - you have ideas for fix?"*.)
+
 ### 5. Propose labels (up to 3)
 
 Read the current label list once per session:
@@ -182,6 +184,8 @@ Show:
 Wait for explicit user confirmation (`post`, `go`, `create`, or equivalent) before the next step. If the user adjusts any field, re-present and wait again.
 
 ### 8. Post
+
+**A stale draft gets its duplicate search again before posting.** When the confirmation comes in a later session than the draft, or hours after step 2 ran, repeat step 2's searches first, narrowed to issues filed since the draft (`gh issue list --repo linq2db/linq2db --search "<terms> created:>=<draft date>" --state all`). Treat a hit as step 2 does: ask continue / reference / abort. (#6530: drafted 2026-11-28 10:53 UTC, posted the next day; #6523 had been filed on the same topic at 20:02 UTC in between, so #6530 was closed as its duplicate.)
 
 Only after explicit confirmation:
 

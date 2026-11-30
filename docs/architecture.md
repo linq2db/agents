@@ -28,11 +28,15 @@ The async DML extensions (`UpdateAsync` / `InsertAsync` / `DeleteAsync` / … in
 
 ### A throwaway `TryBuildSequence` still writes builder-wide state
 
-A probe build given its own `new SelectQuery()` keeps query-scoped state out of the real query, but not what lives on the `ExpressionBuilder`: `TagQueryBuilder` appends to `builder.Tag`, the query-hint scope of `QueryExtensionBuilder` appends to `builder.SqlQueryExtensions`, and `ExpressionBuilder` copies both into the final statement without dedup. Building a sequence only to inspect it (its `MappingSchema`, its element type) therefore repeats every tag and query hint upstream of it. Reuse the probe's context instead of building twice — subject to the sub-query rule below. (#5708: a single-column `Unpivot` after `TagQuery` emitted the tag twice.)
+A probe build given its own `new SelectQuery()` keeps query-scoped state out of the real query, but not what lives on the `ExpressionBuilder`: `TagQueryBuilder` appends to `builder.Tag`, the query-hint scope of `QueryExtensionBuilder` appends to `builder.SqlQueryExtensions`, and `ExpressionBuilder` copies both into the final statement without dedup. Building a sequence only to inspect it (its `MappingSchema`, its element type) therefore repeats every tag and query hint upstream of it. Reuse the probe's context instead of building twice — subject to the sub-query rule and the `EagerContext` wrapper below. (#5708: a single-column `Unpivot` after `TagQuery` emitted the tag twice.)
 
 ### Reusing a built context through `ContextRefExpression` is safe only outside sub-query position
 
 `ContextRefBuilder` returns the referenced context as-is only when `buildInfo.CreateSubQuery` is clear. When it is set — `Any`/`All`, the collection side of `SelectMany`, a query nested in a predicate or projection — it re-resolves through `context.GetContext(…)`, and a `SelectContext` answers that by trying to build its projection body as a sequence, which no builder accepts: a `.Select(...)`-projected source fails with *"could not be converted to SQL"*. `CreateSubQuery` is copied into every derived `BuildInfo`, so a builder that splices an already-built context into a lowered expression must either splice only when the flag is clear (`UnpivotBuilder`) or pass `CreateSubQuery = false` itself (`GroupByBuilder`, `AggregateExecuteBuilder`). (#5708, f550159e9 — caught by the plan critic, not by any test the branch had.)
+
+### A built context reused as a sequence must be wrapped in `EagerContext`
+
+Building a sequence from `new ContextRefExpression(typeof(IQueryable<T>), ctx)` goes through `TryBuildSequence` → `ExpandToRoot` → `BuildSubqueryExpression`, which asks the context for its root. A `SubQueryContext` answers with the context beneath it. That is what `Where`, `OrderBy…Take`, `Skip` and `Distinct` leave on top of a source, so the reference lands on the bare table, and the source's operators silently vanish from that use. Wrap the context in `EagerContext`, as `EagerLoadUnion` does: its `MakeExpression` returns the path unchanged for root and sub-query flags. A `new SubQueryContext(ctx)` wrapper does not help, because it expands the same way. A test of the reuse needs a shaped source (a `Where`, a page) ahead of it, since a bare table passes either way. (#5708 review round 9, MAJ001: a root `Unpivot`'s first `UNION ALL` branch dropped the source's `Where` / `Take`. It was found by an external review; no test in the branch had a shaped source.)
 
 ### A `BuildSequenceResult.Error` is recoverable inside a projection
 
@@ -74,6 +78,10 @@ A `Set(col, x => (… DefaultIfEmpty() …).Single())` value is built as an OUTE
 ### A remote request's statement is finalized on the client, not the server
 
 `BasicSqlOptimizer.Finalize` — and with it `OptimizeQueries` and the pooled `SelectQueryOptimizerVisitor` — runs during LINQ translation (`ExpressionBuilder.cs:311`, `QueryRunner.cs:283`), so a remote client sends a statement that is already finalized. The server's command path (`DataConnection.QueryRunner.GetCommand` behind `LinqService`) runs the convert pass, the expression optimizer and the SQL builder, but calls `Finalize` only for the synthetic scenario steps of some DML statements (`ScenarioCommandRenderer.FinalizeScenarioSteps`, `:182`). Consequence: server-side behaviour of a remote `SELECT` — what it costs, what a mid-walk exception leaves in a pooled visitor — cannot involve `SelectQueryOptimizerVisitor`; a test of that visitor's behaviour drives a local query.
+
+### A connection factory is one configuration
+
+`UseConnectionFactory` gives linq2db a delegate, not a database: the options' configuration identity — and with it the query cache and prepared SQL — includes the delegate itself (`ConnectionOptions.ConfigurationID`, `.Add(ConnectionFactory)`), and provider-version `AutoDetect` on a factory-only route throws "Connection string is not provided" (`ProviderDetectorBase.DetectServerVersion`). So a factory that hands out connections to several databases (multi-tenant) works only when they agree on everything that shapes generated SQL — provider, version, mapping, and any per-database fact a detector caches. A per-tenant difference is not seen; the remedy is one options instance per tenant, or an explicit option for the fact (an explicit version, `IdentifierEncoding`). (Settled on #5772 SUG003: the charset detector pins a factory to its first connection's charsets, the same model.)
 
 ## Other Key Directories
 

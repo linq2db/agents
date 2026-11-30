@@ -569,6 +569,29 @@ function Invoke-Validate {
             }
         }
 
+        # A case inside a TO's scope that a recorded mutation leaves green is a seed change, never a relabel
+        # (work-plan.md -> "A recorded mutation that stays green on any case"). #6490 SUG001: TO-4 read "the 3-branch
+        # case does not discriminate", G-01 "red 1/2", and the arm shipped unchanged. Clause-scoped like the check
+        # above, so one G-01 summary line naming several TOs does not charge a partial red to all of them.
+        $p11Block = Get-Block -Blocks $blocks -Id 'P11'
+        $p11Rows  = if ($null -ne $p11Block) { @($p11Block.lines) } else { @() }
+        foreach ($row in (Get-BlockRows -Block $p8)) {
+            if ($row -notmatch '^-\s*[*_]{0,2}(TO-\d+[a-z]?)') { continue }
+            $to      = $Matches[1]
+            $toRx    = "(?<![\w-])$([regex]::Escape($to))(?!\w)"
+            $joined  = (@($g01Lines | Where-Object { $_ -match $toRx }) -join ' ')
+            $clauses = (@([regex]::Matches($joined, "$toRx[^;]*?(?=;|\.\s|$)") | ForEach-Object { $_.Value }) -join ' ')
+            $text    = "$row $clauses"
+            $partial = @([regex]::Matches($text, '(?i)\bred\s+(\d+)\s*/\s*(\d+)') | Where-Object { [int]$_.Groups[1].Value -lt [int]$_.Groups[2].Value }).Count -gt 0
+            # "stays green under" and a bare "does not discriminate" mostly describe another TO or a rejected input
+            # (measured over the plan corpus on 2026-11-29: 5 of 6 such hits), so only a case / arm counts
+            if (-not $partial -and $text -notmatch '(?i)\b(case|arm)\b[^.;]{0,40}\b(does not|cannot|doesn''t) discriminate\b') { continue }
+            $reseeded = @($p11Rows | Where-Object { $_ -match $toRx -and $_ -match '(?i)\b(re)?seed' }).Count -gt 0
+            if (-not $reseeded) {
+                $warnings += "P8 : $to records a case its mutation leaves green (a partial red or 'does not discriminate') and no P11 amendment reseeds it -- change the seed so every case goes red, or drop the case (work-plan.md -> seed change, never a relabel)"
+            }
+        }
+
         # A sweep hit on branch test code is a branch finding (definition-of-done.md), not a deferral. #6151: G-01
         # recorded a one-line chain as "review item" and passed; review then raised it. #5969: the same deferral
         # reworded ("open, dispositioned in the round-1 review walk") passed the literal match, and five of the
@@ -673,6 +696,10 @@ function Invoke-Validate {
             [regex]::Matches($outBlock.Groups[1].Value, '(?m)^\s*(\w+)\s*=\s*@\(') | ForEach-Object { $_.Groups[1].Value }
         })
     }
+    # A category added to the sweep is owed only by records dated from its arrival; keylessLocalTables, added
+    # without a date, failed #5708's A-24 written the same day.
+    $sweepCatSince = @{ throwsGates = '2026-11-30' }
+    $sweepCatsAt = { param([string]$date) @($sweepCats | Where-Object { -not $sweepCatSince.ContainsKey($_) -or ($date -and $date -ge $sweepCatSince[$_]) }) }
     if ($g01Rows.Count -gt 0 -and $sweepCats.Count -gt 0) {
         $sweepRecs = @()
         foreach ($l in @($g01 -split "`r?`n")) {
@@ -686,7 +713,7 @@ function Invoke-Validate {
             # "- A-7 …" and "- (A-7) …" both label a record (#5922 round 3: the parenthesised form never matched)
             $aDate   = if ($last -match '^\s*-\s+\(?(A-\d+)\b' -and $p11Text -match "(?m)^-\s+(?:\*\*)?$($Matches[1])\s*\((\d{4}-\d{2}-\d{2})") { $Matches[1] } else { $null }
             if ($null -ne $aDate -and $aDate -ge '2026-11-16') {
-                $missing = @($sweepCats | Where-Object { $last -notmatch "\b$_\b" })
+                $missing = @((& $sweepCatsAt $aDate) | Where-Object { $last -notmatch "\b$_\b" })
                 if ($missing.Count -gt 0) {
                     $msg = "P9 : the latest G-01 test-diff-sweep record omits categories $($missing -join ', ') -- cite every category the sweep reports, zeros included"
                     if ($Done) { $errors += $msg } else { $warnings += $msg }
@@ -731,6 +758,9 @@ function Invoke-Validate {
     $p11 = Get-Block -Blocks $blocks -Id 'P11'
     $p12Text = (Get-Block -Blocks $blocks -Id 'P12')
     $p12Text = if ($null -ne $p12Text) { $p12Text.lines -join "`n" } else { '' }
+    # A "not re-attacked: `sha`" sentence waives a commit; it is not a round. #5708 A-24 was named in P12 only there
+    # ("message format and test-only"), and both review round 6 findings sat in its two commits.
+    $p12Rounds = [regex]::Replace($p12Text, '(?im)not re-attacked\b[^\n]*', '')
     if ($null -ne $p11) {
         $entries = @()
         $current = $null
@@ -825,11 +855,17 @@ function Invoke-Validate {
             # any occurrence counts: prose in the entry may mention the token before the real line (#6162 A-5)
             $reDerives = [regex]::Matches($e.text, '(?i)re-derives:[^\n]*') | Where-Object { $_.Value -match '\b(P4|P7|U-\d+|R-\d+)\b' }
             if (-not $reDerives) { $missing += 'a P4/P7 row in its re-derives: line' }
+            $cutoff    = '2026-10-19'
             if ($p12Text -notmatch $idPattern) { $missing += 'a P12 critic round naming it' }
+            elseif ($p12Rounds -notmatch $idPattern) {
+                # named only inside a "not re-attacked" waiver: errors from 2026-11-29, older entries warn
+                $missing += 'a P12 critic round naming it (a "not re-attacked" mention waives a commit of an attacked A-n, it is not a round for the A-n''s own edit-points)'
+                $cutoff   = '2026-11-29'
+            }
             if ($missing.Count -eq 0) { continue }
 
             $msg = "P11 : $($e.id) adds edit-points ($(& $because $trigger)) but lacks $($missing -join ' and ') -- the re-walk and its critique are what catch a dropped clause"
-            if (& $isError $e $trigger '2026-10-19') { $errors += $msg } else { $warnings += $msg }
+            if (& $isError $e $trigger $cutoff) { $errors += $msg } else { $warnings += $msg }
         }
 
         # "D-1..D-3 stand" on an amendment that adds edit-points leaves the new E-n with no failure-mode or reach line
@@ -892,7 +928,8 @@ function Invoke-Validate {
                 # never read by the G-01 check (#5922 round 3: A-10's record dropped regionBlocks, 8 hits, and the review
                 # found them). Errors from 2026-11-28.
                 elseif ($sweepCats.Count -gt 0) {
-                    $missingCats = @($sweepCats | Where-Object { $convLine -notmatch "\b$_\b" })
+                    $eDate       = [regex]::Match($e.text, '\((\d{4}-\d{2}-\d{2})[,)]').Groups[1].Value
+                    $missingCats = @((& $sweepCatsAt $eDate) | Where-Object { $convLine -notmatch "\b$_\b" })
                     if ($missingCats.Count -gt 0) {
                         $msg = "P11 : $($e.id)'s conventions: line omits test-diff-sweep categories $($missingCats -join ', ') -- cite every category the sweep reports, zeros included"
                         if (& $isError $e $trigger '2026-11-28') { $errors += $msg } else { $warnings += $msg }
@@ -908,6 +945,17 @@ function Invoke-Validate {
                     if ($named.Count -lt [int]$narrowed.Groups[1].Value) {
                         $msg = "P11 : $($e.id) records $($narrowed.Groups[1].Value) narrowed set(s) without a reason but names $($named.Count) test(s) -- give each hit's reason on the line above its attribute, or list each test by name with the reason it already has"
                         if (& $isError $e $trigger '2026-11-27') { $errors += $msg } else { $warnings += $msg }
+                    }
+                }
+                # An added Throws* gate owes the gating sections in the embed: #5708 A-24 embedded Test layout only, and
+                # TO-59's default [ThrowsRequiresCorrelatedSubquery] failed six ClickHouse contexts (round 6).
+                $gates = [regex]::Match($convLine, '\bthrowsGates\s*[:=]?\s*(\d+)')
+                if ($gates.Success -and [int]$gates.Groups[1].Value -gt 0) {
+                    $omitted = @(@('narrowed provider set', 'Gating an assertion failure', 'sibling''s capability idioms') |
+                        Where-Object { $convLine -notmatch "(?i)$([regex]::Escape($_))" })
+                    if ($omitted.Count -gt 0) {
+                        $msg = "P11 : $($e.id) adds $($gates.Groups[1].Value) Throws* gate(s) but its conventions: line does not embed testing.md -> $($omitted -join ' / ') -- embed them and match each gate's providers against G-01's runs"
+                        if (& $isError $e $trigger '2026-11-29') { $errors += $msg } else { $warnings += $msg }
                     }
                 }
                 continue
@@ -955,6 +1003,37 @@ function Invoke-Validate {
             $dated = [regex]::Match($e.text, '\((\d{4}-\d{2}-\d{2})[,)]')
             if (-not ($dated.Success -and $dated.Groups[1].Value -ge '2026-10-28')) { continue }
             $warnings += "P11 : $($e.id) answers a review finding but has no class: line -- name the search that enumerates every sibling and close or carry each"
+        }
+
+        # One class: line per amendment is not one class search per finding. #6299: A-11 fixed six findings and its
+        # class: line named four; the unnamed MIN003's sibling (TO-12's `Throw<Exception>`) and the one-phrase
+        # `git grep "fewer result sets"` for NIT002 both shipped as round-1 findings (MIN004, SUG001). Warn per
+        # finding id the entry names but its class: lines do not, and per class: line whose only search is one
+        # unalternated `git grep` literal. From 2026-11-28; older entries predate the rule.
+        foreach ($e in $entries) {
+            # A G-09 amendment lists its findings as `- MIN003 (fix here): …` without citing a review (#6299 A-11).
+            $answersReview = $e.text -match "(?i)/review-pr|/verify-review|/code-review|review round|[\w-]+'s review\b|\breview \(?\d{9,}" `
+                -or $e.text -match '(?m)^\s*-\s+(?:BLK|MAJ|MIN|SUG|NIT)\d{3} \('
+            if (-not $answersReview) { continue }
+            $classLines = @([regex]::Matches($e.text, '(?im)^\s*(?:-\s+)?class:[^\n]*') | ForEach-Object { $_.Value })
+            if ($classLines.Count -eq 0) { continue }
+            $dated = [regex]::Match($e.text, '\((\d{4}-\d{2}-\d{2})[,)]')
+            if (-not ($dated.Success -and $dated.Groups[1].Value -ge '2026-11-28')) { continue }
+
+            $classText = $classLines -join "`n"
+            $named     = @([regex]::Matches($e.text, '\b(?:BLK|MAJ|MIN|SUG|NIT)\d{3}\b') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+            $missing   = @($named | Where-Object { $classText -notmatch "\b$_\b" })
+            if ($missing.Count -gt 0) {
+                $warnings += "P11 : $($e.id) names $($missing -join ', ') but no class: line covers them -- add a ``(<ID>)`` clause with the search for each finding's siblings"
+            }
+
+            foreach ($cl in $classLines) {
+                $greps = @([regex]::Matches($cl, 'git grep[^`]*'))
+                if ($greps.Count -ne 1) { continue }
+                if ($cl -match '(?i)\b(?:sweep|test-diff-sweep|style-sweep|census|every|each)\b') { continue }
+                if ($greps[0].Value -match '\||-E\b|-P\b|\\\(|\[') { continue }
+                $warnings += "P11 : $($e.id)'s class: line searches one literal phrase ($($greps[0].Value.Trim())) -- unless the finding is that wording itself, search its shape, not its text"
+            }
         }
     }
 
@@ -1084,15 +1163,15 @@ function Invoke-Validate {
     }
 
     # A sweep record vouches only for the tree it ran on. #5708 round 5 NIT002: A-23's record said "on the final A-23
-    # tree", TO-56 was reworked and committed after it without a re-run, and two one-line chains shipped. Once the
-    # newest amendment is dated from 2026-11-28, when this check landed, a G-01 / conventions: sweep record names the
-    # swept commit as a backticked sha, and -Done fails when a branch commit touching a P6 Tests/ path is newer.
+    # tree", TO-56 was reworked and committed after it without a re-run, and two one-line chains shipped. A G-01 /
+    # conventions: sweep record names the swept commit as a backticked sha, and -Done fails when a branch commit
+    # touching a P6 Tests/ path is newer. Not date-gated: an idle plan resumed or reviewed later is where an unswept
+    # commit hides (#6170: A-4 dated 2026-11-05, its commit left unswept, NIT003 at review).
     $p11Fresh   = Get-Block -Blocks $blocks -Id 'P11'
     $newestDate = if ($null -ne $p11Fresh) {
         @([regex]::Matches(($p11Fresh.lines -join "`n"), '(?m)^-\s+(?:\*\*)?A-\d+\s*\((\d{4}-\d{2}-\d{2})') | ForEach-Object { $_.Groups[1].Value } | Sort-Object | Select-Object -Last 1)
     } else { $null }
-    if ($p6TestRows.Count -gt 0 -and $g01 -match 'test-diff-sweep' -and $null -ne $newestDate -and "$newestDate" -ge '2026-11-28' -and
-        $null -ne $foldIn -and -not $foldIn.missing) {
+    if ($p6TestRows.Count -gt 0 -and $g01 -match 'test-diff-sweep' -and $null -ne $foldIn -and -not $foldIn.missing) {
         $recTexts = @(@($g01 -split "`r?`n") | Where-Object { $_ -match 'test-diff-sweep' }) +
                     @($p11Fresh.lines | Where-Object { $_ -match '(?i)\bconventions:' -and $_ -match 'test-diff-sweep' })
         $sweptSha  = $null
@@ -1115,6 +1194,51 @@ function Invoke-Validate {
                 $newer = @($r.stdout -split "`n" | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
                 $msg = "P9 : $($newer.Count) commit(s) touching Tests/ are newer than the last swept commit $sweptSha ($($newer -join ', ')) -- re-run test-diff-sweep.ps1 and record its counts at the new head"
                 if ($Done) { $errors += $msg } else { $warnings += $msg }
+            }
+        }
+    }
+
+    # A G-09 pass vouches only for the diff its code-reviewer pass read. #6285: G-09 read "pass" on the critic's read
+    # of the first version's diff, the redesign was not re-read, and review found a blocker in it. Once the newest
+    # amendment is dated from 2026-11-29, when this check landed, a G-09 pass names a code-reviewer read and the
+    # backticked sha it read, and -Done fails when a branch commit touching a P6 Source/ path is newer.
+    if ($planTier -ne 'S' -and $null -ne $newestDate -and "$newestDate" -ge '2026-11-29' -and $null -ne $foldIn -and -not $foldIn.missing) {
+        $g09Rows = @()
+        $inG09   = $false
+        foreach ($row in (Get-BlockRows -Block $p9)) {
+            if ($row -match '^-\s*[*_]{0,2}G-(\d+)') { $inG09 = ($Matches[1] -eq '09') }
+            if ($inG09) { $g09Rows += $row }
+        }
+        $g09 = $g09Rows -join "`n"
+        if ($g09 -match '^-\s*[*_]{0,2}G-09[*_]{0,2}:?\s*[*_]{0,2}pass\b') {
+            $readSha  = $null
+            $readTime = [long]-1
+            foreach ($sha in @([regex]::Matches($g09, '`([0-9a-f]{7,40})`') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)) {
+                $t = Invoke-Process -FilePath 'git' -ArgumentList @('-C', $foldIn.root, 'log', '-1', '--format=%ct', $sha, '--')
+                if ($t.ok -and $t.stdout.Trim() -match '^\d+$' -and [long]$t.stdout.Trim() -gt $readTime) {
+                    $readTime = [long]$t.stdout.Trim()
+                    $readSha  = $sha
+                }
+            }
+            $sourcePaths = @()
+            if ($null -ne $p6) {
+                $sourcePaths = @($p6.lines | ForEach-Object { [regex]::Matches($_, '`(Source/[^`:\s]+)') | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)
+            }
+            if ($g09 -notmatch '(?i)code-reviewer') {
+                $msg = "P9 : G-09 passes on no code-reviewer read -- a P12 critic round reads the plan, not the shipped diff; record the pass that read it, or blocked"
+                if ($Done) { $errors += $msg } else { $warnings += $msg }
+            }
+            elseif ($null -eq $readSha) {
+                $msg = "P9 : G-09 names no backticked sha its code-reviewer pass read -- cite it so a later Source/ commit can be told from the reviewed tree"
+                if ($Done) { $errors += $msg } else { $warnings += $msg }
+            }
+            elseif ($sourcePaths.Count -gt 0) {
+                $r = Invoke-Process -FilePath 'git' -ArgumentList (@('-C', $foldIn.root, 'log', '--first-parent', '--no-merges', '--format=%h', "$readSha..$($foldIn.head)", '--') + $sourcePaths)
+                if ($r.ok -and -not [string]::IsNullOrWhiteSpace($r.stdout)) {
+                    $newer = @($r.stdout -split "`n" | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
+                    $msg = "P9 : $($newer.Count) commit(s) touching Source/ are newer than G-09's reviewed commit $readSha ($($newer -join ', ')) -- give them a code-reviewer read, or record G-09 blocked"
+                    if ($Done) { $errors += $msg } else { $warnings += $msg }
+                }
             }
         }
     }

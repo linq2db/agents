@@ -8,7 +8,10 @@ letting through:
   2. narrowed provider sets on an added line (`[IncludeDataSources(...)]`, `[DataSources(<exclusions>)]`)
      with the nearest non-attribute line above (from three lines of diff context, so an unchanged comment
      further up shows as blank — open the file), so a missing or stale reason line is visible —
-     testing.md -> *A narrowed provider set is a claim* -> *State the reason at the attribute*;
+     testing.md -> *A narrowed provider set is a claim* -> *State the reason at the attribute*. For an
+     attribute on a parameter line the line above is the signature, so the comment above the method's
+     attributes is read instead, and counts as the reason only when it names a provider family the
+     attribute names (#6285: seven tests reported on their signature line);
   3. Shouldly-assertion gates (`[ActiveIssue]` / `[ThrowsForProvider]` naming `Shouldly`) whose
      `ErrorMessage` is the asserted expression (`records[2].FirstName`) and not a `should ...` clause —
      Shouldly writes the expression only when it can read the test source, so CI never matches it —
@@ -47,6 +50,9 @@ letting through:
      rows, aggregates over a navigation) still use `AreEqual`, so read each hit. (#5969 round 4 NIT007:
      four new `WhereTests.Binary*` tests followed the fixture's `AreEqual` form.) Measured: `bcefe37bb` 4 hits,
      the four; `origin/master~300...origin/master` 10, whole-table `AreEqual(T, db.T)` compares among them.
+     `AreEqual(<local>, <local>)` is resolved through the two locals' added `var <name> = ...;` initialisers
+     (#6342 NIT003: `AreEqual(expected, query)` with both built on earlier lines was invisible). Measured with it:
+     `origin/pr/6342` 17 hits, NIT003's three among them; `origin/master~300...origin/master` 60.
  11. an added `Issue<N>`-named type or test method (`void` / `Task` / `ValueTask`) in any test file — only the EF
      `IssueModel` and generated `Tests/Tests.T4/` scaffold output are skipped (#6463) — a test
      fixture names members for the behaviour they check and puts the issue in `[Test(Description = ...)]` —
@@ -64,7 +70,10 @@ letting through:
      column of the attribute member line next to it — code-design.md -> *Column-aligned formatting is
      intentional*. An attribute-only line stacked above a member is not part of the column. Measured: the same
      predicates fix 4 hits, the four a review raised; `origin/master~300...origin/master` 2, both real
-     (`MathFunctionTests.cs:1082`, `:1863`).
+     (`MathFunctionTests.cs:1082`, `:1863`). Also reported: two unpadded attribute member lines whose members
+     start on different columns while the block pads its member names (`Id    {`), the miss in #6448 NIT001.
+     Measured with it: `origin/pr/6448` 2 hits (NIT001 and `OracleForUpdateExecutionTests.cs:22`, members two
+     columns apart); `origin/master~300...origin/master` 30, so read each.
  14. `issueFixtureFiles`: a per-issue `Issue<N>Tests.cs` fixture file the branch adds (or moves into that name) -
      test-review-checklist.md -> *A new or extended per-issue `Issue<N>Tests.cs` fixture*. Check 11 flags the
      `Issue<N>` members inside it, not the file itself. (#6057 MIN001.)
@@ -72,7 +81,7 @@ letting through:
      `Should.Throw<T>(`) - testing.md asks for `Assert.That(() => ..., Throws...)`, keeping the fully qualified
      `Shouldly.Should.Throw<T>` for a test that needs the exception object, so read each hit. Measured: #5708 at
      `bf00c3547` 28 hits, the 28 round 4 converted; `origin/master~300...origin/master` 101.
- 16. `regionBlocks`: an added `#region` / `#endregion` - testing.md -> *Test Patterns*. Measured: #5708 at `bf00c3547`
+ 16. `regionBlocks`: an added `#region` / `#endregion` - testing.md -> *Test layout*. Measured: #5708 at `bf00c3547`
      2, the pair round 4 removed; `origin/master~300...origin/master` 390, mostly moved or regenerated code.
  17. `memberSpacing`: an added attribute or member line directly after a `}` at the same indent, with no blank line
      between the members; `*.generated.cs` and `Tests/Tests.T4/` scaffold output are exempt. (#6133 NIT006, fix-6303
@@ -86,6 +95,28 @@ letting through:
      detected author-side. A chain split leaves it behind (#5708 round 5 NIT001, three `.Cell("AtY…") ` lines from
      `8f2029f35`; feature-6021 NIT001). Measured: #5708 at `995a3374f` 3 hits, the three; at `4261a941e` 0;
      `origin/master~300...origin/master` 72, most in `Tests/FSharp/`.
+ 20. `keylessLocalTables`: an added mapped class (`[Table]` above it, or `[Column]` members) with no base type and no
+     `PrimaryKey` / `Identity` / `IsPrimaryKey = true` member, passed to an added `CreateLocalTable` (directly or as its
+     rows) in a test whose provider attribute can reach YDB - YDB rejects `CREATE TABLE` without a key, on CI's
+     `Lin u_YdbSybase` leg - testing.md -> *YDB requires a primary key on every table*. A test gated on YDB elsewhere
+     (`[ActiveIssue]`, `[ThrowsForProvider]`) is a false positive, so read each hit. (#6342 MAJ002: `NullableOnlyRow`.)
+     Measured: `origin/pr/6342` 1 hit, `NullableOnlyRow`; `origin/master~300...origin/master` 2.
+ 21. `throwsGates`: an added `[Throws…]` gate attribute (`ThrowsForProvider`, `ThrowsRequiresCorrelatedSubquery`,
+     `ThrowsRequiredOuterJoins`, …), with its text. Not a defect: G-01 must name a run on every provider the gate
+     covers, since a gate on a provider never run is a guess - testing.md -> *A new test in an existing fixture copies
+     its sibling's capability idioms*. (#5708 round 6: TO-59's default `[ThrowsRequiresCorrelatedSubquery]`, run on
+     SQLite / DuckDB only, failed six ClickHouse contexts.)
+ 22. `continuationChains`: an added continuation line (`\t.Where(…)`) carrying a second call at statement level, or a
+     call followed by a property hop (`.ToSqlQuery().Sql;`) - testing.md -> *Test layout*, rule 1; check 1 skips
+     continuation lines. (#6448 NIT003 / NIT004.) Measured: `origin/pr/6448` 6 hits, the six the review raised;
+     `origin/master~300...origin/master` 136, fluent-mapping builders (`.Property(…).HasColumnName(…)`) among them.
+ 23. `oneLineQueries`: a query-syntax `join` or second `from` on the line of its `from` - testing.md -> *Test layout*,
+     rule 2. (#6448 NIT005.) Measured: `origin/pr/6448` 2 hits, the two; `origin/master~300...origin/master` 15.
+ 24. `dbLessFixtures`: an added `Tests/Linq/` `[TestFixture]` class that does not derive `TestBase` while the same
+     file's added lines build their own connection (`new DataConnection(`, `UseConnectionString(`) - testing.md ->
+     *A provider-specific SQL test goes in that provider's `TestBase` fixture*. (#6448 MIN001.) Measured:
+     `origin/pr/6448` 1 hit, `OracleForUpdateTests`; `origin/master~300...origin/master` 1, a false positive
+     (`IdentityStoreVariantTests` derives `TestBase` through `IdentityTestData`), so read each.
 
 Why this script exists
 ----------------------
@@ -130,7 +161,7 @@ unanchoredAssertionGates: [{file, line, errorMessage}], narrowedContinuations: [
 cacheMissOutsideQueryCacheTest: [{file, line, test, text}], handDuplicatedAreEqual: [{file, line, text}],
 invisibleChars: [{file, line, codepoint}], issueNamedMembers: [{file, line, name}], localModels: [{file, line, name, columns}],
 attributePadding: [{file, line, text, column, neighbourColumn}], issueFixtureFiles: [{file}],
-shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}], trailingWhitespace: [{file, line, text}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
+shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}], trailingWhitespace: [{file, line, text}], keylessLocalTables: [{file, line, name}], throwsGates: [{file, line, attribute, text}], continuationChains: [{file, line, text}], oneLineQueries: [{file, line, text}], dbLessFixtures: [{file, line, name}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
 sweep product code for a raw U+FEFF / U+FFFD / control character a diff renders as nothing (#5991 NIT008).
 #>
 
@@ -191,6 +222,13 @@ $regions     = @()
 $spacing     = @()
 $tracing     = @()
 $trailing    = @()
+$throwsGates = @()
+$contChains  = @()
+$oneLineQueries = @()
+# check 24: added `[TestFixture]` classes not deriving TestBase, by file, and the files whose added lines build a connection
+$fixtureNoBase = @{}
+$buildsConn    = @{}
+$pendingFixture = $null
 # check 18: an added `UseTracing(` callback still looking for its `DefaultOnTraceConnection(` forward
 $pendingTrace = $null
 $localModels = @()
@@ -202,6 +240,13 @@ $pendingPad   = $null
 $lastPadHit   = -1
 # check 9: an added `AreEqual(` opening line and the argument lines added after it
 $pendingAreEqual = $null
+# check 9: added `var <name> = ...;` initialisers of the current file, and the one still being read
+$locals       = @{}
+$pendingLocal = $null
+# check 20: added mapped classes without a key, the one still being read, and each file's added lines
+$keylessModels = @()
+$pendingKeyless = $null
+$addedByFile   = @{}
 $pendingGate = $null
 # the opening text of a provider attribute whose closing `)]` has not been seen yet, added or context line
 $openAttr    = $null
@@ -264,11 +309,33 @@ function Get-LineAbove {
 	return ''
 }
 
+# For an attribute on a parameter line (`public void T(` / `[DataSources(…)] string context)`): the comment lines above
+# the method's attributes, past its opening line. #6285: Get-LineAbove returned the signature for all seven such tests.
+function Get-CommentAboveSignature {
+	$comments  = @()
+	$signature = $false
+	for ($i = $recent.Count - 1; $i -ge 0; $i--) {
+		$t = ($recent[$i] -replace '^[+ ]', '').Trim()
+		if (-not $t -or $t -match '^\[') { if ($comments.Count -gt 0) { break } else { continue } }
+		if (-not $signature -and $t -match '\($') { $signature = $true; continue }
+		if ($t -match '^//') { $comments = @($t) + $comments; continue }
+		break
+	}
+	return $comments
+}
+
+# provider families: the key matches the attribute's arguments, the value the reason comment
+$providerFamilies = [ordered]@{
+	Access = 'Access'; SqlCe = 'SqlCe|SQL\s*CE'; Sybase = 'Sybase'; MySql = 'MySql'; MariaDB = 'MariaDB'; Firebird = 'Firebird'
+	Oracle = 'Oracle'; PostgreSQL = 'Postgre'; SqlServer = 'SQL\s*Server'; SQLite = 'SQLite'; DB2 = 'DB2'; Informix = 'Informix'
+	SapHana = 'SAP\s*HANA|HANA'; ClickHouse = 'ClickHouse'; Ydb = 'YDB'; DuckDB = 'DuckDB'
+}
+
 foreach ($l in $diff) {
 	if ($pendingTrace -and ($l -match '^\+\+\+ ' -or $l -match '^@@ ')) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
-	if ($l -match '^\+\+\+ b/(.*?)\t?$') { $file = $Matches[1]; $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; continue }
+	if ($l -match '^\+\+\+ b/(.*?)\t?$') { $file = $Matches[1]; $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; $locals = @{}; $pendingLocal = $null; $pendingKeyless = $null; continue }
 	if ($l -match '^\+\+\+ ')          { continue }
-	if ($l -match '^@@ .*\+(\d+)')    { $line = [int]$Matches[1] - 1; $recent.Clear(); $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; continue }
+	if ($l -match '^@@ .*\+(\d+)')    { $line = [int]$Matches[1] - 1; $recent.Clear(); $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; $pendingLocal = $null; $pendingKeyless = $null; continue }
 	if ($l.StartsWith('-'))            { continue }
 
 	$line++
@@ -302,6 +369,19 @@ foreach ($l in $diff) {
 	elseif ($body7 -match $providerAttrRx) {
 		$opening = $body7.Substring($body7.IndexOf($Matches[0]))
 		if ($opening -notmatch '\)\]') { $openAttr = $opening.Trim() }
+	}
+
+	# check 20: the body of an added mapped class, added or context; a class whose closing brace the hunk never shows is dropped
+	if ($pendingKeyless -and $pendingKeyless.line -ne $line) {
+		$body20 = if ($l.Length -gt 0) { $l.Substring(1) } else { '' }
+		if ($body20 -match "^\t{$($pendingKeyless.tabs)}\}") {
+			if ($pendingKeyless.mapped -and -not $pendingKeyless.keyed) { $keylessModels += $pendingKeyless }
+			$pendingKeyless = $null
+		}
+		else {
+			if ($body20 -match '\[[^\]]*\b(PrimaryKey|Identity)\b|\bIsPrimaryKey\s*=\s*true') { $pendingKeyless.keyed = $true }
+			if ($body20 -match '\[[^\]]*\bColumn\b')               { $pendingKeyless.mapped = $true }
+		}
 	}
 
 	# a multi-line gate attribute: its `ErrorMessage` may sit on a later line, added or context
@@ -346,7 +426,12 @@ foreach ($l in $diff) {
 			$shouldlyThrows += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
 		}
 
-		# check 16: an added `#region` / `#endregion` in test code (testing.md -> Test Patterns; #5708 round 4)
+		# check 21: an added Throws* gate attribute, listed so G-01 can match its provider set against the providers run
+		if ($file -match '\.cs$' -and $text -match '(?:\[|,)\s*(Throws\w*)\s*(?:\(|\]|,)') {
+			$throwsGates += [pscustomobject]@{ file = $file; line = $line; attribute = $Matches[1]; text = $text.Trim() }
+		}
+
+		# check 16: an added `#region` / `#endregion` in test code (testing.md -> Test layout; #5708 round 4)
 		if ($file -match '\.cs$' -and $text -match '^\s*#(?:end)?region\b') {
 			$regions += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
 		}
@@ -404,6 +489,78 @@ foreach ($l in $diff) {
 			if ($reported) { $lastPadHit = $line }
 			$pendingPad = [pscustomobject]@{ file = $file; line = $line; text = $text.Trim(); column = $close; tabs = (Get-Tabs $text); reported = ($reported -or $prevOpen -ge 0) }
 		}
+		# check 13, unpadded: neither attribute is padded, but the member names after them are (`Id    {`), so the
+		# block is column-aligned and the `]` columns must agree too (#6448 NIT001)
+		elseif ($file -match '\.cs$' -and ($close13 = Get-AttributeClose $text) -ge 0 -and $text.Substring($close13 + 1) -match '^\s*(?:public|private|protected|internal)\b') {
+			$prev = Get-PreviousLine
+			if ($null -ne $prev -and $prev -notmatch '^\t*\[[A-Z][^\[\]]*?\s+\]\s*\S') {
+				$prevClose = Get-AttributeClose $prev
+				# padding after the `]` (`[Column]          public int Value`) aligns the members too, so compare where they start
+				$start     = $close13 + 1 + ([regex]::Match($text.Substring($close13 + 1), '^\s*')).Length
+				$prevStart = if ($prevClose -ge 0) { $prevClose + 1 + ([regex]::Match($prev.Substring($prevClose + 1), '^\s*')).Length } else { -1 }
+				if ($prevClose -ge 0 -and $prevStart -ne $start -and (Get-Tabs $prev) -eq (Get-Tabs $text) -and $lastPadHit -ne $line - 1 -and
+					($text.Substring($close13 + 1) -match '\S {2,}\S' -or $prev.Substring($prevClose + 1) -match '\S {2,}\S')) {
+					$padding += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim(); column = $close13; neighbourColumn = $prevClose }
+					$lastPadHit = $line
+				}
+			}
+		}
+
+		# check 23: a query-syntax `join` (or a second `from`) on the line of its `from` - testing.md -> Test layout, rule 2
+		if ($file -match '\.cs$' -and $text -notmatch '^\s*//' -and $text -match '\bfrom\s+\w+\s+in\b.*\b(?:join|from)\s+\w+\s+in\b') {
+			$oneLineQueries += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+		}
+
+		# check 24: a `[TestFixture]` class with no TestBase base type, and a connection built on an added line of the same file
+		if ($file -match '^Tests/Linq/.*\.cs$' -and $text -notmatch '^\s*//') {
+			# the first class after `[TestFixture]` is the fixture; a nested entity class below it is not
+			if ($text -match '\[\s*TestFixture\b') { $pendingFixture = $file }
+			elseif ($pendingFixture -eq $file -and $text -match '^\s*(?:(?:public|internal|sealed|static|partial|abstract)\s+)*class\s+(?<name>\w+)') {
+				if ($text -notmatch '\bTestBase\b' -and -not $fixtureNoBase.ContainsKey($file)) {
+					$fixtureNoBase[$file] = [pscustomobject]@{ file = $file; line = $line; name = $Matches['name'] }
+				}
+				$pendingFixture = $null
+			}
+			if ($text -match '\bnew\s+DataConnection\s*\(|\bUseConnectionString\s*\(') { $buildsConn[$file] = $true }
+		}
+
+		if ($file -match '\.cs$' -and $text -notmatch '^\s*//') {
+			if (-not $addedByFile.ContainsKey($file)) { $addedByFile[$file] = [System.Collections.Generic.List[object]]::new() }
+			$addedByFile[$file].Add([pscustomobject]@{ line = $line; text = $text })
+
+			# check 20: an added mapped class, read to its closing brace below (added or context lines - a renamed class
+			# keeps its key on context lines); `[Table]` above it or a `[Column]` member makes it mapped
+			if ($text -match '^\s*(?:(?:public|private|protected|internal|sealed|static|partial|abstract)\s+)*(?:class|record)\s+(?<name>\w+)') {
+				# a derived class inherits its key from the base, so only a class with no base type (interfaces aside) counts
+				$hasBase  = $text -cmatch '\w\s*:\s*(?!I[A-Z])\w'
+				$name20   = $Matches['name']
+				# `[Table]` only in the attribute block directly above the declaration, not on an earlier class
+				$tableAttr = $false
+				for ($i = $recent.Count - 1; $i -ge 0; $i--) {
+					$t = ($recent[$i] -replace '^[+ ]', '').Trim()
+					if ($t -notmatch '^\[') { break }
+					if ($t -match '^\[\s*Table\b') { $tableAttr = $true }
+				}
+				$pendingKeyless = [pscustomobject]@{ file = $file; line = $line; name = $name20; tabs = (Get-Tabs $text); mapped = $tableAttr; keyed = $hasBase }
+			}
+
+			# check 9: collect `var <name> = ...;` initialisers, read across lines to the statement's `;`
+			if ($pendingLocal) {
+				$pendingLocal.text += ' ' + $text.Trim()
+				if ($text -match ';\s*$') { $locals[$pendingLocal.name] = $pendingLocal.text; $pendingLocal = $null }
+			}
+			elseif ($text -match '^\s*var\s+(?<name>\w+)\s*=\s*(?<init>.*)$') {
+				$pendingLocal = [pscustomobject]@{ name = $Matches['name']; text = $Matches['init'] }
+				if ($text -match ';\s*$') { $locals[$pendingLocal.name] = $pendingLocal.text; $pendingLocal = $null }
+			}
+		}
+
+		# check 9: `AreEqual(<local>, <local>)` - the expected local is built without `db.`, the actual one from it
+		if ($text -match '^\s*AreEqual\s*\(\s*(?<a>\w+)\s*,\s*(?<b>\w+)\s*\)\s*;' -and $locals.ContainsKey($Matches['a']) -and $locals.ContainsKey($Matches['b'])) {
+			if ($locals[$Matches['a']] -notmatch '\b(db|await)\b' -and $locals[$Matches['b']] -match '\bdb\.\w') {
+				$areEquals += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+			}
+		}
 
 		# check 9: the expected argument reads no `db.`, the actual argument after it does
 		if ($pendingAreEqual -and $text.Trim()) {
@@ -428,6 +585,16 @@ foreach ($l in $diff) {
 			if (@(Get-ChainDepths $text | Where-Object { $_ -le 0 }).Count -gt 0) { $chains += $hit } else { $nested += $hit }
 		}
 
+		# check 22: a continuation line carrying more than one call, or a call and a property hop
+		# (`.Where(…).AsOracle().ForUpdateNoWaitHint();`, `.ToSqlQuery().Sql;`) - the `^\s*\.` lines skipped above (#6448 NIT003/NIT004)
+		if ($file -match '\.cs$' -and $text -match '^\s*\.' -and $text -notmatch '^\s*//') {
+			$cont = Remove-Operands $text
+			$hop  = [regex]::Replace($cont, '"(?:[^"\\]|\\.)*"', '""') -match '\)\s*\.\s*[A-Z]\w*\s*[;,)]?\s*$'
+			if (@(Get-ChainDepths $text | Where-Object { $_ -le 0 }).Count -gt 0 -or $hop) {
+				$contChains += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+			}
+		}
+
 		# a chain continuation: one tab past a receiver line, at most one past a continuation above it
 		if ($file -match '\.cs$' -and $text -match '^\t+\.\s*[A-Za-z_]' -and $text -notmatch '^\t* ') {
 			$prev = Get-PreviousLine
@@ -450,13 +617,24 @@ foreach ($l in $diff) {
 			$isNarrowed = $Matches[1] -eq 'IncludeDataSources' -or ($attrArgs -match '\S' -and $attrArgs -notmatch '^\s*(true|false)\s*$')
 
 			if ($isNarrowed) {
-				$above = Get-LineAbove
+				$above     = Get-LineAbove
+				$hasReason = [bool]($above -and $above -match '^\s*//')
+				# On a parameter line the line above is the signature. The comment above [Test] usually describes the test,
+				# so it counts as the reason only when it names a provider family the attribute names.
+				if (-not $hasReason -and $above -match '\($' -and $text -match '\]\s*[\w<>\[\]?,.]+\s+\w+\s*[,)]') {
+					$block = (Get-CommentAboveSignature) -join ' '
+					if ($block) {
+						$above     = $block
+						$named     = @($providerFamilies.Keys | Where-Object { $attrArgs -match $_ })
+						$hasReason = $named.Count -eq 0 -or @($named | Where-Object { $block -match $providerFamilies[$_] }).Count -gt 0
+					}
+				}
 				$sets += [pscustomobject]@{
 					file      = $file
 					line      = $line
 					attribute = $attribute
 					lineAbove = $above
-					hasReason = [bool]($above -and $above -match '^\s*//')
+					hasReason = $hasReason
 				}
 			}
 		}
@@ -498,15 +676,55 @@ foreach ($l in $diff) {
 }
 if ($pendingTrace) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
 
+# check 20: a keyless model counts once the same file's added lines create a local table and name the type
+$keylessTables = @()
+$sweptFiles    = @{}
+foreach ($m in $keylessModels) {
+	$added = @($addedByFile[$m.file])
+	if (-not ($added.text -match '\bCreateLocalTable\b')) { continue }
+	if (-not $sweptFiles.ContainsKey($m.file)) {
+		$sweptFiles[$m.file] = if ($IncludeWorkingTree) { @(Get-Content -LiteralPath (Join-Path $Repo $m.file)) }
+			else { @(git -C $Repo show "$(if ($Ref) { $Ref } else { 'HEAD' }):$($m.file)") }
+	}
+	$src = $sweptFiles[$m.file]
+	# the type named on an added `CreateLocalTable` line, or as the element of the rows it is given (`X[] rows`, `new X`,
+	# `List<X>`) with a `CreateLocalTable` within the next lines - not the model's own `X[] Data` - in a test whose provider
+	# attribute, read from the swept file, can reach YDB: an `[IncludeDataSources]` naming it, or a `[DataSources]` /
+	# feature source not excluding it. Most keyless local tables sit in tests narrowed to other providers.
+	$n   = [regex]::Escape($m.name)
+	$hit = $false
+	foreach ($u in $added) {
+		if ($hit) { break }
+		$create = -1
+		if ($u.text -match '\bCreateLocalTable\b' -and $u.text -match "\b$n\b") { $create = $u.line - 1 }
+		elseif ($u.text -match "\b$n\s*\[\]|\bnew\s+$n\b|\b(?:List|IEnumerable|IList)<$n>") {
+			for ($k = $u.line - 1; $k -le [Math]::Min($src.Count - 1, $u.line + 9); $k++) { if ($src[$k] -match '\bCreateLocalTable\b') { $create = $k; break } }
+		}
+		if ($create -lt 0) { continue }
+		# the provider attribute of the test holding the `CreateLocalTable` call
+		for ($j = $create; $j -ge [Math]::Max(0, $create - 60); $j--) {
+			$a = $src[$j]
+			if ($a -match '\[\s*IncludeDataSources\s*\(') { $hit = $a -match 'Ydb'; break }
+			if ($a -match '\[\s*(?:DataSources|\w+(?:ContextSource|DataSources))\s*[\(\]]') { $hit = $a -notmatch 'Ydb'; break }
+		}
+	}
+	if ($hit) { $keylessTables += [pscustomobject]@{ file = $m.file; line = $m.line; name = $m.name } }
+}
+
 # check 8: read each file once, at the swept state, and look for `[QueryCacheTest]` on the test and its fixture
 $signatureRx = '^\s*(?:(?:public|private|protected|internal|static|async|override|virtual|sealed|unsafe)\s+)*(?!(?:return|await|yield|throw|new|else|var)\b)[\w<>\[\],\?\.]+\s+(\w+)\s*(?:<[^()]*>)?\s*\('
 
 # the names of the tests reaching line $idx without `[QueryCacheTest]` on the test or its fixture
 function Get-UncoveredTests($src, [int] $idx, [int] $depth) {
-	$tabs = Get-Tabs $src[$idx]
-	$sig  = -1
+	# the enclosing member: shallower than every line passed on the way up, so a local function whose body closed
+	# above the call is skipped; a bare `{` sits at its signature's depth and does not count
+	$min = Get-Tabs $src[$idx]
+	$sig = -1
 	for ($i = $idx - 1; $i -ge 0; $i--) {
-		if ((Get-Tabs $src[$i]) -lt $tabs -and $src[$i] -match $signatureRx) { $sig = $i; break }
+		if (-not $src[$i].Trim()) { continue }
+		$t = Get-Tabs $src[$i]
+		if ($t -lt $min -and $src[$i] -match $signatureRx) { $sig = $i; break }
+		if ($t -lt $min -and $src[$i].Trim() -ne '{') { $min = $t }
 	}
 	if ($sig -lt 0) { return @() }
 	$name = ([regex]::Match($src[$sig], $signatureRx)).Groups[1].Value
@@ -555,6 +773,9 @@ $issueFixtures = @(git -C $Repo diff --name-only --no-renames --diff-filter=A $r
 if ($IncludeWorkingTree) { $issueFixtures += @(git -C $Repo ls-files --others --exclude-standard -- $Path) }
 $issueFixtures = @($issueFixtures | Where-Object { $_ -match '(^|/)Issue\d+\w*Tests\.(cs|vb|fs)$' } | ForEach-Object { [pscustomobject]@{ file = $_ } })
 
+# check 24: report a TestBase-less fixture only when the same file's added lines build their own connection
+$dbLessFixtures = @($fixtureNoBase.Values | Where-Object { $buildsConn.ContainsKey($_.file) } | Sort-Object file)
+
 [ordered]@{
 	base                 = $range
 	path                 = $Path
@@ -579,4 +800,9 @@ $issueFixtures = @($issueFixtures | Where-Object { $_ -match '(^|/)Issue\d+\w*Te
 	memberSpacing = @($spacing)
 	tracingWithoutDefault = @($tracing)
 	trailingWhitespace = @($trailing)
+	keylessLocalTables = @($keylessTables)
+	throwsGates = @($throwsGates)
+	continuationChains = @($contChains)
+	oneLineQueries = @($oneLineQueries)
+	dbLessFixtures = @($dbLessFixtures)
 } | ConvertTo-Json -Depth 4
