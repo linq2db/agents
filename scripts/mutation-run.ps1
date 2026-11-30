@@ -32,7 +32,12 @@ Input (-ManifestFile <path>; JSON):
       {
         "name":      "drop-precision-conjunct",       // required; names the log files
         "file":      "Source/.../YdbMemberTranslator.cs",  // required; relative to worktree
-        "from":      "exact text",                    // required; must occur exactly once in the file
+        "from":      "exact text",                    // required; must occur exactly once in the file, unless "nth" names
+                                                      // the 1-based occurrence to replace (also allowed inside "edits")
+        "nth":       2,                               // optional; see "from"
+        "filter":    "...",                           // optional; overrides the manifest "filter" for this mutation -
+        "tfm":       "net462",                        //   narrow each run to the tests that witness it, on the TFM /
+        "providers": ["PostgreSQL.18"],               //   providers where they can go red (e.g. code pages: net462)
         "to":        "replacement text",              // required, unless "edits" is given
         "edits":     [{ "from": "...", "to": "..." }],// optional instead of from / to: several edits to the same file,
                                                       // applied in order, each anchor unique in the original text
@@ -103,6 +108,16 @@ function Get-Edits($mu) {
     return @([pscustomobject]@{ from = $mu.from; to = $mu.to })
 }
 
+# 0-based index of the n-th (1-based) ordinal occurrence of $from, -1 when there are fewer
+function Find-Occurrence([string]$text, [string]$from, [int]$n) {
+    $pos = -1
+    for ($i = 0; $i -lt $n; $i++) {
+        $pos = $text.IndexOf($from, $pos + 1, [System.StringComparison]::Ordinal)
+        if ($pos -lt 0) { return -1 }
+    }
+    return $pos
+}
+
 # validate every mutation before any build, so a bad anchor fails in seconds, not after a run
 $mutations = @($m.mutations)
 foreach ($mu in $mutations) {
@@ -116,8 +131,13 @@ foreach ($mu in $mutations) {
         if ($null -eq $edit.from -or $null -eq $edit.to) { Exit-WithError "mutation '$($mu.name)': every edit needs from and to" }
         $first = $text.IndexOf([string]$edit.from, [System.StringComparison]::Ordinal)
         if ($first -lt 0) { Exit-WithError "mutation '$($mu.name)': 'from' not found in $($mu.file): $($edit.from)" -NextAction 'copy the anchor from the file; use \r\n for line breaks in a CRLF file' }
-        if ($text.IndexOf([string]$edit.from, $first + 1, [System.StringComparison]::Ordinal) -ge 0) {
-            Exit-WithError "mutation '$($mu.name)': 'from' occurs more than once in $($mu.file): $($edit.from)" -NextAction 'extend the anchor with surrounding text until it is unique'
+        if ($null -ne $edit.nth) {
+            if ((Find-Occurrence $text ([string]$edit.from) ([int]$edit.nth)) -lt 0) {
+                Exit-WithError "mutation '$($mu.name)': 'from' has no occurrence $($edit.nth) in $($mu.file): $($edit.from)"
+            }
+        }
+        elseif ($text.IndexOf([string]$edit.from, $first + 1, [System.StringComparison]::Ordinal) -ge 0) {
+            Exit-WithError "mutation '$($mu.name)': 'from' occurs more than once in $($mu.file): $($edit.from)" -NextAction 'extend the anchor with surrounding text until it is unique, or name the occurrence with "nth"'
         }
     }
     if ($mu.prepare -and -not (Test-Path -LiteralPath (Join-Path $wt ([string]$mu.prepare.script)))) {
@@ -136,13 +156,18 @@ function Invoke-Prepare($mu, [string]$phase) {
     return ($LASTEXITCODE -eq 0)
 }
 
-function Invoke-Run([string]$name) {
+function Invoke-Run([string]$name, $mu = $null) {
     if ($m.restartContainer) { & docker restart $m.restartContainer *> $null }
 
+    # a mutation may narrow the run to the tests that witness it, on the TFM / providers where they can fail
+    $runFilter    = if ($mu -and $mu.filter)    { $mu.filter }    else { $m.filter }
+    $runTfm       = if ($mu -and $mu.tfm)       { $mu.tfm }       else { $tfm }
+    $runProviders = if ($mu -and $mu.providers) { $mu.providers } else { $m.providers }
+
     $log  = Join-Path $logDir "mutation-$name.log"
-    $runArgs = @('-NoProfile', '-File', $runner, '-RepoRoot', $wt, '-Project', $project, '-Tfm', $tfm,
-        '-Configuration', $config, '-Filter', $m.filter, '-MaxFailures', '200', '-FailureLines', '4', '-LogPath', $log)
-    if ($m.providers) { $runArgs += @('-Provider', ((@($m.providers)) -join ',')) }
+    $runArgs = @('-NoProfile', '-File', $runner, '-RepoRoot', $wt, '-Project', $project, '-Tfm', $runTfm,
+        '-Configuration', $config, '-Filter', $runFilter, '-MaxFailures', '200', '-FailureLines', '4', '-LogPath', $log)
+    if ($runProviders) { $runArgs += @('-Provider', ((@($runProviders)) -join ',')) }
     if ($m.outputDetailed) { $runArgs += '-OutputDetailed' }
 
     $raw = & pwsh @runArgs 2>$null
@@ -181,11 +206,19 @@ foreach ($mu in $mutations) {
 
     try {
         $mutated = $text
-        foreach ($edit in Get-Edits $mu) { $mutated = $mutated.Replace([string]$edit.from, [string]$edit.to) }
+        foreach ($edit in Get-Edits $mu) {
+            if ($null -ne $edit.nth) {
+                $at      = Find-Occurrence $mutated ([string]$edit.from) ([int]$edit.nth)
+                $mutated = $mutated.Substring(0, $at) + [string]$edit.to + $mutated.Substring($at + ([string]$edit.from).Length)
+            }
+            else {
+                $mutated = $mutated.Replace([string]$edit.from, [string]$edit.to)
+            }
+        }
         [System.IO.File]::WriteAllText($path, $mutated, [System.Text.UTF8Encoding]::new($bom))
 
         if (Invoke-Prepare $mu 'mutated') {
-            $r = Invoke-Run $mu.name
+            $r = Invoke-Run $mu.name $mu
         }
         else {
             $r = [ordered]@{ name = $mu.name; prepareFailed = $true; buildFailed = $true; failedTests = @()

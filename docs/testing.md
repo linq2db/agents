@@ -879,6 +879,14 @@ Framework note: there is **no property-testing dependency in the repo today**. O
 
 ## Cross-provider gotchas for new tests
 
+### A test that needs a legacy code page goes red on net462 only
+
+Code pages outside the .NET Core built-ins (UTF-*, ASCII, Latin-1 / 28591 — so 936, 932, 950, 51932, 1252, …) load on net8+ only after something in the process calls `Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)`. Nothing in `Source/` or the test projects does, and no cached Npgsql (4.1–10.0) or FirebirdClient 10.3.4 assembly references `CodePagesEncodingProvider` (measured 2026-11-30). So on a net8+ PostgreSQL / Firebird run `Encoding.GetEncoding(936)` throws and the product's code-page path takes its fallback; .NET Framework loads every page natively. A test whose behaviour depends on such a page branches on whether it loads (`IdentifierCharset.FromCodePage(cp) != IdentifierCharset.Unknown`, as `IdentifierTests.TestAliasName_EucJpDatabase` does) and names **net462** as the leg its red side and mutants are observed on — a net10.0 run of the same test proves only the fallback. Don't register the provider from a test: it is process-wide and flips every later test's branch. FirebirdClient on net8+ cannot open a `charset=SJIS_0208` (or other non-Unicode) connection without it, so such a test is `#if NETFRAMEWORK` only. (#6556 A-7.)
+
+### The first source of a `from … from …` chain is aliased `t1`, whatever its range variable
+
+In `from a in t from b in t.Where(…) from c in …`, the later sources keep their range-variable names as SQL aliases, but the first is rendered `t1` (it sits inside the transparent identifier). A test that asserts an alias by name — a non-ASCII or charset witness — puts a plain `first` in that position and its witnesses after it. (#6556 TO-45: `あ` in first position read as `t1` and the assertion failed for the wrong reason.)
+
 ### Integer division is not truncating everywhere
 
 Access renders a C# `int / int` as its floating `/`: `TruncateDivide` (`AccessSqlExpressionConvertVisitor.cs`) is used only by internal lowerings, so `7 / 5 * 3` reads 4.2 there. A raw `"{0} / {1}"` template on DuckDB returns `DOUBLE`, which then fails as a bitwise operand. When division semantics are not what the test is about, give it operands that divide exactly, or skip the inexact case in the generator (#6427: the precedence matrix's `ExactDivisionVisitor`).

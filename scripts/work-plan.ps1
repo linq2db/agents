@@ -903,6 +903,21 @@ function Invoke-Validate {
             if ($dated.Success -and $dated.Groups[1].Value -ge '2026-11-03') { $errors += $msg } else { $warnings += $msg }
         }
 
+        # An amendment that cites an E-n with no P6 row: -Action reconcile is the only other check that sees it, and only
+        # after the edit landed (#6556: A-5 / A-6 cited E-24 for three files; reconcile flagged them at A-7). Errors from
+        # 2026-12-01.
+        $p6Ids = @($p6Lines | ForEach-Object { [regex]::Match($_, '^-\s+(?:\*\*)?(E-\d+)').Groups[1].Value } | Where-Object { $_ })
+        if ($p6Ids.Count -gt 0) {
+            foreach ($e in $entries) {
+                $unknown = @([regex]::Matches($e.text, '\bE-\d+\b') | ForEach-Object { $_.Value } | Sort-Object -Unique |
+                    Where-Object { $p6Ids -notcontains $_ })
+                if ($unknown.Count -eq 0) { continue }
+                $msg   = "P11 : $($e.id) cites $($unknown -join ', ') but P6 has no such row -- add the E-n row to P6; until then -Action reconcile reports its files as unplanned"
+                $dated = [regex]::Match($e.text, '\((\d{4}-\d{2}-\d{2})[,)]')
+                if ($dated.Success -and $dated.Groups[1].Value -ge '2026-12-01') { $errors += $msg } else { $warnings += $msg }
+            }
+        }
+
         # An amendment adding test edit-points owes the amend-mode step 4 record: the *Test layout* embed and a sweep
         # of the branch's test diff. #5943 rounds 2, 4 and 5 drew layout nits from amendment-added tests; by round 5
         # the step existed in the skill and still was not run, so its record is now checked.

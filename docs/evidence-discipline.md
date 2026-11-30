@@ -37,7 +37,7 @@ a single paragraph.
 
 ## Probes, instrumentation and controls
 
-**More than one mutant: run them through `.claude/scripts/mutation-run.ps1`**, not a hand-rolled loop — it takes a JSON manifest, runs the unmutated tree first and restores each file byte-exact. (#5772 SUG003 child: three hand-rolled runners in one session cost four re-runs — a `$args` splat, CRLF anchors, constant-condition compile errors, a broken summary.)
+**More than one mutant: run them through `.claude/scripts/mutation-run.ps1`**, not a hand-rolled loop — it takes a JSON manifest, runs the unmutated tree first and restores each file byte-exact. A mutation can carry its own `filter`, `tfm` and `providers` (run only its witnesses, on the leg where they can go red) and an `nth` for an anchor that occurs more than once - the two reasons the runner was bypassed before. (#5772 SUG003 child: three hand-rolled runners in one session cost four re-runs — a `$args` splat, CRLF anchors, constant-condition compile errors, a broken summary; #6556 A-7 hand-rolled a fourth for per-mutant filters / TFMs.)
 
 **A mutant that changes rendering stays green when the asserted context shares an options ID with an earlier one** — the query cache serves the first context's prepared SQL. Call `Query.ClearCaches()` before the asserted render, or give each context distinct options. (#5772 SUG003 child, TO-29(b): green until `ClearCaches` was added.)
 
