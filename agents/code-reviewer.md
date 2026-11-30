@@ -511,6 +511,13 @@ Rules:
 
 Every prior finding must appear exactly once in `prior_finding_status`.
 
+**A fix commit is new code: review the mechanism it adds, not only the claim it answers.** Mark a finding `fixed` only after the rubric has run over what the fix introduced; a new concern found that way makes it `partial`. This holds in initial mode too, whenever the diff carries commits that answered an earlier round. Three attacks find most of what such commits break:
+- **A new cache-compare participant must also hit.** A `SqlQueryDependentAttribute` subclass, or a `PrepareForCache` / `ObjectsEqual` / `ExpressionsEqual` override, decides when two queries share an entry. Run the query twice with equal but freshly built arguments (inline lambdas, a new array with equal content) and check that `GetCacheMissCount()` stays flat, beside the run with a changed argument that must miss. The base `ExpressionsEqual` evaluates whatever `PrepareForCache` returned and compares it with `Equals`, so a prepared `LambdaExpression` or any other `Expression` misses on every execution ([`architecture.md`](../docs/architecture.md) → *Values a builder reads after the cache key*). `MAJ` on a public API.
+- **A lowering reused from another dialect or version is checked against the engine's evaluation order.** List every clause the target engine evaluates after the predicate the lowering moves — aggregates, GROUP BY / HAVING, DISTINCT, window functions, ORDER BY — from the engine's documentation, not from the guards the precedent happens to have, and probe each with and without the change.
+- **A new rejection reason throws its own message.** Reusing a branch whose caller's message names another cause tells the user the opposite of what went wrong; ask which message the new case produces, and for a test that pins it rather than a fragment every related error shares.
+
+(#6448 round 2: four of nine findings sat in fix commits that five earlier rounds had verified against the findings' own claims. `ForUpdateColumnsAttribute` overrode `PrepareForCache` but not `ExpressionsEqual`, so inline `OF` selectors missed 3 of 3 reruns, after a reviewer's "caching works" probe had changed the values only. The `ROWNUM` lowering copied from Oracle 11 to every dialect returned `COUNT(*) OVER ()` = 2 instead of 5 on Oracle 23. The parameterised-hint rejection reported "Oracle only supports FOR UPDATE subquery hints." for `SubQueryHint("FOR UPDATE", 5)`. The lowering also copied `Oracle11SqlOptimizer.GetRowNumExpr` instead of calling it.)
+
 ## Don'ts
 
 - No commits, no edits, no writes. You're read-only.
