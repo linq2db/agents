@@ -287,10 +287,12 @@ if ($checkboxFlipJobs.Count -gt 0) {
                 # nested under a review note (`  - [ ] **MAJ001** — …`, #5913), so leading whitespace is kept.
                 $id      = [regex]::Escape($flip.findingId)
                 $done    = '(?m)^[ \t]*- \[' + [regex]::Escape($flip.mark) + '\] (\*\*)?' + $id + '(\*\*)?(?=\s|$)'
-                if ([regex]::IsMatch($body, $done)) { $skipped += $flip.findingId; continue }
-
                 $anchor  = '(?m)^(?<indent>[ \t]*)- \[ \] (?<id>(\*\*)?' + $id + '(\*\*)?)(?=\s|$)'
                 $count = ([regex]::Matches($body, $anchor)).Count
+
+                # The open box decides; the done form only explains a missing one. A ticked review note that starts
+                # with the same id (`- [x] MIN001 was measured …`) must not hide an open `- [ ] MIN001 —` (#6444).
+                if ($count -eq 0 -and [regex]::IsMatch($body, $done)) { $skipped += $flip.findingId; continue }
                 if ($count -ne 1) {
                     return [pscustomobject]@{ reviewId = $rid; ok = $false; error = "'- [ ] $($flip.findingId)' (bold or plain) occurs $count times; expected exactly once" }
                 }

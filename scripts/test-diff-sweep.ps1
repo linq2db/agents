@@ -142,6 +142,7 @@ Contract
   -Path  <path>    default 'Tests/'
   -IncludeWorkingTree  also sweep uncommitted changes (`git diff <Base>` instead of `<Base>...`) and untracked
                        files under -Path, every line counted as added; not with -Ref
+  -OutFile <path>  write the JSON there and print one line { ok, outFile, bytes }, as style-sweep.ps1 does
 
 Fixer for `chains` hits: `split-test-chains.ps1 -File <path> -Lines '<n,n,...>'` (read each hit first).
 
@@ -170,7 +171,8 @@ param(
 	[string]$Base = 'origin/master',
 	[string]$Ref,
 	[string]$Path = 'Tests/',
-	[switch]$IncludeWorkingTree
+	[switch]$IncludeWorkingTree,
+	[string]$OutFile
 )
 
 $global:ScriptBaseName = 'test-diff-sweep'
@@ -776,7 +778,9 @@ $issueFixtures = @($issueFixtures | Where-Object { $_ -match '(^|/)Issue\d+\w*Te
 # check 24: report a TestBase-less fixture only when the same file's added lines build their own connection
 $dbLessFixtures = @($fixtureNoBase.Values | Where-Object { $buildsConn.ContainsKey($_.file) } | Sort-Object file)
 
-[ordered]@{
+# work-plan.ps1 reads the category list by regex from the ordered hashtable below and the ConvertTo-Json that
+# closes it: keep that shape, and don't quote the shape in a comment above it.
+$json = [ordered]@{
 	base                 = $range
 	path                 = $Path
 	chains               = @($chains)
@@ -806,3 +810,14 @@ $dbLessFixtures = @($fixtureNoBase.Values | Where-Object { $buildsConn.ContainsK
 	oneLineQueries = @($oneLineQueries)
 	dbLessFixtures = @($dbLessFixtures)
 } | ConvertTo-Json -Depth 4
+
+if (-not $OutFile) {
+	$json
+	return
+}
+
+$full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutFile)
+$dir  = [System.IO.Path]::GetDirectoryName($full)
+if ($dir) { [void][System.IO.Directory]::CreateDirectory($dir) }
+[System.IO.File]::WriteAllText($full, $json, [System.Text.UTF8Encoding]::new($false))
+[ordered]@{ ok = $true; outFile = $full; bytes = ([System.IO.FileInfo]::new($full)).Length } | ConvertTo-Json -Compress
