@@ -286,6 +286,13 @@ new methods (`git diff HEAD^1 HEAD -U0 --output=<file> -- Tests/`, then `Grep` `
 and run them on the new configs. (#5956, 2026-11-10: 2 of #6203's 261 cases failed on LibRed — a bool parameter stored
 as -1, a DISTINCT sort-key flip.)
 
+**The mirror: a PR that adds a member to an `All<Family>` constant changes the gates of every open PR too.** Master's
+own gates get narrowed in that PR; an unmerged branch's gates cannot be, and turn red at its next master merge. Before
+merging such a PR, list open PRs whose diff names the constant (`gh pr list --repo linq2db/linq2db --state open --json
+number`, then `gh pr diff <n> --patch` and grep `TestProvName.All<Family>\b`) and leave a note on each. (#5956 → #6170:
+`AllAccess` gained the LibRed contexts, and 14 of #6170's `ThrowsCannotBeConverted(AllAccess)` refusal gates failed on
+LibRed, which runs those queries.)
+
 When syncing `origin/master` into a long-lived feature PR — or when merging a batch of sibling PRs one
 after another so each inherits the previous ones — these collisions recur:
 
