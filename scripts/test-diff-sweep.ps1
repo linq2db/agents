@@ -628,7 +628,9 @@ foreach ($l in $diff) {
 					if ($block) {
 						$above     = $block
 						$named     = @($providerFamilies.Keys | Where-Object { $attrArgs -match $_ })
-						$hasReason = $named.Count -eq 0 -or @($named | Where-Object { $block -match $providerFamilies[$_] }).Count -gt 0
+						# "independent of the provider" is a reason that names no family (#6444: 22 false hits)
+						$hasReason = $named.Count -eq 0 -or @($named | Where-Object { $block -match $providerFamilies[$_] }).Count -gt 0 -or
+							$block -match '(?i)independent of (the )?provider|provider[- ](independent|agnostic)'
 					}
 				}
 				$sets += [pscustomobject]@{

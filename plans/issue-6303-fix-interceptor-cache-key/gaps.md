@@ -123,3 +123,37 @@ There is no work plan on this branch (no-plan) and no P9 record. Each row names 
 - Per-stage interceptor contract, second time: round-1 SUG001 → round-4 SUG008; round 1's rule landed and was applied only to the changed stages.
 - #4266 coverage: round-1 MIN001 (snapshot by attribute type) and MIN005 (a reuse path that never runs the check) both sit in d3e730046's design.
 - Test-layout nits four rounds running; round 4's category existed since round 1 and surfaced only once the reviewer rubric changed.
+
+## Round 5 — reviewed HEAD 16c719c3cc17a0ba2df86646c8ba9f31eb99860e
+
+No work plan on the branch (no-plan), so no P9 record. Each row names the block a Tier L plan would have needed to carry the finding. Round delta `16c719c3c` (2026-11-30 20:08 UTC) answered round-4 MIN005, MIN007, SUG008 and NIT008; its `TryReuse` line (`Query{T}.cs:62`) is the round-4 MIN005 `suggestion` block applied verbatim. Posted as review 6121131498 (COMMENT).
+
+- **MIN008** (compiled hit checks the dependent value against the candidate's own build tree; a rebuild under an equal key serves `IN (1,0)` for {0,397}) — GAP-02 — the premise that a key match means the candidate's build-tree argument is the caller's argument was never probed: `CompiledTable.GetInfo` republishes `[new, ...old]` under an equal key and `MemoryCache.SetEntry` (`TryUpdate`) keeps the old key object; second class GAP-05: the `sameHash` arm (`CachingTests.cs:456-457`) never rebuilds under an existing key — — — preventable: partly (the round-4 MIN005 probe is the cheap version and passes; the rebuild sequence takes the key-object question)
+- **MIN009** (`IQueryExpressionInterceptor.cs:28-30` "insert per-instance values as parameters" is wrong for a keyed interceptor) — GAP-02 — advice stated for every interceptor holds only on the unkeyed side; a keyed QueryFilter rewrite is baked (`TableBuilder.cs:157-160`), contradicting the PR's own `IInterceptorCacheKey.cs:19-20`; second class GAP-05: the remark's only witness uses the unkeyed `PersonLimitInterceptor` — — — preventable: yes
+- **MIN010** (a compiled query ignores a changed extension-builder argument, `MaxOf(values)`, new list or in place) — GAP-03 — no P7 row for the readers of `CompareInfo.ComparisionFunctions`: the #6225 copy compare is read only by `Revalidate` (`Query.cs:135-142`) and the LINQ compare, while the compiled fast path (`Query{T}.cs:61-62`) got only `DependentValuesMatch`, one of `Revalidate`'s three checks; second class GAP-05: `ExtensionArgument_CollectionChangedInPlace` has no compiled arm — — — preventable: yes (one `Grep` of `ComparisionFunctions` readers; same hole as #5843 R2-2)
+- **SUG009** (`sameHash` arm discriminates only while `DependentArgumentValues.GetHashCode` keeps its constants) — GAP-10 — test-comment finding no design block carries; the collision pair came from the round-4 review's posted test without a note that it pins the formula — — — preventable: no
+
+### Aggregate
+
+4 findings, no plan. GAP-02 ×2, GAP-03 ×1, GAP-10 ×1. MIN008 and MIN010's in-place arms sit on a line the round-4 review wrote itself: its MIN005 `suggestion` was measured only on the reported shape, copied one of `Revalidate`'s three checks into the fast path, and never asked which object the check reads. The single change that would have prevented both: a reviewer-posted logic `suggestion` owes the same attack as a fix written during a walk, including the sibling path's full check set.
+
+### Recommended durable fixes
+
+1. Reviewer suggestion ×2 (MIN008, MIN010) → `docs/acting-on-findings.md` (attack a walk fix's own new condition), mirrored in `agents/code-reviewer.md`: a `suggestion` that changes logic is a fix written during a walk. When it adds a check to a path that skips a sibling path's checks, list the sibling's full check set (`Revalidate`: dynamic accessors, `ComparisionFunctions`, `DependentValuesMatch`) and cover each or name the one left out; state whether the check compares against the current call's argument or the candidate's build tree.
+2. GAP-02 + GAP-10 (MIN008, SUG009) → `docs/query-cache-mechanics.md` item 3 (round-4 text): a check behind the key compares with the current call's argument; probe it with a rebuild under an equal key as well as a single equal-hash mutation, since the cache keeps the first key object (`MemoryCache.SetEntry` → `TryUpdate`). A collision-pair test names the hash formula it pins, and the formula points back to the test.
+3. GAP-02 (MIN009) → `docs/code-design.md` (per-stage contract / opt-out docs): usage advice on an interface that has an opt-out or trust interface is stated per side, checked against the opt-out interface's own contract text, and backed by a test on each side.
+
+## Corpus trace — round 5
+
+- MIN008 · rule: `docs/acting-on-findings.md` (attack a walk fix's own new condition); `docs/query-cache-mechanics.md` item 3; `agents/code-reviewer.md` · why it did not fire: the fix was the round-4 review's own `suggestion`, measured on the reported shape only; the acting-on-findings rule reads as binding a fix we commit, not a suggestion we post; the query-cache-mechanics text landed in 45d9eb0, 13 minutes after 16c719c3c, and as worded prescribes the single equal-hash mutation this residual survives · correction: fixes 1 and 2 · recurs: round-4 MIN005 here; `plans/issue-6000-fix-nested-fromsql-cache/gaps.md` (each compiled-path fix closed its cell and the next review found the adjacent one)
+- MIN009 · rule: `docs/code-design.md` (per-stage contract; opt-out doc states its null meaning) · why it did not fire: it covers the call contract and the opt-out's meaning, not advice on the base interface; the remark answered a keyless-side cost (igor's SUG005); rounds 3 and 4 both missed it · correction: fix 3 · recurs: round-1 MIN002 / SUG001 (opt-out contract docs), round-1 GAP-05 one-side testing
+- MIN010 · rule: `agents/plan-critic.md` (shared construction does not show the result is read on that path; #5843 R2-2); `skills/work-plan/SKILL.md` (list every reuse path that returns before the new check) · why it did not fire: plan-time rules, no plan; round-4 MIN005 named only `DependentValuesMatch` · correction: fix 1 · recurs: `plans/issue-5843-compare-cache-constants-by-content/gaps.md` R2-2; round-4 MIN005 here
+- SUG009 · rule: none (`docs/testing.md` has no rule on tests coupled to a hash formula) · correction: fix 2 · recurs: —
+
+## Continuity — round 5
+
+- Review-fix residuals, second chain: round-4 MIN005 → round-5 MIN008 and MIN010 (in-place arms), all on the compiled `TryReuse` path. The first chain (round-1 MIN001 → round-3 SUG006 → round-4 MIN007) was author-written fixes; this one is review-written: 16c719c3c applied the round-4 `suggestion` verbatim.
+- MIN010's new-list arms repeat #5843 R2-2 (the compiled path builds `CompareInfo` but never reads it); that ledger's fix is plan-time only and could not fire on a plan-less branch.
+- Round 4's four corpus corrections landed (45d9eb0) after 16c719c3c; the `query-cache-mechanics.md` item-3 text is insufficient as worded — the `sameHash` arm satisfies it and MIN008 survives it.
+- MIN009 sits in 5ca356e27, covered by rounds 3 and 4: a reviewer-side miss across two rounds.
+- Round-4 MIN007, SUG008 and NIT008 landed without residual.
