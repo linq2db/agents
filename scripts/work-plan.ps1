@@ -1163,15 +1163,15 @@ function Invoke-Validate {
     }
 
     # A sweep record vouches only for the tree it ran on. #5708 round 5 NIT002: A-23's record said "on the final A-23
-    # tree", TO-56 was reworked and committed after it without a re-run, and two one-line chains shipped. Once the
-    # newest amendment is dated from 2026-11-28, when this check landed, a G-01 / conventions: sweep record names the
-    # swept commit as a backticked sha, and -Done fails when a branch commit touching a P6 Tests/ path is newer.
+    # tree", TO-56 was reworked and committed after it without a re-run, and two one-line chains shipped. A G-01 /
+    # conventions: sweep record names the swept commit as a backticked sha, and -Done fails when a branch commit
+    # touching a P6 Tests/ path is newer. Not date-gated: an idle plan resumed or reviewed later is where an unswept
+    # commit hides (#6170: A-4 dated 2026-11-05, its commit left unswept, NIT003 at review).
     $p11Fresh   = Get-Block -Blocks $blocks -Id 'P11'
     $newestDate = if ($null -ne $p11Fresh) {
         @([regex]::Matches(($p11Fresh.lines -join "`n"), '(?m)^-\s+(?:\*\*)?A-\d+\s*\((\d{4}-\d{2}-\d{2})') | ForEach-Object { $_.Groups[1].Value } | Sort-Object | Select-Object -Last 1)
     } else { $null }
-    if ($p6TestRows.Count -gt 0 -and $g01 -match 'test-diff-sweep' -and $null -ne $newestDate -and "$newestDate" -ge '2026-11-28' -and
-        $null -ne $foldIn -and -not $foldIn.missing) {
+    if ($p6TestRows.Count -gt 0 -and $g01 -match 'test-diff-sweep' -and $null -ne $foldIn -and -not $foldIn.missing) {
         $recTexts = @(@($g01 -split "`r?`n") | Where-Object { $_ -match 'test-diff-sweep' }) +
                     @($p11Fresh.lines | Where-Object { $_ -match '(?i)\bconventions:' -and $_ -match 'test-diff-sweep' })
         $sweptSha  = $null

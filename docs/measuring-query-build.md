@@ -23,6 +23,11 @@ linq2db.Benchmarks-Job-XXXXXX-1. No packages exist with this id in source(s): nu
 BDN generates a child project under `.build/bin/...` and restores it; the repo's build props and
 central package management apply to that generated directory and break the restore. Consequences:
 
+- **A per-class `[Config]` forcing `InProcessEmitToolchain`, run through the `bdn` verb
+  (`linq2db.Benchmarks.exe bdn --filter <pattern>`), works.** The verb runs each class's own config
+  rather than `Config.Instance`, so none of the four multi-runtime jobs is added. You get BDN statistics
+  plus `MemoryDiagnoser`, which reviewers ask for (#6158). Keep the manual runner for shapes where one
+  operation costs seconds.
 - **`--inProcess` does not replace the configured jobs, it adds one.** `Config.cs` registers four
   explicit jobs (net462 / net8 / net9 / net10), so `--inProcess` yields *five* — the in-process one
   measures fine while the other four fail to build, and the process exits non-zero (`0xE0434352`)

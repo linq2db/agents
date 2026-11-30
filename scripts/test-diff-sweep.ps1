@@ -70,7 +70,10 @@ letting through:
      column of the attribute member line next to it — code-design.md -> *Column-aligned formatting is
      intentional*. An attribute-only line stacked above a member is not part of the column. Measured: the same
      predicates fix 4 hits, the four a review raised; `origin/master~300...origin/master` 2, both real
-     (`MathFunctionTests.cs:1082`, `:1863`).
+     (`MathFunctionTests.cs:1082`, `:1863`). Also reported: two unpadded attribute member lines whose members
+     start on different columns while the block pads its member names (`Id    {`), the miss in #6448 NIT001.
+     Measured with it: `origin/pr/6448` 2 hits (NIT001 and `OracleForUpdateExecutionTests.cs:22`, members two
+     columns apart); `origin/master~300...origin/master` 30, so read each.
  14. `issueFixtureFiles`: a per-issue `Issue<N>Tests.cs` fixture file the branch adds (or moves into that name) -
      test-review-checklist.md -> *A new or extended per-issue `Issue<N>Tests.cs` fixture*. Check 11 flags the
      `Issue<N>` members inside it, not the file itself. (#6057 MIN001.)
@@ -103,6 +106,17 @@ letting through:
      covers, since a gate on a provider never run is a guess - testing.md -> *A new test in an existing fixture copies
      its sibling's capability idioms*. (#5708 round 6: TO-59's default `[ThrowsRequiresCorrelatedSubquery]`, run on
      SQLite / DuckDB only, failed six ClickHouse contexts.)
+ 22. `continuationChains`: an added continuation line (`\t.Where(…)`) carrying a second call at statement level, or a
+     call followed by a property hop (`.ToSqlQuery().Sql;`) - testing.md -> *Test layout*, rule 1; check 1 skips
+     continuation lines. (#6448 NIT003 / NIT004.) Measured: `origin/pr/6448` 6 hits, the six the review raised;
+     `origin/master~300...origin/master` 136, fluent-mapping builders (`.Property(…).HasColumnName(…)`) among them.
+ 23. `oneLineQueries`: a query-syntax `join` or second `from` on the line of its `from` - testing.md -> *Test layout*,
+     rule 2. (#6448 NIT005.) Measured: `origin/pr/6448` 2 hits, the two; `origin/master~300...origin/master` 15.
+ 24. `dbLessFixtures`: an added `Tests/Linq/` `[TestFixture]` class that does not derive `TestBase` while the same
+     file's added lines build their own connection (`new DataConnection(`, `UseConnectionString(`) - testing.md ->
+     *A provider-specific SQL test goes in that provider's `TestBase` fixture*. (#6448 MIN001.) Measured:
+     `origin/pr/6448` 1 hit, `OracleForUpdateTests`; `origin/master~300...origin/master` 1, a false positive
+     (`IdentityStoreVariantTests` derives `TestBase` through `IdentityTestData`), so read each.
 
 Why this script exists
 ----------------------
@@ -147,7 +161,7 @@ unanchoredAssertionGates: [{file, line, errorMessage}], narrowedContinuations: [
 cacheMissOutsideQueryCacheTest: [{file, line, test, text}], handDuplicatedAreEqual: [{file, line, text}],
 invisibleChars: [{file, line, codepoint}], issueNamedMembers: [{file, line, name}], localModels: [{file, line, name, columns}],
 attributePadding: [{file, line, text, column, neighbourColumn}], issueFixtureFiles: [{file}],
-shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}], trailingWhitespace: [{file, line, text}], keylessLocalTables: [{file, line, name}], throwsGates: [{file, line, attribute, text}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
+shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}], trailingWhitespace: [{file, line, text}], keylessLocalTables: [{file, line, name}], throwsGates: [{file, line, attribute, text}], continuationChains: [{file, line, text}], oneLineQueries: [{file, line, text}], dbLessFixtures: [{file, line, name}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
 sweep product code for a raw U+FEFF / U+FFFD / control character a diff renders as nothing (#5991 NIT008).
 #>
 
@@ -209,6 +223,12 @@ $spacing     = @()
 $tracing     = @()
 $trailing    = @()
 $throwsGates = @()
+$contChains  = @()
+$oneLineQueries = @()
+# check 24: added `[TestFixture]` classes not deriving TestBase, by file, and the files whose added lines build a connection
+$fixtureNoBase = @{}
+$buildsConn    = @{}
+$pendingFixture = $null
 # check 18: an added `UseTracing(` callback still looking for its `DefaultOnTraceConnection(` forward
 $pendingTrace = $null
 $localModels = @()
@@ -469,6 +489,40 @@ foreach ($l in $diff) {
 			if ($reported) { $lastPadHit = $line }
 			$pendingPad = [pscustomobject]@{ file = $file; line = $line; text = $text.Trim(); column = $close; tabs = (Get-Tabs $text); reported = ($reported -or $prevOpen -ge 0) }
 		}
+		# check 13, unpadded: neither attribute is padded, but the member names after them are (`Id    {`), so the
+		# block is column-aligned and the `]` columns must agree too (#6448 NIT001)
+		elseif ($file -match '\.cs$' -and ($close13 = Get-AttributeClose $text) -ge 0 -and $text.Substring($close13 + 1) -match '^\s*(?:public|private|protected|internal)\b') {
+			$prev = Get-PreviousLine
+			if ($null -ne $prev -and $prev -notmatch '^\t*\[[A-Z][^\[\]]*?\s+\]\s*\S') {
+				$prevClose = Get-AttributeClose $prev
+				# padding after the `]` (`[Column]          public int Value`) aligns the members too, so compare where they start
+				$start     = $close13 + 1 + ([regex]::Match($text.Substring($close13 + 1), '^\s*')).Length
+				$prevStart = if ($prevClose -ge 0) { $prevClose + 1 + ([regex]::Match($prev.Substring($prevClose + 1), '^\s*')).Length } else { -1 }
+				if ($prevClose -ge 0 -and $prevStart -ne $start -and (Get-Tabs $prev) -eq (Get-Tabs $text) -and $lastPadHit -ne $line - 1 -and
+					($text.Substring($close13 + 1) -match '\S {2,}\S' -or $prev.Substring($prevClose + 1) -match '\S {2,}\S')) {
+					$padding += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim(); column = $close13; neighbourColumn = $prevClose }
+					$lastPadHit = $line
+				}
+			}
+		}
+
+		# check 23: a query-syntax `join` (or a second `from`) on the line of its `from` - testing.md -> Test layout, rule 2
+		if ($file -match '\.cs$' -and $text -notmatch '^\s*//' -and $text -match '\bfrom\s+\w+\s+in\b.*\b(?:join|from)\s+\w+\s+in\b') {
+			$oneLineQueries += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+		}
+
+		# check 24: a `[TestFixture]` class with no TestBase base type, and a connection built on an added line of the same file
+		if ($file -match '^Tests/Linq/.*\.cs$' -and $text -notmatch '^\s*//') {
+			# the first class after `[TestFixture]` is the fixture; a nested entity class below it is not
+			if ($text -match '\[\s*TestFixture\b') { $pendingFixture = $file }
+			elseif ($pendingFixture -eq $file -and $text -match '^\s*(?:(?:public|internal|sealed|static|partial|abstract)\s+)*class\s+(?<name>\w+)') {
+				if ($text -notmatch '\bTestBase\b' -and -not $fixtureNoBase.ContainsKey($file)) {
+					$fixtureNoBase[$file] = [pscustomobject]@{ file = $file; line = $line; name = $Matches['name'] }
+				}
+				$pendingFixture = $null
+			}
+			if ($text -match '\bnew\s+DataConnection\s*\(|\bUseConnectionString\s*\(') { $buildsConn[$file] = $true }
+		}
 
 		if ($file -match '\.cs$' -and $text -notmatch '^\s*//') {
 			if (-not $addedByFile.ContainsKey($file)) { $addedByFile[$file] = [System.Collections.Generic.List[object]]::new() }
@@ -529,6 +583,16 @@ foreach ($l in $diff) {
 		if ((Remove-Operands $text) -match $chainPattern -and $text -notmatch '^\s*\.' -and $text -notmatch '^\s*//') {
 			$hit = [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
 			if (@(Get-ChainDepths $text | Where-Object { $_ -le 0 }).Count -gt 0) { $chains += $hit } else { $nested += $hit }
+		}
+
+		# check 22: a continuation line carrying more than one call, or a call and a property hop
+		# (`.Where(…).AsOracle().ForUpdateNoWaitHint();`, `.ToSqlQuery().Sql;`) - the `^\s*\.` lines skipped above (#6448 NIT003/NIT004)
+		if ($file -match '\.cs$' -and $text -match '^\s*\.' -and $text -notmatch '^\s*//') {
+			$cont = Remove-Operands $text
+			$hop  = [regex]::Replace($cont, '"(?:[^"\\]|\\.)*"', '""') -match '\)\s*\.\s*[A-Z]\w*\s*[;,)]?\s*$'
+			if (@(Get-ChainDepths $text | Where-Object { $_ -le 0 }).Count -gt 0 -or $hop) {
+				$contChains += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+			}
 		}
 
 		# a chain continuation: one tab past a receiver line, at most one past a continuation above it
@@ -709,6 +773,9 @@ $issueFixtures = @(git -C $Repo diff --name-only --no-renames --diff-filter=A $r
 if ($IncludeWorkingTree) { $issueFixtures += @(git -C $Repo ls-files --others --exclude-standard -- $Path) }
 $issueFixtures = @($issueFixtures | Where-Object { $_ -match '(^|/)Issue\d+\w*Tests\.(cs|vb|fs)$' } | ForEach-Object { [pscustomobject]@{ file = $_ } })
 
+# check 24: report a TestBase-less fixture only when the same file's added lines build their own connection
+$dbLessFixtures = @($fixtureNoBase.Values | Where-Object { $buildsConn.ContainsKey($_.file) } | Sort-Object file)
+
 [ordered]@{
 	base                 = $range
 	path                 = $Path
@@ -735,4 +802,7 @@ $issueFixtures = @($issueFixtures | Where-Object { $_ -match '(^|/)Issue\d+\w*Te
 	trailingWhitespace = @($trailing)
 	keylessLocalTables = @($keylessTables)
 	throwsGates = @($throwsGates)
+	continuationChains = @($contChains)
+	oneLineQueries = @($oneLineQueries)
+	dbLessFixtures = @($dbLessFixtures)
 } | ConvertTo-Json -Depth 4

@@ -4,6 +4,14 @@ Approaches tried on this codebase and abandoned — a disproven hypothesis, a re
 
 Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-areas.md) — `Grep` it, don't `Read` it), then **Tried:** / **Failed because:** / **Don't re-attempt:**, and the issue / PR it came from. An entry is a codebase fact, so it belongs here rather than in per-user auto-memory, which no other contributor or agent can read. Delete an entry when the constraint it records goes away (a driver fix, an engine change), naming the change in the commit.
 
+## EXPR-TRANS: keying an `Equals(object)` rewrite on the receiver's `Convert` shape in `TryConvertPredicate`
+
+**Tried:** converting a boxed enum argument only where `TryGetRegisteredEnumCast(node.Object)` sees the receiver as `(E)column`, as the reviewer suggested for #6277 MIN002.
+
+**Failed because:** a projected receiver reaches `TryConvertPredicate` unexpanded. In `Select(p => new { Gender = (ApiGender)p.Gender }).Where(p => p.Gender.Equals(obj))`, `node.Object` is the anonymous-type member typed `ApiGender`, and its cast appears only after `Visit`, inside `ConvertCompareExpression`. The direct shape matches; the projected one, the issue's own, does not.
+
+**Don't re-attempt:** a shape match on the `Equals` receiver. Key on its static type and the mapping schema (`AsRegisteredEnumValue`: `E` registered onto another enum, so the value is compared as an `E?`), or decide after the operands are visited. (#6277, `783cf45a2`, 2026-11-30.)
+
 ## SQL-PROVIDER: detecting a per-database fact (identifier charset) while SQL is built
 
 **Tried:** resolving the database charset that decides alias characters and byte counts at aliasing time — inside `DataConnection.QueryRunner.GetCommand` / `ScenarioCommandRenderer.PrepareStructure`, opening the context's connection on a cache miss and caching the answer per connection string.
