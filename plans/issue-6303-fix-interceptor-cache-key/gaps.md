@@ -53,3 +53,36 @@ None of the three #6314-ledger durable fixes landed (fix 1: no "extension point'
 - SUG004 · rule: `docs/work-plan.md:164`; `definition-of-done.md:28` (body claims checked against code — wording, not test coverage) · why not: no plan; no rule asks for a test of a cost claim on a built-in implementer · correction: durable fix 1 · recurs: —
 - NIT001/NIT002/NIT003 · rule: `docs/testing.md:655`, `:703`, `:641`; `definition-of-done.md:11` · why not: sweep reports 26 chains + 14 nested at head, so not run or not acted on; unknown whether the author's session loaded this corpus; `#region`, one-line query syntax and nested site 1941 have no detector · correction (optional): `test-diff-sweep.ps1` category for an added `#region` under `Tests/` · recurs: fix-6303-interceptor-cache/gaps.md:15; issue-v6-regression-long-alias/gaps.md:52
 - goal-level rescope · rule: `AGENTS.md:72`; `skills/work-plan/SKILL.md:93` · why not: no plan · correction: none new · recurs: —
+
+## Round 3 — reviewed HEAD 679bde314118a0cab1b2d04b99547584326f60b8
+
+Fresh pass after round 2 (MaceWindu, `de1da5b39`, no ledger written) and igor-tkachev's two agentic rounds (MIN004, SUG005, both fixed). No work plan on this branch (no-plan); no P9 record. Posted as review 6114230991 (COMMENT).
+
+- **SUG006** (EF Core default interceptor keyed only on the exact `LinqToDBForEFToolsImplDefault` type) — GAP-02 — unprobed assumption at `LinqToDBForEFToolsDataConnection.cs:58-59` ("a custom implementation may depend on more"), encoded as `Implementation.GetType() == typeof(LinqToDBForEFToolsImplDefault)` at `:108` (9b64cb882); `ImplDefault.TransformExpression` calls back into no `Implementation` member; second class GAP-03: df9b62021 fixed round-1 MIN001's identical exact-type override test in `ExpressionCacheManager.cs` (`HasCustomObjectsEqual`) without sweeping the branch's other `GetType() == typeof(` site — — — preventable: partly (deliberate perf/safety trade a plan could have adjudicated into P10)
+- **SUG007** (`QueryCache` value `Query<T>` → `Query<T>[]` while `entry.Size` stays 1) — GAP-01 — P2 never stated that `SizeLimit` (1000) bounds cached queries per `T`, so the cardinality change at `CompiledTable{T}.cs:125-137` (4e31bbd90) had no criterion to break; second class GAP-03: P7 needed a row for the entry's size/eviction accounting when a cache value goes from one item to many — — — preventable: partly (no corpus rule names the bound)
+- **NIT005** (`QueryCacheCompareInfo.cs:38` `_more` one column short) — GAP-07 — rule exists (`code-design.md:497-499`, `definition-of-done.md:25`); the author-side `style-sweep.ps1` (`definition-of-done.md:28`) landed in 9b69ddb on 2026-11-28, after 4e31bbd90 (2026-11-20); reviewer-side styleScan flagged it this round — G-09 — preventable: partly
+- **NIT006** (`[Values(ExpressionKind…)]` lines one column short at `InterceptorsTests.cs:1754`, 1874, 2045, 2261, 2289, 2318, 2649) — GAP-07 — same chain as NIT005; lines from 43012f224, 9b64cb882, df9b62021, all before `style-sweep.ps1`; styleScan flags 6 of 7, missing `:2318` because `Get-BlockMisalignment` skips blocks under 3 lines (`_shared.ps1:385`) — G-09 — preventable: partly (6 of 7 detectable today)
+- **NIT007** (`CachingTests.cs:486` one-line chain added by 5ca356e27) — GAP-08 — the `test-diff-sweep.ps1` gate (`definition-of-done.md:11`) binds plan or not and existed when the line was written (2255788, 2026-10-19); its chain pattern matches the line; the same round hand-fixed round-2 NIT004 (`BothChains`) without re-running the sweep — G-01 — preventable: yes
+
+### Aggregate
+
+5 findings, no plan. 2 (SUG006, SUG007) trace to blocks a Tier M/L plan would have required: a P4 probe / the `skills/work-plan/SKILL.md:140` override rule's TO-n, and a P2 cache-bound criterion. 3 (NIT005–NIT007) trace to mechanical DoD sweeps that bind plan-less branches; only the chain sweep existed when its line was written.
+
+### Continuity
+
+- Test/source layout is the third round running: round 1 NIT001–NIT003 (GAP-08), round 2 NIT004, round 3 NIT005–NIT007. Each round's fixes were made by hand per cited site; the sweep was never run over the new delta. Round 1 recorded it as unknown whether the author's session loads this corpus, so author-side rules may not reach this author.
+- SUG006 is round-1 MIN001's shape (exact runtime-type test as override detection) at a sibling site. MIN001's fix applied the round-1 correction (`SKILL.md:137` → now `:140`) to one site only.
+- None of round 1's three recommended durable fixes is needed for this round's findings; their status is unchanged.
+
+### Recommended durable fixes
+
+- GAP-07/GAP-08 ×3 (NIT005, NIT006, NIT007) → run `test-diff-sweep.ps1` (`chains`, `nestedChains`) and `style-sweep.ps1` (`misaligned_column`) as a non-blocking linq2db PR check on added lines, since a plan-less branch whose author doesn't load the corpus never runs them (linq2db commit + corpus); and in `scripts/_shared.ps1:385` flag a 2-line block where one line is off by one column.
+- GAP-02/GAP-03 ×1 (SUG006) → `docs/acting-on-findings.md`, mirrored in `code-reviewer.md`'s finding guidance: a fix for a code-pattern finding greps the diff for the pattern and fixes every site in the same commit; a reviewer raising one lists every site.
+- GAP-01 ×1 (SUG007) → `agents/plan-critic.md` vector and a `skills/work-plan/SKILL.md` scout-brief line: when an edit changes a cache entry's value from one item to many, P2 states the cache's memory bound and P7 lists the entry's `Size` / eviction accounting.
+
+## Corpus trace — round 3
+
+- SUG006 · rule: `skills/work-plan/SKILL.md:140` (detect an override by the overridden member; no-override user subclass gets a TO-n) · why not: plan-time rule, branch has no plan; MIN001's fix applied it to one site and no rule asks a finding's fix to sweep for siblings; rounds 1–2 did not raise `:108` either · correction: `docs/acting-on-findings.md` pattern-sweep rule · recurs: this ledger's round-1 MIN001; #6003 round 2
+- SUG007 · rule: none (no corpus text mentions `SizeLimit`, `entry.Size` or cache-entry cardinality) · why not: no rule · correction: `agents/plan-critic.md` cardinality vector · recurs: —
+- NIT005/NIT006 · rule: `docs/code-design.md:497-499`; `definition-of-done.md:25`, `:28` · why not: author-side sweep landed after the lines; 2-line blocks undetected; reviewer styleScan likely listed most lines at round 1 and they were not raised (unverified) · correction: durable fix 1 · recurs: #6299 NIT001–NIT004
+- NIT007 · rule: `docs/testing.md:687`; `definition-of-done.md:11`; `.github/copilot-instructions.md:41` · why not: sweep not run over 5ca356e27; corpus reach to the author unknown · correction: durable fix 1 · recurs: round-1 NIT001–NIT003, round-2 NIT004
