@@ -353,7 +353,11 @@ and on full runs NUnit's result string ran out of address space (`OutOfMemoryExc
 `TestEventDispatcher` / `XmlNode.OuterXml`). Published with `-a x64`, the exe is `Amd64` with no
 `Requires32Bit`. #5614 read the label the other way round and retracted a correct analysis.
 
-The Access legs still run x86 by design, and their .NET 11 suite's end-of-run result string (`TNode.get_OuterXml` / `MakeTestRunResult`, built in memory from every test's output) sits at the edge of the address space: a branch that adds tests or test output can push a leg over intermittently (one Access leg OOM-ing on every retry, its siblings passing on a rerun). Read it as headroom, not as a defect of the branch, unless one test's output is itself huge.
+The Access legs still run x86 by design. At the end of the run NUnit builds the result report in memory: `TestResult.ToXml` → `Output.ToString()` for each test, then `TNode.OuterXml` for the whole report. Those are large contiguous allocations, and a 32-bit process (the CI apphost is not large-address-aware) cannot always get them. Private bytes stay at 280–430 MB, so this is address-space fragmentation, not memory pressure.
+
+The main contributor was one test's output. `Host.CreateDefaultBuilder()` / `WebHost.CreateDefaultBuilder()` add a Console logger at Information level. NUnit redirects `Console` into the current test's output, and the logger's background thread inherits the `ExecutionContext` of whichever test lazily started the in-process remote host. Every gRPC request logged for the rest of the run was therefore appended to that one finished test's output: `DataConnectionTests.CustomMappingSchemaCaching("Access.Jet.OleDb.LinqService")` reached 45 MB (22.6M chars) by the end of a net11.0 x86 run. #6565 fixed it with `.ConfigureLogging(logging => logging.ClearProviders())` on the gRPC, HTTP and SignalR test hosts. **Any new in-process host under `Tests/` must clear its logging providers.**
+
+If the OOM comes back, collect a gcdump late in the run (`dotnet-gcdump collect -p <pid>`) and look for a long `StringBuilder` chain retained by `SyncTextWriter` ← `TestExecutionContext` before you put it down to headroom. For a full dump of the x86 process, use x86 `dotnet-dump` (`"C:\Program Files (x86)\dotnet\dotnet.exe" --roll-forward Major <dotnet-dump.dll> collect`); an x64 `dotnet-dump` writes a WOW64 dump that ClrMD cannot read.
 
 ## `ToListAsync` needs `using LinqToDB.Async`
 
