@@ -311,6 +311,15 @@ function Get-LineAbove {
 	return ''
 }
 
+# whether the nearest preceding non-blank line is an attribute (`[Test]`): Get-LineAbove's comment then sits above them
+function Test-AttributeDirectlyAbove {
+	for ($i = $recent.Count - 1; $i -ge 0; $i--) {
+		$t = ($recent[$i] -replace '^[+ ]', '').Trim()
+		if ($t) { return $t -match '^\[' }
+	}
+	return $false
+}
+
 # For an attribute on a parameter line (`public void T(` / `[DataSources(…)] string context)`): the comment lines above
 # the method's attributes, past its opening line. #6285: Get-LineAbove returned the signature for all seven such tests.
 function Get-CommentAboveSignature {
@@ -629,6 +638,18 @@ foreach ($l in $diff) {
 						$above     = $block
 						$named     = @($providerFamilies.Keys | Where-Object { $attrArgs -match $_ })
 						# "independent of the provider" is a reason that names no family (#6444: 22 false hits)
+						$hasReason = $named.Count -eq 0 -or @($named | Where-Object { $block -match $providerFamilies[$_] }).Count -gt 0 -or
+							$block -match '(?i)independent of (the )?provider|provider[- ](independent|agnostic)'
+					}
+				}
+				# A one-line signature under [Test] with an exclusion: the comment above the attributes describes the test the
+				# same way, so the same family check applies. #6342: two exclusions passed on a mechanism comment naming no
+				# provider. Not for [IncludeDataSources]: a whitelist's reason is usually the feature, which names no family.
+				elseif ($hasReason -and $attribute -match '^\[DataSources' -and $text -match '^\s*(public|internal|protected|private)\b' -and (Test-AttributeDirectlyAbove)) {
+					$block = (Get-CommentAboveSignature | Where-Object { $_ -notmatch '^///' }) -join ' '
+					if ($block) {
+						$above     = $block
+						$named     = @($providerFamilies.Keys | Where-Object { $attrArgs -match $_ })
 						$hasReason = $named.Count -eq 0 -or @($named | Where-Object { $block -match $providerFamilies[$_] }).Count -gt 0 -or
 							$block -match '(?i)independent of (the )?provider|provider[- ](independent|agnostic)'
 					}

@@ -21,3 +21,37 @@ No plan on this branch (external author, `no-plan` flag): no `plan.md`, no `P9` 
 ## Aggregate
 
 6 findings, none GAP-10. GAP-07 leads (4: MAJ002, NIT001, NIT002, NIT003). 5 of 6 sit in review-response commit 31ce5e1797, which adopted the reviewer's suggested tests verbatim (keyless model, `AreEqual` form), extended them with range arms, and got neither the house-rule sweep nor the first round's provider set. MIN001 (GAP-02) stands alone.
+
+## Round 2 — reviewed HEAD dc93e5d22
+
+No plan (external author). Each row names the block a Tier M plan would have needed. All six findings were fixed by the reviewer in 6a64a2b64, 2f91d67e1, 264a64bca after measurement on Access (ACE ODBC/OLE DB, LibRed Mdb/Accdb), SQLite.MS, DuckDB and Oracle.11.Managed.
+
+- **MIN002** (RIGHT/FULL JOIN tests exclude `AllAccess` with no measured failure) — GAP-02 — needed a `P4` row "does Access reject a RIGHT/FULL join inside an outer-joined derived table? probe ACE ODBC, ACE OleDb, Jet, LibRed" and `P8` `TO-n` `providers:` scopes citing a measured red per exclusion; only Access.Ace.Odbc was run, LibRed never, and the RIGHT JOIN tests pass on all Access. Second class GAP-08: the sweep counts a describing comment above `[Test]` as a reason without a provider-family check, so `:911`/`:993` passed. — G-01 — preventable: yes
+- **SUG001** (`OuterJoinedSiblingProjectionWithoutAnyMarker` excludes Access + Oracle 11 for a silent wrong result instead of `[ActiveIssue]`; "Not covered" cites no issues) — GAP-01 — needed a `P3` "not covered" row per remaining wrong-result case citing its issue, and the `TO-n` gate shape `[ActiveIssue(6534, Configurations = …)]`. #6534 / #6539 were filed 2026-11-29, before the last test commit, and wired into neither the test nor the body. — — — preventable: yes
+- **SUG002** (`SelectManyOverCorrelatedFromlessUnionKeepsEachBranchValue` limited to `WithApplyJoin`; non-APPLY refusal unpinned) — GAP-01 — needed a `P3` user-visible-delta row "on non-APPLY providers this shape now throws where master returned wrong rows", from which a `TO-n` declares the refusal. Second class GAP-05 (no `TO-n` reached the non-APPLY path). `testing.md:634` postdates the test's commits. — — — preventable: yes
+- **NIT005** (`ConcatUnionTests.cs:3217` hand-written expected without the sibling's reason line) — GAP-08 — the sweep's `handDuplicatedAreEqual` lists `:3222` at HEAD; `definition-of-done.md:11` requires the sweep before a push touching `Tests/`, and ff6192e70 tidied the fixture without it. Second class GAP-07. — G-01 — preventable: yes
+- **NIT006** (`OverCte` / `OverValues` hand-written `AreEqual` without reason; `OverValues` can use `AssertQuery`) — GAP-08 — the sweep listed `JoinOptimizeTests.cs:1098`, `:1109`, `:1147`, `:1212`, `:1223` at HEAD; ff6192e70 converted only the instances round 1's NIT003 named and never swept the class (`acting-on-findings.md:39`). — G-01 — preventable: yes
+- **NIT007** (`UpdateFromTests.Row.cs:579-580` provider set copied without the sibling's reason line) — GAP-07 — needed a `P8` conventions line embedding `testing.md:632`, `:648`; the sweep reported `:580` as reasoned because the describing comment above `[Test]` counts without a family check. — — — preventable: partly
+
+## Corpus trace (round 2)
+
+- MIN002 · rule: `testing.md:632`; `definition-of-done.md:12`; `rubric-tests.md:84`, `:88` · why it did not fire: external author, no plan; the sweep's reason check (`test-diff-sweep.ps1:623`) accepts a describing comment above `[Test]` with no provider-family check (dc2e66c added that check for multi-line signatures only) · correction: fix 1 · recurs: #6186; #6285, #6441
+- SUG001 · rule: none for this shape (`testing.md:684` covers a waiver's issue reference, not an exclusion) · why it did not fire: the exclusion carries an honest reason line, which satisfies the sweep and the reason rules · correction: fix 2 · recurs: #5959 (`testing.md:684`, Sybase silent truncation → #6050)
+- SUG002 · rule: `testing.md:634` (2026-11-22, postdates the test); `work-plan.md:80` (plan-time only) · why it did not fire: the body describes only APPLY providers, so the non-APPLY outcome was never named · correction: fix 2 · recurs: #6111 round 3 SUG007
+- NIT005 · rule: `testing.md:762`, `:766`; check 9 (`handDuplicatedAreEqual`, locals form since d54a975) · why it did not fire: the author's later fixture edit did not re-run the sweep · correction: fix 3 · recurs: round 1 NIT003
+- NIT006 · rule: `testing.md:762`; `acting-on-findings.md:39` · why it did not fire: round 1 named instances; the response fixed those and left the rest of the class · correction: fix 3 · recurs: round 1 NIT003; #5969 round 4 NIT007
+- NIT007 · rule: `testing.md:632`, `:648` · why it did not fire: the sweep counts the describing comment as a reason (`test-diff-sweep.ps1:623`) · correction: fix 1 · recurs: #6285; `plans/issue-6303-fix-interceptor-cache-key/gaps.md:98`
+
+Proposed corrections:
+1. `scripts/test-diff-sweep.ps1` check 2 (`:621-635`): apply the provider-family test whenever the reason comment came from above `[Test]` (`Get-LineAbove` skipped attribute lines), not only for multi-line signatures; update `testing.md:632`'s sentence that the sweep "counts any `//` line above as a reason". Applied to `[DataSources(...)]` exclusions only: extended to `[IncludeDataSources]` as well, it added 176 hits over 150 master commits, most of them feature reasons that name no family. So NIT007 (`UpdateFromTests.Row.cs:580`, an `[IncludeDataSources]`) stays outside the sweep.
+2. `docs/testing.md` next to `:634` (mirror in `review-rubric/rubric-tests.md` after `:88`): a provider excluded because it returns a wrong value (as on master) is gated `[ActiveIssue(<issue>, Configurations = …)]`, not excluded; a provider the change moves from wrong rows to a refusal declares the refusal; each "Not covered" item in a PR body cites its issue.
+3. `skills/review-pr/SKILL.md` (finding from a sweep category): list every hit of that category at HEAD by `file:line`, not examples.
+
+## Aggregate (round 2)
+
+6 findings, none GAP-10: GAP-01 ×2, GAP-08 ×2, GAP-02 ×1, GAP-07 ×1. 4 of 6 trace to plan blocks (a `P4` driver probe, two `P3` delta / not-covered rows, a `P8` conventions line); 2 to the `G-01` sweep, which binds plan-less branches. The thread through all six: provider-scope and expected-side claims in tests never measured beyond SQLite.MS, Access.Ace.Odbc and Oracle 11.
+
+## Continuity
+
+- Round 1 NIT003 (hand-written `AreEqual` without reason) recurs as NIT005 and NIT006. Its fix (ff6192e70) was applied to the named instances only; the class was not swept. Correction 3 targets that.
+- Round 1's correction "a review-response commit runs `test-diff-sweep.ps1`" landed (`acting-on-findings.md:39`) but did not reach this external author: author-side rules do not bind a contributor whose session does not load the corpus. The reviewer-side corrections (1, 3) are the ones that can.
