@@ -279,6 +279,13 @@ compares the *pushed* head, so a branch merged with master locally but not yet p
 pushing is then the whole fix. (#5707: the PR showed conflicts while the local branch was 158 commits ahead of
 the pushed one and 0 behind master.)
 
+**After resolving one conflicted file, list what is still unmerged before building or committing:**
+`git diff --name-only --diff-filter=U`. The merge output names every conflict, but the one you went to resolve is
+rarely the only one; `PublicAPI.Unshipped.txt` conflicts alongside almost any branch that adds API. A build
+launched on the half-resolved tree compiles conflict markers, and the commit refuses with "unresolved conflict".
+(#6110, 2026-12-01: `SqlServerFunctionsTests.cs` resolved and a test run launched while `PublicAPI.Unshipped.txt`
+still held markers.)
+
 **After merging master into a branch that adds a provider to an existing group, run the tests the merge brought in on
 the new provider before pushing.** Master's new tests were written against the group's old members; on this branch an
 `IncludeDataSources(AllAccess)` test also runs on `Access.LibRed.*`, which nobody on master could run. List the merge's

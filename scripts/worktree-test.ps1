@@ -101,6 +101,12 @@ Input (named parameters):
                            just wrote: the summary counts alone cannot show that the
                            new test was among them. A comma-separated string is split,
                            since -File delivers `-ExpectTests A,B` as one element.
+                           With -PerProvider the list is checked on every provider, so
+                           a test whose data-source attribute leaves a provider out
+                           (`IncludeDataSources(AllSQLite)` on a DuckDB leg) is
+                           `missingTests` there and fails a run whose tests all passed:
+                           name only tests every requested provider runs, or split the
+                           call. (#5708 A-27.)
   -LinqToDBAsset <tfm>     optional; `netstandard2.0` only. Runs the tests against
                            linq2db's netstandard2.0 code paths: the asset a modern-
                            runtime app loads once its runtime's TFM is dropped, or

@@ -350,6 +350,8 @@ While the header reads *approval void*, `-Action validate` should not pass. (#60
 
 **A stop rule an amendment declares gets its own `G-01` line before any `E-n` that depends on it counts as implemented.** The line records the probe and its result, or `not run` with the reason. A stop rule whose premise a decompile can settle (what a third-party method does) is settled by the decompile, not deferred to a test. (#5956: A-24 declared "drop E-47's LibRed arm if `ClearPool` on an unopened connection is a no-op", never ran it, and `G-01` recorded pass; round 2's decompile showed a documented no-op, and the arm plus a 17-file signature change were reverted.)
 
+**An older amendment's `conventions:` line the validator now fails is completed with a measured sweep, never with zeros.** `-Action validate` checks each `A-n` against the categories `test-diff-sweep.ps1` reports at that amendment's date, so a category added to the script later can fail a line that was complete when written, or an `A-n` that never recorded one. Re-run the sweep at the head that amendment recorded (`test-diff-sweep.ps1 -Repo <clone> -Ref <its sha>`) and append the measured counts to its line, saying they were re-run under the current `A-n`; a hit the re-run finds is dispositioned like any other. (#5708 A-27: A-24/A-25 lacked three newer categories, all 0 at their heads; A-26 had no line, and its re-run found the 7 one-line chains it had added.)
+
 **A refuted design is recorded as abandoned, not deferred.** "Deferred" asserts the design was sound and the timing was off, so the next reader picks it back up and re-derives the refutation from scratch.
 
 ### P12 Critic verdict (M/L)
