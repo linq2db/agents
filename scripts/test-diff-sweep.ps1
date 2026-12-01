@@ -11,7 +11,11 @@ letting through:
      testing.md -> *A narrowed provider set is a claim* -> *State the reason at the attribute*. For an
      attribute on a parameter line the line above is the signature, so the comment above the method's
      attributes is read instead, and counts as the reason only when it names a provider family the
-     attribute names (#6285: seven tests reported on their signature line);
+     attribute names (#6285: seven tests reported on their signature line). A one-line signature under
+     `[Test]` with a `[DataSources(<exclusions>)]` gets the same family check on the `//` comment above its
+     attributes (#6342: `JoinOptimizeTests.cs:911`, `:993` passed on a mechanism comment). Measured: `dc93e5d22`
+     3 hits, the two and `:955`; `origin/master~300...origin/master` 13 more than before (1182 -> 1195), most of
+     them real gaps. Widened to `[IncludeDataSources]` it added 176 over 150 commits, so it is not;
   3. Shouldly-assertion gates (`[ActiveIssue]` / `[ThrowsForProvider]` naming `Shouldly`) whose
      `ErrorMessage` is the asserted expression (`records[2].FirstName`) and not a `should ...` clause —
      Shouldly writes the expression only when it can read the test source, so CI never matches it —
