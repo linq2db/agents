@@ -69,7 +69,7 @@ Action:
 > `release-nuget-verify.ps1` alone **cannot** answer "did everything publish". Three independent ways it reports a false green, all hit on 6.5.0:
 >
 > - **Discovery is incomplete.** Its csproj scan found 29 ids; the build pushed **40**. Missing were `linq2db.FSharp` and the seven per-RID `linq2db.cli.<rid>` pointer packages (`linux-arm64`, `linux-x64`, `osx-arm64`, `osx-x64`, `win-arm64`, `win-x64`, `win-x86`) that `dnx` resolves — none of which comes from an ordinary `<PackageId>`. A clean "no missing rows" would have left 8 packages unverified.
-> - **One `-Version` does not fit every package.** `linq2db.EntityFrameworkCore` tracks the **EF major**, not the product version — 6.5.0 shipped it as `3.34.0` / `8.8.0` / `9.7.0` / `10.6.0` (from `Directory.Build.props`'s `EFxVersion` properties). Asking it for `6.5.0` matched a real-but-ancient EF6-line release and reported `published: true` for something this release never shipped.
+> - **One `-Version` does not fit every package.** `linq2db.EntityFrameworkCore` tracks the **EF major**, not the product version — 6.5.0 shipped it as `3.34.0` / `8.8.0` / `9.7.0` / `10.6.0` (from `Directory.Build.props`'s `EFxVersion` properties). Asking it for `6.5.0` matched a real-but-ancient EF6-line release and reported `published: true` for something this release never shipped. `linq2db.NHibernate` tracks the **NHibernate major** the same way (`NHxVersion`); asked for the product version it reads as missing.
 > - **The top-level `ok` field is not a verdict.** It returned `ok: true` alongside `published: 1, missing: 28`; it reports fetch health, not publication.
 >
 > **Get the real list from the build**, then check each id against *its own* expected version:
@@ -191,7 +191,7 @@ Action:
 2. **Milestone check.** Read open milestones; if `<next-ver>` isn't there:
    > _"Milestone `<next-ver>` doesn't exist. Create it? (`gh api repos/linq2db/linq2db/milestones --method POST -f title=<next-ver>`)"_
    On `yes`, create. Don't auto-create — explicit confirmation.
-3. **Dispatch `/version-bump`.** The existing skill edits `Directory.Build.props` (Version + EFxVersion). Per its contract it creates branch `infra/bump-versions` from `origin/master` and stops at "ready for user to confirm + commit + push + PR".
+3. **Dispatch `/version-bump`.** The existing skill edits `Directory.Build.props` (Version + EFxVersion + NHxVersion). Per its contract it creates branch `infra/bump-versions` from `origin/master` and stops at "ready for user to confirm + commit + push + PR".
    - **Check `git branch --list 'infra/bump-versions*'` first.** Earlier cycles' bump branches are squash-merged, so they linger locally and `git worktree add -b infra/bump-versions` fails with `a branch named … already exists`. They are not this session's to delete; use a release-specific name instead (6.5.1: `infra/bump-versions` and `infra/bump-versions-6.6.0` both existed from 6.5.0, so `infra/bump-after-6.5.1`). Substitute that name in step 5's commands.
 4. **Additionally re-pin `linq2db.t4models`.** Open `Directory.Packages.props`, find the `<PackageVersion Include="linq2db.t4models">` entry, update its `Version=` to the **just-released** version (the `<ver>` we just published, e.g. `6.3.0` — not the new `<next-ver>`). Show diff. This goes on the same `infra/bump-versions` branch as the version edits.
    - Grep for any other linq2db-published self-references (`<PackageVersion Include="linq2db..." />`) and flag for the user — there should only be `linq2db.t4models` today, but surface anything else found.
@@ -261,4 +261,4 @@ After all 5 steps `done` (step 3 may be `no-run` for a tag without `docs/`; step
 - Do **not** attach `.lpx6` or `.nupkg` to the GitHub release. Per user rule — those aren't useful and the practice is being dropped.
 - Do **not** tick step 1 (nuget verify) with missing rows. Re-run after waiting; if persistently missing, treat as a CI publish failure and escalate.
 - Do **not** bump `linq2db.t4models` to anything other than the **just-released** version. The point of this re-pin is to have the next release cycle's T4 tests consume the freshly-published nuget; bumping to the next-version-being-prepped would re-introduce the chicken-and-egg cycle the re-pin was designed to break.
-- Do **not** include unrelated changes in the next-version bump PR. It's a single-purpose commit: Version + EFxVersion + `linq2db.t4models` re-pin + first-release package-validation enablement.
+- Do **not** include unrelated changes in the next-version bump PR. It's a single-purpose commit: Version + EFxVersion + NHxVersion + `linq2db.t4models` re-pin + first-release package-validation enablement.
