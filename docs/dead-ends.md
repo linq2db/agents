@@ -50,7 +50,7 @@ Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-
 
 **Failed because:** expose sees neither the position nor the receiver's origin. Cells read back from a pivot and captured by a later query threw "Dynamic column getter is not to be called.", and a projection lost the members' in-memory contract (an absent name threw, `Get<int>` over a decimal cell read the value instead of `default`).
 
-**Don't re-attempt:** a member that has both an in-memory meaning and a SQL one is translated in `ExpressionBuildVisitor`, under `BuildPurpose.Sql`, for a receiver that is not client-evaluable; a projection keeps the in-memory read. (#5708, `48de1d7cf`, round-4 `f6c79e56e`)
+**Don't re-attempt:** a member that has both an in-memory meaning and a SQL one is translated in `ExpressionBuildVisitor`, for a receiver that is not client-evaluable. (#5708, `48de1d7cf`, round-4 `f6c79e56e`) The projection kept the in-memory read until review round 11, when it threw on an outer join's missing side and disagreed with a later filter; it now reads the column under every building purpose, by the user's decision (#5708 A-27).
 
 ## EXPR-TRANS: reading a pivot cell as another type in an Unpivot column through a typed `DynamicColumnInfo`
 
