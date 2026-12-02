@@ -47,6 +47,10 @@ a single paragraph.
 - One build can carry several mutations, provided each reaches a different test. Read each red against only its own mutation.
 - Copy `UserDataProviders.json` into the worktree without `BaselinesPath`, so the master run cannot overwrite the branch's baselines.
 
+**A test's first red on the control vouches only for its first failing assertion.** Assertions run in sequence, so every clause after it went unmeasured. To call a later clause red→green, isolate it on the control: assert it first, or skip the earlier arm, in a scratch edit you restore afterwards. Do not cite the test's red. (#6349 A-1: `BoundsInRange` and TO-7's WHERE arm were both recorded as red on master, while `InRange` and the projection arm had failed first. Critic round 3 caught it, and isolating each clause measured both red.)
+
+**A mutation that edits test input witnesses nothing when it turns one arm into an expression the same test already asserts.** Such a mutant reds by construction, so it cannot show that the arm discriminates. Mutate the product code the arm depends on, or measure the arm on the control. (#6349 A-1: `BoundsInRange` was rewritten into `NullableBounds`' expression, and the red was recorded as a witness.)
+
 (#6427 TO-5: five workaround removals were proven in one build, one red per covering test.)
 
 **A master control that returns no rows on SQLite.MS is not yet "the C# answer" — read its SQL and parameter types first.** Microsoft.Data.Sqlite binds a `System.Char` parameter as its integer code, so a `DECLARE @x Char` holding `'F'` never equals a stored `'F'`, and a wrong compare reads as a correct empty result. Check one more provider before characterising master. (#6277: master's typed `p.Gender.Equals(apiLocal)` returned 0 rows on SQLite.MS, threw `InvalidCastException` on PostgreSQL.18 and matched a row on ClickHouse.Driver — the same `@api = 'F'` in all three.)

@@ -31,9 +31,11 @@ Usage
               $(LatestTargetFramework), so any other -Tfm matches nothing ("No test projects were found");
               pass -Tfm only with -Configuration Debug. (#6438: the old net10.0 default ran no test on any arm.)
 
-Prints one JSON object: { ok, arms: [ { name, ok, buildFailed, failed, succeeded, skipped, total,
+Prints one JSON object: { ok, arms: [ { name, ok, buildFailed, tests, failed, succeeded, skipped, total,
 failedTests, failures, runLog, probeLog } ] }. `ok` means every arm ran; a failed test is a result, not an
-error, because a control is expected to go red. `failures` is worktree-test.ps1's: per failed test its
+error, because a control is expected to go red. `total` / `succeeded` / `failed` / `skipped` include the
+CreateData.CreateDatabase cases the filter needs; `tests` ({ total, succeeded, failed, skipped }) leaves them
+out and is the count to record (null when the run wrote no TRX). `failures` is worktree-test.ps1's: per failed test its
 first message lines, so an arm's exception text needs no log parsing (#6197: three hand-parsed logs).
 Read `buildFailed` first: an arm that did not build ran nothing, which reads like a survived mutant.
 
@@ -92,10 +94,34 @@ function Invoke-Arm([string] $name)
 		Copy-Item $ProbeLog $kept -Force
 	}
 
+	# `total` counts the CreateData.CreateDatabase cases the filter has to carry; recording it as the probe's result
+	# overstates it (#6349 A-1: "8/8" for 6 probe cases). `tests` counts the rest, read from worktree-test.ps1's TRX.
+	$tests   = $null
+	$trxFile = Join-Path (Split-Path -Parent $runLog) ([System.IO.Path]::GetFileNameWithoutExtension($runLog) + '-trx/run.trx')
+	if (Test-Path -LiteralPath $trxFile)
+	{
+		$trxNs   = @{ t = 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010' }
+		$trxXml  = [xml][System.IO.File]::ReadAllText($trxFile)
+		$setupId = @{}
+		foreach ($u in (Select-Xml -Xml $trxXml -XPath '//t:UnitTest' -Namespace $trxNs))
+		{
+			# The setup fixture's class is `a_CreateData` (sorted first), so match the suffix, not a dotted name.
+			if ($u.Node.TestMethod.className -match 'CreateData$' -and $u.Node.TestMethod.name -eq 'CreateDatabase') { $setupId[$u.Node.id] = $true }
+		}
+		$probe = @(Select-Xml -Xml $trxXml -XPath '//t:UnitTestResult' -Namespace $trxNs | Where-Object { -not $setupId.ContainsKey($_.Node.testId) })
+		$tests = [ordered]@{
+			total     = $probe.Count
+			succeeded = @($probe | Where-Object { $_.Node.outcome -eq 'Passed' }).Count
+			failed    = @($probe | Where-Object { $_.Node.outcome -eq 'Failed' }).Count
+			skipped   = @($probe | Where-Object { $_.Node.outcome -notin 'Passed', 'Failed' }).Count
+		}
+	}
+
 	return [ordered]@{
 		name        = $name
 		ok          = [bool]$result.ok
 		buildFailed = [bool]$result.buildFailed
+		tests       = $tests
 		total       = $result.summary.total
 		failed      = $result.summary.failed
 		succeeded   = $result.summary.succeeded
