@@ -1258,6 +1258,30 @@ function Invoke-Validate {
         }
     }
 
+    # A G-09 read of an uncommitted tree cites the base sha, so the commit check above cannot see amendments made in
+    # that tree afterwards. #6564: G-09 read the tree before A-1..A-3, A-3 added a registration site, and review found
+    # its missing hit test. From 2026-12-02 a G-09 pass names the amendments its read covered (`covers: A-1..A-n`, or
+    # `covers: none`), and -Done fails when P11 has a later one.
+    if ($planTier -ne 'S' -and $null -ne $newestDate -and "$newestDate" -ge '2026-12-02' -and $null -ne $p11Fresh) {
+        $g09Text = (@(Get-BlockRows -Block $p9) | Where-Object { $_ -match '^-\s*[*_]{0,2}G-09' }) -join "`n"
+        if ($g09Text -match '^-\s*[*_]{0,2}G-09[*_]{0,2}:?\s*[*_]{0,2}pass\b') {
+            $p11Max = @([regex]::Matches(($p11Fresh.lines -join "`n"), '(?m)^-\s+(?:\*\*)?A-(\d+)') | ForEach-Object { [int]$_.Groups[1].Value } | Sort-Object | Select-Object -Last 1)
+            if ($p11Max.Count -gt 0 -and $p11Max[0] -gt 0) {
+                $covered = -1
+                if ($g09Text -match '(?i)covers:\s*none\b') { $covered = 0 }
+                elseif ($g09Text -match '(?i)covers:\s*([^;\r\n]+)') {
+                    $covered = @([regex]::Matches($Matches[1], 'A-(\d+)') | ForEach-Object { [int]$_.Groups[1].Value } | Sort-Object | Select-Object -Last 1)[0]
+                    if ($null -eq $covered) { $covered = -1 }
+                }
+                if ($covered -lt $p11Max[0]) {
+                    $have = if ($covered -lt 0) { 'names no covers: list' } elseif ($covered -eq 0) { 'covers no amendment' } else { "covers through A-$covered" }
+                    $msg  = "P9 : G-09's code-reviewer read $have, but P11 runs to A-$($p11Max[0]) -- re-read the amended diff and record covers: A-1..A-$($p11Max[0]), or record G-09 blocked"
+                    if ($Done) { $errors += $msg } else { $warnings += $msg }
+                }
+            }
+        }
+    }
+
     $ok = ($errors.Count -eq 0)
 
     if ($Summary) {
