@@ -1,6 +1,6 @@
 # Work plan: feature-regression-tests-sweep — Regression tests for open bug issues lacking tests
 
-**Tier:** M  ·  **Status:** draft  ·  **Approved-at:** —  ·  **Branch:** feature/regression-tests-sweep
+**Tier:** M  ·  **Status:** approved  ·  **Approved-at:** 2026-12-02 (user, after critic round 8 holds; edit set E-1..E-3)  ·  **Branch:** feature/regression-tests-sweep
 **Schema:** `.claude/docs/work-plan.md`  ·  **Gates:** `.claude/docs/definition-of-done.md`
 
 ## P1 Problem
