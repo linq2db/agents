@@ -1216,7 +1216,8 @@ function Invoke-Validate {
     # A G-09 pass vouches only for the diff its code-reviewer pass read. #6285: G-09 read "pass" on the critic's read
     # of the first version's diff, the redesign was not re-read, and review found a blocker in it. Once the newest
     # amendment is dated from 2026-11-29, when this check landed, a G-09 pass names a code-reviewer read and the
-    # backticked sha it read, and -Done fails when a branch commit touching a P6 Source/ path is newer.
+    # backticked sha it read, and -Done fails when a branch commit touching any P6 path is newer. Every P6 path, not
+    # only Source/: #6482's docs-only ecc2e311b went unread because its paths were all under docs/.
     if ($planTier -ne 'S' -and $null -ne $newestDate -and "$newestDate" -ge '2026-11-29' -and $null -ne $foldIn -and -not $foldIn.missing) {
         $g09Rows = @()
         $inG09   = $false
@@ -1237,21 +1238,21 @@ function Invoke-Validate {
             }
             $sourcePaths = @()
             if ($null -ne $p6) {
-                $sourcePaths = @($p6.lines | ForEach-Object { [regex]::Matches($_, '`(Source/[^`:\s]+)') | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)
+                $sourcePaths = @($p6.lines | ForEach-Object { [regex]::Matches($_, '`([A-Za-z0-9_.][^`:\s]*/[^`:\s]*)`?') | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)
             }
             if ($g09 -notmatch '(?i)code-reviewer') {
                 $msg = "P9 : G-09 passes on no code-reviewer read -- a P12 critic round reads the plan, not the shipped diff; record the pass that read it, or blocked"
                 if ($Done) { $errors += $msg } else { $warnings += $msg }
             }
             elseif ($null -eq $readSha) {
-                $msg = "P9 : G-09 names no backticked sha its code-reviewer pass read -- cite it so a later Source/ commit can be told from the reviewed tree"
+                $msg = "P9 : G-09 names no backticked sha its code-reviewer pass read -- cite it so a later commit to a P6 path can be told from the reviewed tree"
                 if ($Done) { $errors += $msg } else { $warnings += $msg }
             }
             elseif ($sourcePaths.Count -gt 0) {
                 $r = Invoke-Process -FilePath 'git' -ArgumentList (@('-C', $foldIn.root, 'log', '--first-parent', '--no-merges', '--format=%h', "$readSha..$($foldIn.head)", '--') + $sourcePaths)
                 if ($r.ok -and -not [string]::IsNullOrWhiteSpace($r.stdout)) {
                     $newer = @($r.stdout -split "`n" | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
-                    $msg = "P9 : $($newer.Count) commit(s) touching Source/ are newer than G-09's reviewed commit $readSha ($($newer -join ', ')) -- give them a code-reviewer read, or record G-09 blocked"
+                    $msg = "P9 : $($newer.Count) commit(s) touching P6 paths are newer than G-09's reviewed commit $readSha ($($newer -join ', ')) -- give them a code-reviewer read, or record G-09 blocked"
                     if ($Done) { $errors += $msg } else { $warnings += $msg }
                 }
             }
@@ -1495,6 +1496,34 @@ function Invoke-Reconcile {
         if (-not $hit) { $vanished += ('{0} {1}' -f $e.id, $a).Trim() }
     }
 
+    # The file check passes a commit whose files already have an E-n, so a change made without the plan goes
+    # unseen when it stays inside authorized files (#6482: ecc2e311b added a light theme and three main.js
+    # behaviours under E-18/E-19, and review found four defects an amendment's sweeps would have caught). Flag
+    # every branch commit touching an authorized file that is newer than the newest branch commit P11 or P12 cites
+    # (P12 names commits a critic round answered or waived).
+    $unamended = @()
+    $p11 = Get-Block -Blocks $blocks -Id 'P11'
+    $p12 = Get-Block -Blocks $blocks -Id 'P12'
+    if ($null -ne $p11 -and $matched.Count -gt 0) {
+        $branch = Invoke-Process -FilePath 'git' -ArgumentList @('-C', $RepoRoot, 'log', '--first-parent', '--no-merges', '--format=%H', "$Base..$Head")
+        $touch  = Invoke-Process -FilePath 'git' -ArgumentList (@('-C', $RepoRoot, 'log', '--first-parent', '--no-merges', '--format=%H', "$Base..$Head", '--') + $matched)
+        if ($branch.ok -and $touch.ok) {
+            $commits  = @($branch.stdout -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
+            $touching = @($touch.stdout -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
+            $citeText = ($p11.lines -join "`n") + "`n" + $(if ($null -ne $p12) { $p12.lines -join "`n" } else { '' })
+            $cited    = @([regex]::Matches($citeText, '\b[0-9a-f]{7,40}\b') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+            $newest   = -1
+            for ($i = 0; $i -lt $commits.Count; $i++) {
+                $c = $commits[$i]
+                if (@($cited | Where-Object { $c.StartsWith($_) }).Count -gt 0) { $newest = $i; break }
+            }
+            # No cited branch commit: nothing dates the plan against the branch, so the check cannot apply.
+            if ($newest -gt 0) {
+                $unamended = @($commits[0..($newest - 1)] | Where-Object { $touching -contains $_ } | ForEach-Object { $_.Substring(0, 9) })
+            }
+        }
+    }
+
     # The file check cannot see an amendment that skipped its own obligations (no conventions: line, no critic
     # round, no sweep counts); validate reports them, but nothing ran validate before a push (#6037: A-7's three
     # validate errors stood while its merge commit was pushed). Carry validate's P9/P11 errors here.
@@ -1505,7 +1534,7 @@ function Invoke-Reconcile {
         if ($parsed) { $planErrors = @($parsed.errors | Where-Object { $_ -match '^P(9|11) :' }) }
     }
 
-    $ok = ($unplanned.Count -eq 0 -and $vanished.Count -eq 0 -and $planErrors.Count -eq 0)
+    $ok = ($unplanned.Count -eq 0 -and $vanished.Count -eq 0 -and $unamended.Count -eq 0 -and $planErrors.Count -eq 0)
     Write-JsonOutput ([ordered]@{
         ok         = $ok
         action     = 'reconcile'
@@ -1516,8 +1545,10 @@ function Invoke-Reconcile {
         covered    = @($matched)
         unplanned  = @($unplanned)
         vanished   = @($vanished)
+        unamended  = @($unamended)
         planErrors = @($planErrors)
         nextAction = if ($unplanned.Count -gt 0) { 'add an E-n row to P6 for each unplanned file and record the rationale in P11 — an amendment voids that part of the approval' }
+                     elseif ($unamended.Count -gt 0) { 'each unamended commit changes authorized files after the newest commit P11 or P12 cites: record what it changed in an A-n that names its sha (run the amendment''s sweeps and critic round), or name it in an existing A-n if it only implements that amendment' }
                      elseif ($vanished.Count -gt 0) { 'each vanished edit-point names a file this diff no longer changes: find the commit that moved it (often a master or stacked-base merge), then re-derive the decisions that rest on it and withdraw the row in a P11 amendment. On a stacked branch pass -Base <parent branch>, or the parent''s files read as present' }
                      elseif ($planErrors.Count -gt 0) { 'resolve the P9/P11 validate errors before pushing: they mark an amendment whose obligations were skipped' }
                      else { $null }

@@ -355,7 +355,7 @@
 - G-05: pass — `dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f netstandard2.0` at `a64e07f84`: Build succeeded, 0 Warning(s), 0 Error(s) (`.build/.agents/docs59-g05-build.log`).
 - G-06: pass — `git diff -M100% --diff-filter=R --stat origin/master..HEAD`: 33 renames `docs/source/{articles => documentation}/…`, 0 insertions / 0 deletions; URL rewrite commit `4004eb325` changes 40 lines in 13 files (40+/40−), no other line touched.
 - G-07: pass — `git status --short` empty after removing the scratch `Tests/Tests.Playground/SqlDemoProbe.cs` and `SqlDemoGenerator.cs` copies; no commit touches `Tests/`.
-- G-09: pass for `8b9130d04` — `code-reviewer` over `origin/master...HEAD` before any push: 0 blockers, 5 MIN, 4 NIT, 1 decision; all fixed under A-1 (walk record `.build/.agents/docs59-review-walk.md`). A-1's own diff is read by critic round 2 (P12) before the first push.
+- G-09: blocked (2026-12-03) — `-Action validate` reports 12 commits to P6 paths after `8b9130d04` with no `code-reviewer` read (`5bd64e8d2` … `377ae4152`), plus `33e260086`. The 2026-12-03 `/review-pr` round was a direct read of `ecc2e311b` and `377ae4152` only, not a `code-reviewer` pass over the branch. Unblocked by a `code-reviewer` read of `origin/master...` at the head that records `covers: A-1..A-9`. Earlier record: pass for `8b9130d04` — `code-reviewer` over `origin/master...HEAD` before any push: 0 blockers, 5 MIN, 4 NIT, 1 decision; all fixed under A-1 (walk record `.build/.agents/docs59-review-walk.md`). A-1's own diff is read by critic round 2 (P12) before the first push.
 
 ## P10 Adjudicated (M/L)
 
