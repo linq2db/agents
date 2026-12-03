@@ -111,6 +111,21 @@ branch that are now redundant, so they can be dropped when that PR is next tidie
 Choose CI for the new PR by its content, not habit — a provider-scoped fix wants that provider's pipeline,
 not `test-all` ([`ci-tests.md`](../../docs/ci-tests.md)).
 
+## Splitting an embargoed branch
+
+A private security branch carries general fixes alongside the embargoed ones. "No advisory of its own" is not enough
+to make a candidate public; before porting it, establish three things:
+
+1. **The defect exists on master.** A fix to code the branch itself changed (a cast its own escaping introduced) has
+   nothing to fix there.
+2. **It is reachable without the remote server path.** A cost or crash that only a deserialized request can produce is
+   a server-side denial-of-service fix in everything but name; publishing it points at the open advisory.
+3. **A red test exists on master through that public path.** A speed-up with no measurable local benefit has nothing
+   to prove in a public PR.
+
+A candidate that fails any of these stays in the private stack. Write public commit messages and tests without remote,
+untrusted-client or budget wording.
+
 ## Stacked mode — fixes that depend on the PR's own change
 
 Steps 1–6 assume the split change stands alone on master. When a PR carries several fixes that **depend**
