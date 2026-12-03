@@ -114,7 +114,7 @@ Treat a `measured:` label as a fact someone ran; treat `reasoned, unprobed:` as 
 
 4. **Symmetry.** Does any `E-n` touch a helper reachable from more than one path? If yes and `P8` has no guard on the **unchanged** path, the headline test passes while the other path silently regresses. For any unwrap-then-type-test (`UnwrapConvert`, `Unwrap`, a `Type` check after stripping nodes), name the producers that put a typed `Convert` over an `object`-typed node — a compiled query's `Convert(ps[i], T)` is the recurring one — and check the plan's `U-n` lists them (#6008).
    - **A reader that matches and rewrites a node inside a user-written lambda owes the shapes around the node, not only the inline one tested.** Write the shapes out and find each one's `P4` row and test:
-     - conversions above and below the match (`(int?)(decimal?)x.Cells[name]`), where the rewrite must replace only the matched node;
+     - any operator above or below the match: a conversion (`(int?)(decimal?)x.Cells[name]`), arithmetic, a comparison, a conditional or a coalesce, where the rewrite must replace only the matched node. A gate keyed on the root node type (`value is MethodCallExpression`) misses all of them (#6577 MAJ001);
      - a cast receiver (`((T)x.Member).Read(…)`), which anything walking the receiver must step through;
      - an interface-typed member, declared on the interface;
      - a read typed other than the bound value;

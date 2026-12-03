@@ -696,7 +696,7 @@ public class MyTest : TestBase
 
 ## Test layout
 
-These are the maintainer's house rules for **new** test code, and they win over the enclosing fixture's idiom. Many older fixtures (`AllAnyTests.cs` uses `AreEqual` throughout) predate them, so "match the surrounding file" is not a reason to write a one-liner. Leave existing, untouched tests as they are; reformat a master test only when the PR already rewrites most of it.
+These are the maintainer's house rules for **new** test code, and they win over the enclosing fixture's idiom. Many older fixtures (`AllAnyTests.cs` uses `AreEqual` throughout) predate them, so "match the surrounding file" is not a reason to write a one-liner. Leave existing, untouched tests as they are; reformat a master test only when the PR already rewrites most of it. **Tests copied from another PR or branch are new test code in this diff**: run `test-diff-sweep.ps1` and `chain-split` on them before push, as for hand-written ones. (#6577 NIT001: 32 one-line chains, most of them ported from #6512.)
 
 1. **One call per line in a method chain.** That covers both LINQ queries and assertion chains. Prefer putting the query in a variable and asserting it separately over a long chain that ends in `.ShouldBe(...)`.
 
