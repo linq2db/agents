@@ -1240,8 +1240,10 @@ function Invoke-Validate {
             if ($null -ne $p6) {
                 $sourcePaths = @($p6.lines | ForEach-Object { [regex]::Matches($_, '`([A-Za-z0-9_.][^`:\s]*/[^`:\s]*)`?') | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)
             }
-            if ($g09 -notmatch '(?i)code-reviewer') {
-                $msg = "P9 : G-09 passes on no code-reviewer read -- a P12 critic round reads the plan, not the shipped diff; record the pass that read it, or blocked"
+            # the doc defines G-09 as an adversarial read of the diff: the code-reviewer agent, or another agent's diff read
+            # recorded as "adversarial read (<agent>)"; a critic round on the plan is neither
+            if ($g09 -notmatch '(?i)code-reviewer|adversarial read \(') {
+                $msg = "P9 : G-09 passes on no diff read -- a P12 critic round reads the plan, not the shipped diff; record the code-reviewer or 'adversarial read (<agent>)' pass that read it, or blocked"
                 if ($Done) { $errors += $msg } else { $warnings += $msg }
             }
             elseif ($null -eq $readSha) {
