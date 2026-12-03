@@ -115,3 +115,7 @@ This applies equally to **inline `pwsh -NoProfile -Command "…"` containing `$v
 ## `$Matches` after a filtered `foreach` holds the last row's match
 
 `foreach ($r in $rows | Where-Object { $_.x -match $rx }) { $Matches[1] }` runs the whole pipeline before the loop body, so every iteration reads the `$Matches` of the **last** matching row. The code looks per-row and produces one value for all of them — on #6463 it stamped one issue URL onto 30 rows. Re-match inside the loop: `[regex]::Match($r.x, $rx).Groups[1].Value`.
+
+## `$args` inside a scriptblock is the block's own arguments
+
+A script that filters its steps with `$steps | Where-Object { $args -contains $_.Name }` selects nothing: inside the scriptblock `$args` is the block's own (empty) argument list, not the script's. The script then runs no step and exits 0, which reads as success — on #6279 a Release-build script "passed" having built nothing. Capture the script's arguments first (`$only = @($args)`) and throw when the filter leaves no step.
