@@ -172,6 +172,16 @@ A type, member or file named in an issue / PR / review comment links to `https:/
 
 **The positive half: a new operator or public API earns a worked example per case it answers.** For each issue or discussion the PR cites as motivation, show the shape that case asked for as runnable code, name the test covering it, and **confirm that test exists** rather than inferring it from a commit message. For an operator a reader may not know — `PIVOT`, `UNPIVOT`, a set operation, a window frame — a small source table plus the resulting rows, rendered as markdown tables, does more than any amount of prose; take the values from the actual fixture so the illustration is true. (Same correction: *"add more info on SelectDynamic, examples, which issues/discussions it address with examples (also check if we have tests for those cases)"*, and *"in pivot/unpivot examples it will help to render sample source and result tables to introduce feature to people not familiar with those operators"*.)
 
+### Images in a PR body: GitHub's upload is web-only — host them in a gist
+
+GitHub's drag-and-drop image upload (the `user-attachments` URLs) exists only in the web editor. No REST, GraphQL or `gh` route uploads an attachment, so an agent hosts an image itself:
+
+1. `gh gist create <text-file> --desc "<what>"`. A gist created through `gh` takes text files only, so start it with a small README.md. It is secret by default, which still means anyone with the URL can see it.
+2. `git clone https://gist.github.com/<id>.git <dir>`, add the PNGs, commit, push.
+3. Link the raw URL pinned to that commit, `https://gist.githubusercontent.com/<owner>/<id>/raw/<sha>/<file>.png`, so a later push to the gist cannot change what the PR shows. Check each URL serves `image/png` before editing the body with `pr-body-edit.ps1` `replacements`.
+
+Take docs-site screenshots from the CI `docs-site` artifact of the head (`gh run download <run> --name docs-site`), not from a local harness without docfx's JS: the navbar is rendered by script. In auto mode the classifier can deny `gh gist create` as information leakage until the user asks for it directly (#6482).
+
 ### A design-proposal issue for team review
 
 When an external request, or a recurring theme, prompts a design proposal, the issue body follows this shape:
