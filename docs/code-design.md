@@ -436,6 +436,8 @@ When **matching** a method-call node's identity (rather than constructing a call
 
 **And for NULL.** A value that reaches SQL is NULL when it is `null`, `DBNull` or a null `INullable` (`SqlString.Null`), and `Internal/Common/Utils`'s `IsNullValue` extension tests all three; the value writer renders each as `NULL`. A NULL check on a provider or literal value goes through it, never `is DBNull` or `== null` alone, or a converter that returns the third spelling renders `x = NULL`. (A predicates fix used `IsNullValue` at five sites and a hand-written `is DBNull` at the sixth.)
 
+**And for a predicate your own change writes twice.** When a change adds the same loop or predicate at a second site, extract the helper there, not at review. Re-check when a redesign commit adds sites: it copies from the first design's helper, and the copies drift in form before anyone compares them. (#6532 SUG002: `07d81cd53` copied `IsFromLessMergeCloning`'s "subquery column used more than once" loop into two new methods.)
+
 **The mirror: don't add a general-looking helper on a framework type for one local need.** An extension on a linq2db builder reads as API even when it is `internal`, and it invites uses it was never designed for; mirror the private predicate the file already has and branch inline, even if that breaks a fluent chain. (#5640, 2026-09-19: `HasKeyLength(this PropertyMappingBuilder<…>, int?)` was rejected in favour of a sibling `IsStringKey<TKey>()` beside the existing `IsAutoIncrementKey<TKey>()` and a plain `if` in `DefaultMappings.cs`.)
 
 ### A reference-identity set over `Expression` needs the comparer spelled out
