@@ -101,7 +101,7 @@ Collect the `laggards[]` across all merged PRs into one list. Each laggard carri
 
 ### 4c. Release-notes orphan sweep (handoff)
 
-PRs merged by the user without the agent have no release-notes draft and no wiki entry. Those are backfilled by [`/release-notes`](../release-notes/SKILL.md) → mode `sweep` during release task 5 (`/release` dispatch), not here. If running this skill standalone before a release, note the handoff so task 5 isn't skipped.
+PRs merged by the user without the agent have no release-notes draft. Those are backfilled by [`/release-notes`](../release-notes/SKILL.md) → mode `sweep` during release task 5 (`/release` dispatch), not here. If running this skill standalone before a release, note the handoff so task 5 isn't skipped.
 
 ### 5. Tick the checklist
 

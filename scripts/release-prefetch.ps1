@@ -134,7 +134,9 @@ function Get-TaskCatalogue {
         }
         @{
             key            = 'notes'
-            label          = 'task 5 — /release-notes-validate audit'
+            # runs before task 5 writes the version page, so every row is a gap: the plan is the milestone's
+            # issue/PR pairing, not coverage — /release-notes-validate re-runs the audit after `apply`
+            label          = 'task 5 — /release-notes-validate pairing (coverage after apply)'
             scriptFile     = 'release-notes-audit.ps1'
             chainArgs      = @()
             mainArgs       = @('-Action','audit','-Milestone',$M,'-Version',$V,'-Repo',$R)

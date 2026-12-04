@@ -878,7 +878,7 @@ Per `review-orchestration.md` → **Command-usage audit (closing step)**.
 
 ## Release-notes draft (opt-in)
 
-When the user explicitly requests a release-notes-style summary alongside the review (during scope confirmation in step 4, or after seeing the preview in step 9), dispatch to [`/release-notes`](../release-notes/SKILL.md) → mode `draft <N>` rather than embedding it in the review body. That skill owns the draft store (one file per PR at `.claude/release-notes/<pr>.md` in the corpus, written idempotently by `release-notes-draft.ps1`), the omit / include-brief checkboxes, the full (wiki) + brief (release) text, and the `lastSha` change-detection block — so re-runs on the same PR update the one draft file.
+When the user explicitly requests a release-notes-style summary alongside the review (during scope confirmation in step 4, or after seeing the preview in step 9), dispatch to [`/release-notes`](../release-notes/SKILL.md) → mode `draft <N>` rather than embedding it in the review body. That skill owns the draft store (one file per PR at `.claude/release-notes/<pr>.md` in the corpus, written idempotently by `release-notes-draft.ps1`), the omit / include-brief checkboxes, the full (docs page) + brief (release) text, and the `lastSha` change-detection block — so re-runs on the same PR update the one draft file.
 
 **Do not produce a release-notes draft by default.** The trigger is the user explicitly asking for one ("create a release-notes draft", "write a user-facing summary", or similar). Decline to fold the draft into the review body itself, and never post it as a PR comment — release-notes drafts have a different audience (release-notes consumers, not PR reviewers) and a different lifetime, so they live in the corpus store.
 

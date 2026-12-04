@@ -69,7 +69,7 @@ Surfaced 2026-05-15 on /release-deps for 6.3.0: an iSeries drift check based on 
 
 **GitHub's prerelease flag is not a reliable signal in this repo.** rc and preview releases have been published with `prerelease: false` (all 13 among the last 40, as of 2026-11-08). Automation that must skip them has to check the tag's `-` suffix as well.
 
-Previews exist for users to test, so distribution channels (NuGet, the MCP Registry) publish them. Only the documentation site, which has one live version, skips them.
+Previews exist for users to test, so distribution channels (NuGet, the MCP Registry) publish them. The documentation site, which has one live version, publishes them too (their packages link to their release-notes page), but skips any release whose base version is below the highest existing tag: deploying that tree would delete the newer versions' release-notes pages (`docs.yml`'s `latest` job).
 
 ## Topic docs (accrued across releases)
 
@@ -77,5 +77,5 @@ Previews exist for users to test, so distribution channels (NuGet, the MCP Regis
 - [`nuget-package-notes.md`](./nuget-package-notes.md) — per-package update rules + release-notes URLs.
 - [`provider-db-init.md`](./provider-db-init.md) — per-provider container/DB-init script invocations.
 - [`linqpad-test-checklist.md`](./linqpad-test-checklist.md) — LINQPad smoke + targeted-change rows.
-- [`external-repos.md`](./external-repos.md) — sibling clone paths + wiki/template anchors.
+- [`external-repos.md`](./external-repos.md) — sibling clone paths, release-notes page location, template anchors.
 - [`first-run-todos.md`](./first-run-todos.md) — known unknowns to ask user on first run.

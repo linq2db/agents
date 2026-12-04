@@ -11,51 +11,23 @@ Paths and references used by the release skills. Pre-seeded with known defaults;
 | `linq2db.baselines` | `../linq2db.baselines` | test result baselines; read by `/review-pr`, reset by `/release-publish` step 3 | conventional |
 | `linq2db/docs` | `../linq2db.docs` | **retired** documentation source repo — no release step uses it. The docs moved into linq2db under `docs/` (#6265); `.github/workflows/docs.yml` deploys them to the published site, `linq2db/linq2db.github.io` (no local clone needed), when the GitHub release is published — `/release-postpublish` step 3 | retired 6.6.0 |
 | `MaceWindu/docfx` | `c:/GitHub/docfx` | fork providing the custom docfx build pinned by URL + SHA-256 in linq2db's `docs/docfx-version.json`; branch **`custom/linq2db-assembly-uids`** carries the dotnet/docfx#11090 patch merged with upstream `main`, linq2db's Roslyn pin and `linq2db-build.yml`. A `linq2db-<yyyymmdd>-<sha7>` tag publishes `docfx.zip` + `docfx.zip.sha256` as a release asset of that tag. Re-synced by `/release-deps` step 1c | verified 6.6.0 |
-| `linq2db.wiki` | `../linq2db.wiki` | hosts the release-notes page (`Releases-and-Roadmap.md`). **Read** via `https://raw.githubusercontent.com/wiki/linq2db/linq2db/<page>.md` on demand (not exposed under the REST `/contents/` endpoint). **Write** needs the local clone (`git clone https://github.com/linq2db/linq2db.wiki.git`); `/release-notes apply` regenerates the version section there, shows the diff, and pushes on confirm. | — |
+| `linq2db.wiki` | `../linq2db.wiki` | the GitHub wiki — development notes only since 6.7.0. No release step writes it: release notes live on the docs site (*Release notes location* below). Its old release-notes pages stay as redirect stubs, because shipped packages link to them. Cloning on Windows: [`windows-dev-gotchas.md`](../windows-dev-gotchas.md) → *Cloning the `linq2db.wiki` repo*. | — |
 
-### The raw wiki URL is CDN-cached — don't re-audit straight after a push
+If a recorded path doesn't exist on disk, the skill asks the user once and updates this table.
 
-`raw.githubusercontent.com/wiki/...` sits behind a CDN, so for a few minutes after a wiki push it still serves the **pre-push** copy, and different requests can hit edges of different freshness (two fetches seconds apart legitimately disagreeing). `release-notes-audit.ps1` reads exactly that URL, so `/release-notes-validate` run immediately after `/release-notes apply` reports **false coverage gaps** for the items just added — and the audit doesn't persist the text it matched against, so the gap looks real.
-
-Confirm against the **local clone** (or the rendered `https://github.com/linq2db/linq2db/wiki/<page>` page) before treating a post-push gap as genuine: a length delta equal to the text you just added is the tell. Re-running the audit with `-FreshnessMin 0` does not help — that only bypasses the *plan* cache, not the CDN. (Surfaced 2026-08-03 on 6.4.0: local clean tree 170554 chars containing the new `#5617` citation vs 170485 from the raw endpoint, a 69-char delta exactly matching the addition.)
-
-Also note `release-prefetch.ps1 -SkipFresh` means *skip tasks whose plan is already fresh* — it does **not** force re-discovery. Use `-FreshnessMin 0` for that.
-
-If a recorded path doesn't exist on disk, the skill asks the user once and updates this table. `/release-notes apply-wiki` stops and asks the user to clone `linq2db.wiki` once if the path is absent — it never auto-clones.
-
-### Windows: cloning `linq2db.wiki` (colon-in-filename gotcha — fixed, fallback below)
-
-**A plain `git clone` works as of 2026-07-31**: the one page whose filename held a colon was renamed (`linq2db.wiki` `f338e68`), so clone / edit / commit / push all behave normally and no sparse-checkout is needed. Skip to the next section unless a checkout fails with "invalid path … : …", which would mean a *new* colon-titled page appeared — in that case prefer renaming it, and see [`windows-dev-gotchas.md`](../windows-dev-gotchas.md) → *Cloning the `linq2db.wiki` repo* for the full fallback.
-
-Historical recipe, for that fallback only: the `:` is illegal in NTFS filenames, so a plain `git clone` **fails at checkout** and leaves an empty/inconsistent working tree — do **not** `git add`/commit from that state (every other page shows as a staged deletion). Clone with no checkout, restrict to the release-notes page via sparse-checkout, then check out with NTFS protection disabled (the bad file is `skip-worktree`, so it's never written to disk):
-
-```
-git clone --no-checkout https://github.com/linq2db/linq2db.wiki.git ../linq2db.wiki
-git -C ../linq2db.wiki sparse-checkout set --no-cone Releases-and-Roadmap.md
-git -C ../linq2db.wiki -c core.protectNTFS=false checkout master
-```
-
-After this, `git status` is clean and only `Releases-and-Roadmap.md` is materialized; `apply-wiki` + commit + push work normally (they never touch the colon-named blob, which stays in the tree untouched).
-
-## Release-notes wiki-write strategy
-
-`wiki-write-strategy: stage-confirm-push` — on PR merge, `/release-notes apply` regenerates the `### Release <ver>` section in the local clone, emits a git diff, and pushes only after the user confirms the diff. Never auto-pushes. (Per-version `Release-Notes-<version>.md` pages are retired — everything lands on the single `Releases-and-Roadmap.md`.)
+`release-prefetch.ps1 -SkipFresh` means *skip tasks whose plan is already fresh* — it does **not** force re-discovery. Use `-FreshnessMin 0` for that.
 
 ## Release-notes component / change-type mapping
 
-How `/release-notes` buckets a PR into the wiki structure. Accrued as the skill learns; start heuristic:
+How `/release-notes` buckets a PR into the page structure. Accrued as the skill learns; start heuristic:
 
-- **Component** (`#### <Component>` group): `LinqToDB` by default; `LinqToDB CLI` when the PR touches `Source/LinqToDB.Tools` / CLI paths; provider-specific components when the change is provider-scoped. Confirm ambiguous cases with the user.
+- **Component** (`## <Component>` group): `LinqToDB` by default; `LinqToDB CLI` when the PR touches `Source/LinqToDB.Tools` / CLI paths; provider-specific components when the change is provider-scoped. Confirm ambiguous cases with the user.
   - **Feature spanning core + an integration (EF / provider):** assign by *where the public API lives* — verify via which package's `PublicAPI.*.txt` declares it. A core API usable standalone (its entries are under `Source/LinqToDB/PublicAPI/…`) → `LinqToDB`; the integration/forwarding half → the integration component (`LinqToDB for EntityFramework`, a provider, …). **Split into per-component bullets** rather than filing the whole PR under the integration. (e.g. #5525 named query filters: the `HasQueryFilter(key,…)` / `IgnoreFilters(keys)` API is core `LinqToDB`; the EF-Core-10 keyed-filter forwarding is `LinqToDB for EntityFramework`.)
 - **Change type** (sub-group): from PR labels — `breaking-change` → ⚠ Breaking, `enhancement` / `feature` → Added, `bug` → Fixed; otherwise ask. Order within a component: Breaking, Added, Improved, Fixed.
 
 ## Release notes location
 
-Maintained on the GitHub wiki:
-
-- **Landing page:** `Releases-and-Roadmap.md` (linked from NuGet `<PackageReleaseNotes>` URL template `https://github.com/linq2db/linq2db/wiki/releases-and-roadmap#release-<version-no-dots>`). This is the single full-notes artifact — `/release-notes` drafts and applies here.
-
-Per-version `Release-Notes-<version>.md` pages are **retired** (they were created only for major releases due to volume; with release-notes automation everything lands on the landing page). `/release-notes-validate` and `/release-notes` read the landing page via `https://raw.githubusercontent.com/wiki/linq2db/linq2db/Releases-and-Roadmap.md` (the wiki is a separate GitHub repo `linq2db.wiki`, but its contents are not exposed under the GitHub REST `/contents/` endpoint — raw GitHub URLs are the documented read path).
+One docs-site page per release, in the linq2db repo: `docs/source/articles/release-notes/<version>.md`, published as `https://linq2db.github.io/articles/release-notes/<version>.html` — the URL `<PackageReleaseNotes>` (`Directory.Build.props`) and the GitHub release body (`build-job.yml`) link. Prereleases are sections of their final release's page. The folder's `toc.yml` and `index.md` and the home page's "What's new" link (`docs/source/index.md`, between the `rn:latest` markers) are rebuilt by `release-notes-draft.ps1 -Action apply-docs`, which `/release-notes` runs at release prep into the prep worktree. `/release-notes-validate` and `sweep-plan` read the page from that checkout (`-RepoRoot`) or a git ref (`-Ref`). History back to 1.0.7.3 was migrated from the wiki in #6477; the wiki pages `Releases-and-Roadmap`, `Linq-To-DB-6`, `Release-Notes-3.0.0`, `Release-Notes-2.0.0` and `Archived-Release-Notes` are frozen.
 
 ## GitHub release template anchor
 

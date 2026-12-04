@@ -1,19 +1,19 @@
 ---
 name: release-notes-validate
-description: Release-prep task 5 check — audit the wiki release notes against the milestone's merged PRs and closed issues; the user marks each gap missing or intentional. Invoked by /release or directly.
+description: Release-prep task 5 check — audit the version's release-notes page against the milestone's merged PRs and closed issues; the user marks each gap missing or intentional. Invoked by /release or directly.
 ---
 
 # /release-notes-validate
 
 ## What this skill is (and isn't)
 
-**Is:** the release-notes coverage check. Builds the milestone-item list from GitHub (closed PRs + closed issues), pairs them via PR `closingIssuesReferences` and PR-body `Fixes #N` / `Closes #N` / `Resolves #N` patterns (shared with [`/release-notes`](../release-notes/SKILL.md) via `release-notes-audit.ps1` + `_shared.ps1`), fetches the wiki landing page, and computes per-pair coverage. Surfaces gaps for user decision: add to notes vs. intentional omission.
+**Is:** the release-notes coverage check. Builds the milestone-item list from GitHub (closed PRs + closed issues), pairs them via PR `closingIssuesReferences` and PR-body `Fixes #N` / `Closes #N` / `Resolves #N` patterns (shared with [`/release-notes`](../release-notes/SKILL.md) via `release-notes-audit.ps1` + `_shared.ps1`), reads the version's page (`docs/source/articles/release-notes/<ver>.md`) in the prep worktree, and computes per-pair coverage. Surfaces gaps for user decision: add to notes vs. intentional omission.
 
 **Isn't:**
 
-- Not where release notes are drafted/applied — that's [`/release-notes`](../release-notes/SKILL.md) (per-PR draft → on-merge wiki apply → orphan sweep). This skill runs *after* as the coverage safety check and only validates what's there.
+- Not where release notes are drafted/applied — that's [`/release-notes`](../release-notes/SKILL.md) (per-PR draft → orphan sweep → `apply-docs` into the prep worktree). This skill runs *after* as the coverage safety check and only validates what's there.
 - Not for normal-development changelog tracking — that's the PR body / commit message and is out of scope.
-- Doesn't write to the wiki. The user edits notes on GitHub; the skill re-runs to verify.
+- Doesn't write the page. A gap is closed through `/release-notes` (draft → `apply-docs`); the skill re-runs to verify.
 
 ## When to run
 
@@ -22,15 +22,17 @@ description: Release-prep task 5 check — audit the wiki release notes against 
 
 ## Required reading
 
-- [`.claude/docs/release/external-repos.md`](../../docs/release/external-repos.md) → release notes location (`Releases-and-Roadmap.md` on the wiki — the single full-notes page).
+- [`.claude/docs/release/external-repos.md`](../../docs/release/external-repos.md) → *Release notes location* (one docs-site page per version, `docs/source/articles/release-notes/<ver>.md`).
 
 ## Procedure
 
 ### 1. Run the audit
 
 ```
-pwsh -NoProfile -File .claude/scripts/release-notes-audit.ps1 -Action audit -Milestone <ver>
+pwsh -NoProfile -File .claude/scripts/release-notes-audit.ps1 -Action audit -Milestone <ver> -RepoRoot <prep worktree>
 ```
+
+`-Ref <branch>` reads the page at a git ref instead of the working tree (e.g. the pushed prep branch).
 
 The script:
 
@@ -42,7 +44,7 @@ The script:
    - Issues with no closing PR in scope → standalone issue items.
    - PRs with no linked issue → standalone PR items.
    - One row per logical pair (issue↔PR) or per standalone item.
-5. Fetches the wiki landing page `https://raw.githubusercontent.com/wiki/linq2db/linq2db/Releases-and-Roadmap.md` (per-version pages are retired).
+5. Reads the version's page from `-RepoRoot` (or `-Ref`). A page that does not exist yet means `/release-notes` `apply` has not run — every row is a gap; run it first.
 6. Computes coverage per row: row is **covered** if either `#<issueNumber>` or `#<prNumber>` appears in the notes text (whole-word, leading `#`). Plain textual references without `#N` aren't matched — the user controls the doc and adding the `#N` reference is the cheapest fix.
 7. Writes `.build/.agents/release-<ver>-notes-plan.json` with the table.
 
@@ -76,8 +78,8 @@ Single batched prompt covering all `✗` rows:
 > _"For each gap: `missing <n>` (add to notes), `intentional <n>` (record local omission with reason — surface a follow-up prompt), or `skip` (defer to manual review). You can combine: `missing 2,4; intentional 3 (chore, no user impact)`."_
 
 For each `missing` row:
-- Skill prints the suggested mention text (one-liner the user could paste into the wiki).
-- User edits the wiki manually. After they confirm done, skill re-runs the audit (step 1) for that row and updates the coverage table.
+- Hand the PR to `/release-notes` `draft` (compose → confirm → upsert), then re-run `apply` so the page picks it up. A row whose item is already described under another PR's bullet only needs that bullet's draft to cite it.
+- After the page is regenerated, re-run the audit (step 1) and update the coverage table.
 
 For each `intentional` row:
 - Skill records `{issue?, pr?, reason}` into `state.notes.intentionalOmissions[]` by editing `.build/.agents/release-<ver>.json` directly (the orchestrator's state schema carries this list). `release-state.ps1 -Action update` cannot write it — that action addresses `state.tasks` only, and `-Annotation` is a free-text note on a task, not a list append (it also hard-requires `-Status`). To additionally annotate task 5, pass a full call: `release-state.ps1 -Action update -Version <ver> -TaskId 5 -Status in-progress -Annotation '<text>'`.
@@ -95,11 +97,11 @@ After all gaps are either `missing → added to notes` or `intentional → recor
 
 ### Optional — draft early
 
-Release notes drafting may be started early in the prep PR flow as a side-track. When that's the workflow, this skill is run iteratively as the user fills in the wiki. Each run shows shrinking `✗` lists; the final run is the formal validation. Matches `/review-pr`'s release-notes draft pattern.
+Release notes drafting may be started early in the prep PR flow as a side-track. When that's the workflow, this skill is run iteratively as drafts land and `apply` regenerates the page. Each run shows shrinking `✗` lists; the final run is the formal validation. Matches `/review-pr`'s release-notes draft pattern.
 
 ## Don'ts
 
-- Do **not** auto-edit the wiki. Even with explicit user request, this skill defers to the user's manual wiki edit — the wiki is shared content and edit auditability matters.
+- Do **not** hand-edit the generated page to close a gap — `apply-docs` regenerates it from the drafts, so the edit is lost on the next run. Fix the draft.
 - Do **not** require both `#<issue>` and `#<pr>` to be present. Per user rule: "we can list issue fixed, but not PR that fix it - this is ok". Either side is sufficient.
 - Do **not** mark a release-only intentional omission in `.claude/docs/release/nuget-package-notes.md` or other accruing docs — those are long-term policy, not per-release judgment.
 - Do **not** tick task 5 while any non-intentional `✗` remains. The orchestrator's prep-merge gate depends on task 5 being honest.
