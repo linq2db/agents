@@ -13,6 +13,8 @@ each fixed by hand at the cited sites only.) Running the sweeps in CI puts them 
 
 Only the categories that are mechanical layout rules are reported. Categories that need judgement
 (narrowed provider sets, nested chains, local models, gates) stay review-time leads; a review reads them.
+A narrowed set with no reason line is the exception: the sweep only checks that a `//` line naming an
+excluded family is there, and CI is the one channel that reaches a plan-less author (#6563 NIT001).
 
 Usage
 -----
@@ -60,6 +62,7 @@ $testRules = [ordered]@{
 	tracingWithoutDefault          = 'UseTracing callback does not call DataConnection.DefaultOnTraceConnection, so no baseline is written (testing.md, Baselines).'
 	shouldlySubjectGates           = 'Gate ErrorMessage is the asserted expression, which CI never prints (testing.md, Gating an assertion failure).'
 	keylessLocalTables             = 'CreateLocalTable on a keyless class fails on YDB (testing.md, YDB requires a primary key).'
+	narrowedWithoutReason          = 'Narrowed provider set without a // line naming why each excluded family is out (testing.md, State the reason at the attribute).'
 }
 $styleRules = [ordered]@{
 	misaligned_column      = 'Name column breaks the block''s alignment (code-design.md, column-aligned formatting).'
@@ -93,7 +96,7 @@ foreach ($category in $testRules.Keys) {
 			line     = $h.line
 			category = $category
 			rule     = $testRules[$category]
-			text     = [string]($h.text ?? $h.name ?? $h.errorMessage ?? '')
+			text     = [string]($h.text ?? $h.name ?? $h.errorMessage ?? $h.attribute ?? '')
 		})
 	}
 }
