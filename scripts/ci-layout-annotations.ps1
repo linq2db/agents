@@ -25,8 +25,9 @@ Usage
   -Ref    the commit to sweep (default: HEAD; in CI the pull request's merge commit).
   -Max    warnings printed as annotations (default 50, GitHub's per-job display limit); the summary lists all.
   -FailOn categories that fail the job: their hits print as `::error` and the script exits 2. Default none.
-          `build.yml` passes `chains`: the non-blocking warning alone did not stop one-line chains from
-          recurring (#6586 NIT001, the seventh recurrence across reviewed branches).
+          `build.yml` passes `chains,regionBlocks`: the non-blocking warning alone did not stop one-line chains
+          from recurring (#6586 NIT001, the seventh recurrence across reviewed branches), nor an added #region
+          that the job had annotated (#6563 NIT002).
 
 Writes `::warning file=…,line=…,title=…::…` lines to stdout and, when GITHUB_STEP_SUMMARY is set, a markdown
 table of every hit to that file. Exit codes: 0 = swept, no -FailOn hit; 1 = a sweep failed to run;
