@@ -2,7 +2,7 @@
 <#
 Runs test-diff-sweep.ps1 and style-sweep.ps1 over the lines a pull request adds and reports their
 mechanical hits as GitHub Actions warnings, plus a step summary. Used by linq2db's `build.yml` job
-`Layout sweep`; non-blocking by design.
+`Layout sweep`; non-blocking except for the categories passed in -FailOn.
 
 Why this script exists
 ----------------------
@@ -13,6 +13,8 @@ each fixed by hand at the cited sites only.) Running the sweeps in CI puts them 
 
 Only the categories that are mechanical layout rules are reported. Categories that need judgement
 (narrowed provider sets, nested chains, local models, gates) stay review-time leads; a review reads them.
+A narrowed set with no reason line is the exception: the sweep only checks that a `//` line naming an
+excluded family is there, and CI is the one channel that reaches a plan-less author (#6563 NIT001).
 
 Usage
 -----
@@ -22,9 +24,14 @@ Usage
   -Base   compared against through the merge base (default: origin/master).
   -Ref    the commit to sweep (default: HEAD; in CI the pull request's merge commit).
   -Max    warnings printed as annotations (default 50, GitHub's per-job display limit); the summary lists all.
+  -FailOn categories that fail the job: their hits print as `::error` and the script exits 2. Default none.
+          `build.yml` passes `chains,regionBlocks`: the non-blocking warning alone did not stop one-line chains
+          from recurring (#6586 NIT001, the seventh recurrence across reviewed branches), nor an added #region
+          that the job had annotated (#6563 NIT002).
 
 Writes `::warning file=…,line=…,title=…::…` lines to stdout and, when GITHUB_STEP_SUMMARY is set, a markdown
-table of every hit to that file. Exit codes: 0 = swept (hits or not), 1 = a sweep failed to run.
+table of every hit to that file. Exit codes: 0 = swept, no -FailOn hit; 1 = a sweep failed to run;
+2 = a -FailOn category hit.
 #>
 
 [CmdletBinding()]
@@ -35,7 +42,8 @@ param(
 	[int]   $Max  = 50,
 	# Generated scaffold output and F# sources: the layout rules are written for hand-written C#.
 	[string]$Exclude = '^Tests/(FSharp\.Scaffold|Tests\.T4)/|\.generated\.cs$|\.fs$',
-	[int]   $SummaryRows = 300
+	[int]   $SummaryRows = 300,
+	[string[]]$FailOn = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,6 +63,7 @@ $testRules = [ordered]@{
 	tracingWithoutDefault          = 'UseTracing callback does not call DataConnection.DefaultOnTraceConnection, so no baseline is written (testing.md, Baselines).'
 	shouldlySubjectGates           = 'Gate ErrorMessage is the asserted expression, which CI never prints (testing.md, Gating an assertion failure).'
 	keylessLocalTables             = 'CreateLocalTable on a keyless class fails on YDB (testing.md, YDB requires a primary key).'
+	narrowedWithoutReason          = 'Narrowed provider set without a // line naming why each excluded family is out (testing.md, State the reason at the attribute).'
 }
 $styleRules = [ordered]@{
 	misaligned_column      = 'Name column breaks the block''s alignment (code-design.md, column-aligned formatting).'
@@ -88,7 +97,7 @@ foreach ($category in $testRules.Keys) {
 			line     = $h.line
 			category = $category
 			rule     = $testRules[$category]
-			text     = [string]($h.text ?? $h.name ?? $h.errorMessage ?? '')
+			text     = [string]($h.text ?? $h.name ?? $h.errorMessage ?? $h.attribute ?? '')
 		})
 	}
 }
@@ -110,14 +119,19 @@ foreach ($h in @($style.findings)) {
 
 $hits = [System.Collections.Generic.List[object]]@($hits | Where-Object { $_.file -notmatch $Exclude })
 
+$FailOn  = @($FailOn | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$failing = @($hits | Where-Object { $FailOn -contains $_.category })
+
+# failing hits first, so the per-job annotation cap never hides them behind warnings
 $shown = 0
-foreach ($h in $hits) {
+foreach ($h in @($failing) + @($hits | Where-Object { $FailOn -notcontains $_.category })) {
 	if ($shown -ge $Max) { break }
+	$level = if ($FailOn -contains $h.category) { 'error' } else { 'warning' }
 	$props = "file=$(Format-Value $h.file)"
 	if ($h.line) { $props += ",line=$($h.line)" }
 	$props += ",title=$(Format-Value "Layout: $($h.category)")"
 	$msg = $h.rule.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
-	[Console]::Out.WriteLine("::warning $props::$msg")
+	[Console]::Out.WriteLine("::$level $props::$msg")
 	$shown++
 }
 
@@ -147,6 +161,11 @@ if ($env:GITHUB_STEP_SUMMARY) {
 }
 else {
 	[Console]::Out.WriteLine($summary.ToString())
+}
+
+if ($failing.Count -gt 0) {
+	[Console]::Error.WriteLine("$($failing.Count) hit(s) in failing categories ($($FailOn -join ', ')). Fix them: .claude/tools/chain-split splits one-line chains from a test-diff-sweep.ps1 report (testing.md -> Test layout).")
+	exit 2
 }
 
 exit 0
