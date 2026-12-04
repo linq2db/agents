@@ -45,14 +45,22 @@ Actions
               (carried forward). Writes a diff of the page; commits nothing.
               Refuses a checkout without release-notes/toc.yml or index.md
               (an older release line): run it against a master worktree.
-              In:  -ManifestFile { version, prBullets[], [deepDives[]] }
+              In:  -ManifestFile { version, prBullets[], [deepDives[]], [releaseDate] }
                    [-RepoRoot <linq2db checkout>, default: current directory]
+                   [-ReleaseDate yyyy-MM-dd] (else the existing page's, else today UTC)
                      prBullets[]: { pr, [issue], component, changeType, text,
                                     [url] }
                      deepDives[]: { pr, heading, body }
               Out: { ok, page, pageAction, diffPath, bulletCount,
-                     deepDiveCount, carriedForwardDeepDives, latest,
-                     landingUpdated }
+                     deepDiveCount, carriedForwardDeepDives, releaseDate,
+                     latest, landingUpdated }
+
+  rebuild-nav Regenerate toc.yml, index.md (current release, previous releases
+              of the current major, older majors as cards, with the pages'
+              release dates) and the home page's "What's new" link from the
+              version pages present — e.g. after correcting a releaseDate.
+              In:  [-RepoRoot <linq2db checkout>]
+              Out: { ok, latest, landingUpdated }
 
   omit        Persist an omit decision: upsert an omit-flagged, prose-less draft
               file per PR (head SHA looked up per PR).
@@ -87,7 +95,7 @@ Marker scheme mirrors `release-state.ps1` (start/end + machine block).
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('find','upsert','harvest','apply-docs','sweep-plan','omit','build-manifest')]
+    [Parameter(Mandatory)][ValidateSet('find','upsert','harvest','apply-docs','rebuild-nav','sweep-plan','omit','build-manifest')]
     [string]$Action,
 
     [int]$Pr,
@@ -97,7 +105,8 @@ param(
     [string]$Version,
     [string]$ManifestFile,
     [string]$PlanFile,
-    [string]$RepoRoot
+    [string]$RepoRoot,
+    [string]$ReleaseDate
 )
 
 $global:ScriptBaseName = 'release-notes-draft'
@@ -337,10 +346,26 @@ function Get-HeadingAnchor {
 }
 
 # Build the version page (front matter + H1, components H2, change types H3, deep dives H2).
+$EnUs = [System.Globalization.CultureInfo]::GetCultureInfo('en-US')
+
+# 'yyyy-MM-dd' -> 'November 18, 2026'
+function Format-ReleaseDate {
+    param([string]$Iso, [string]$Format = 'MMMM d, yyyy')
+    return ([datetime]::ParseExact($Iso, 'yyyy-MM-dd', $EnUs)).ToString($Format, $EnUs)
+}
+
+# `releaseDate:` front-matter value of a page (or $null)
+function Get-PageReleaseDate {
+    param([string]$Text)
+    if ($Text -match '(?m)^releaseDate:\s*(\d{4}-\d{2}-\d{2})\s*$') { return $Matches[1] }
+    return $null
+}
+
 function Build-VersionPage {
-    param([string]$Ver, $PrBullets, $DeepDives)
+    param([string]$Ver, $PrBullets, $DeepDives, [string]$ReleaseDate)
     $lines = [System.Collections.Generic.List[string]]::new()
-    foreach ($l in @('---', "uid: release-notes-$Ver", "title: Release $Ver", '---', '', "# Release $Ver", '')) { [void]$lines.Add($l) }
+    foreach ($l in @('---', "uid: release-notes-$Ver", "title: Release $Ver", "releaseDate: $ReleaseDate", '---', '', "# Release $Ver", '',
+        "<p class=""release-date"">Released $(Format-ReleaseDate $ReleaseDate)</p>", '')) { [void]$lines.Add($l) }
 
     # map PR -> deep-dive anchor, so a bullet whose PR has a deep-dive gets a
     # "See [details](#anchor) below" link.
@@ -446,6 +471,14 @@ function Update-ReleaseNotesNav {
     $latest = $vers[0]
     $majors = @($vers | Group-Object { $_.Split('.')[0] } | Sort-Object { [int]$_.Name } -Descending)
 
+    # every page needs a valid releaseDate; check all before writing anything
+    $dates = @{}
+    foreach ($v in $vers) {
+        $dates[$v] = Get-PageReleaseDate ([System.IO.File]::ReadAllText((Join-Path $dir "$v.md"), $enc))
+        if (-not $dates[$v]) { Exit-WithError "$v.md has no 'releaseDate: yyyy-MM-dd' front-matter line" }
+        [void](Format-ReleaseDate $dates[$v])   # throws on an impossible date
+    }
+
     $toc = [System.Collections.Generic.List[string]]::new()
     $toc.Add('- name: Overview'); $toc.Add('  href: index.md')
     $first = $true
@@ -457,12 +490,33 @@ function Update-ReleaseNotesNav {
     }
     [System.IO.File]::WriteAllText((Join-Path $dir 'toc.yml'), (($toc -join "`n") + "`n"), $enc)
 
+    # overview: the current major as "Current" + "Previous Releases", older majors as cards under "Older Versions"
+    $dateSpan = { param($v) if ($dates[$v]) { "<span class=""release-date"">$(Format-ReleaseDate $dates[$v])</span>" } else { '' } }
     $idx = [System.Collections.Generic.List[string]]::new()
-    foreach ($l in @('---', 'uid: release-notes', 'title: Release Notes', '---', '', '# Release Notes', '', '<!-- rn:latest:start -->', "Latest release: [$latest]($latest.md)", '<!-- rn:latest:end -->', '',
-        'Each page lists the changes of one release; prereleases (previews and release candidates) are sections of their final release''s page.')) { $idx.Add($l) }
-    foreach ($g in $majors) {
-        $idx.Add(''); $idx.Add("## $($g.Name).x"); $idx.Add('')
-        foreach ($v in $g.Group) { $idx.Add("- [$v]($v.md)") }
+    foreach ($l in @('---', 'uid: release-notes', 'title: Release Notes', '_disableNextArticle: true', '---', '', '# Release Notes', '', '## Current', '',
+        '<div class="release-current">',
+        "<a href=""$latest.md"" class=""release-current-version"">$latest</a>",
+        (& $dateSpan $latest),
+        '</div>')) { $idx.Add($l) }
+    $current = @($majors[0].Group | Select-Object -Skip 1)
+    if ($current.Count) {
+        $idx.Add(''); $idx.Add('## Previous Releases'); $idx.Add(''); $idx.Add('<ul class="release-list">')
+        foreach ($v in $current) { $idx.Add("<li><a href=""$v.md"">$v</a> $(& $dateSpan $v)</li>") }
+        $idx.Add('</ul>')
+    }
+    if ($majors.Count -gt 1) {
+        $idx.Add(''); $idx.Add('## Older Versions'); $idx.Add(''); $idx.Add('<div class="row g-4 my-2 release-majors">')
+        foreach ($g in ($majors | Select-Object -Skip 1)) {
+            $known = @($g.Group | Where-Object { $dates[$_] } | ForEach-Object { $dates[$_] } | Sort-Object)
+            $range = if ($known.Count) { "$(Format-ReleaseDate $known[0] 'MMMM yyyy') – $(Format-ReleaseDate $known[-1] 'MMMM yyyy')" } else { '' }
+            $idx.Add('<div class="col-md-6 col-xl-4">'); $idx.Add('<div class="card h-100">'); $idx.Add('<div class="card-body">')
+            $idx.Add("<h3 id=""version-$($g.Name)"" class=""h5 card-title no-anchor"">Version $($g.Name)</h3>")
+            if ($range) { $idx.Add("<p class=""card-subtitle mb-3 release-date"">$range</p>") }
+            $idx.Add('<ul class="release-list">')
+            foreach ($v in $g.Group) { $idx.Add("<li><a href=""$v.md"">$v</a> $(& $dateSpan $v)</li>") }
+            $idx.Add('</ul>'); $idx.Add('</div>'); $idx.Add('</div>'); $idx.Add('</div>')
+        }
+        $idx.Add('</div>')
     }
     [System.IO.File]::WriteAllText((Join-Path $dir 'index.md'), (($idx -join "`n") + "`n"), $enc)
 
@@ -470,7 +524,7 @@ function Update-ReleaseNotesNav {
     $landing = [System.IO.File]::ReadAllText($landingPath, $enc)
     $rx = [regex]'(?s)(<!-- rn:latest:start -->\r?\n).*?(\r?\n<!-- rn:latest:end -->)'
     if (-not $rx.IsMatch($landing)) { Exit-WithError "rn:latest markers not found in $landingPath" }
-    $link = "<a href=""articles/release-notes/$latest.md"" class=""btn btn-outline-light btn-lg landing-btn-secondary""><i class=""bi bi-megaphone""></i> What's new in $latest</a>"
+    $link = "<a href=""articles/release-notes/$latest.md"" class=""btn btn-link px-0""><i class=""bi bi-megaphone""></i> What's new</a>"
     $updated = $rx.Replace($landing, { param($m) $m.Groups[1].Value + $link + $m.Groups[2].Value }, 1)
     $changed = $updated -cne $landing
     if ($changed) { [System.IO.File]::WriteAllText($landingPath, $updated, $enc) }
@@ -653,7 +707,13 @@ function Do-ApplyDocs {
     $carried = @(Get-ExistingDeepDives -PageText $oldText | Where-Object { -not $have.Contains([int]$_.pr) })
     $deepDives = @($manifestDeepDives + $fileDeepDives + $carried)
 
-    $page = Build-VersionPage -Ver $ver -PrBullets $m.prBullets -DeepDives $deepDives
+    # release date: manifest / -ReleaseDate, else the existing page's, else today (UTC) — the prep date, which can
+    # precede the NuGet publish by a day or two; correct it with -ReleaseDate if the release slips
+    $date = if ($ReleaseDate) { $ReleaseDate } elseif ($m.PSObject.Properties['releaseDate'] -and $m.releaseDate) { [string]$m.releaseDate } else { Get-PageReleaseDate $oldText }
+    if (-not $date) { $date = [datetime]::UtcNow.ToString('yyyy-MM-dd') }
+    if ($date -notmatch '^\d{4}-\d{2}-\d{2}$') { Exit-WithError "release date '$date' is not yyyy-MM-dd" }
+
+    $page = Build-VersionPage -Ver $ver -PrBullets $m.prBullets -DeepDives $deepDives -ReleaseDate $date
     [System.IO.File]::WriteAllText($pagePath, $page, $enc)
 
     # diff of the page (a new page diffs against an empty file)
@@ -669,8 +729,17 @@ function Do-ApplyDocs {
         ok = $true; action = 'apply-docs'; page = $pagePath
         pageAction = $(if (-not $existed) { 'created' } elseif ($oldText.Replace("`r`n", "`n") -ceq $page) { 'unchanged' } else { 'replaced' })
         diffPath = $diffPath; bulletCount = @($m.prBullets).Count; deepDiveCount = $deepDives.Count
-        carriedForwardDeepDives = $carried.Count; latest = $nav.latest; landingUpdated = $nav.landingUpdated
+        carriedForwardDeepDives = $carried.Count; releaseDate = $date; latest = $nav.latest; landingUpdated = $nav.landingUpdated
     })
+}
+
+function Do-RebuildNav {
+    $root = Get-RepoRoot
+    if (-not (Test-Path -LiteralPath (Join-Path $root 'docs/source/articles/release-notes/toc.yml'))) {
+        Exit-WithError "no release-notes folder under $root (an older release line?)"
+    }
+    $nav = Update-ReleaseNotesNav -Root $root
+    Write-JsonOutput ([ordered]@{ ok = $true; action = 'rebuild-nav'; latest = $nav.latest; landingUpdated = $nav.landingUpdated })
 }
 
 function Do-SweepPlan {
@@ -726,6 +795,7 @@ switch ($Action) {
     'upsert'     { Do-Upsert }
     'harvest'    { Do-Harvest }
     'apply-docs' { Do-ApplyDocs }
+    'rebuild-nav' { Do-RebuildNav }
     'sweep-plan' { Do-SweepPlan }
     'omit'           { Do-Omit }
     'build-manifest' { Do-BuildManifest }
