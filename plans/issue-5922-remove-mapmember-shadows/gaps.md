@@ -91,3 +91,39 @@ Three findings, three classes (GAP-06, GAP-07, GAP-10): flat for the third round
 - MIN003 · rule: `authoring-analyzers.md:294`, `plan-critic.md:178` · why it did not fire: read and applied to the whole set; the clause has no name-anchor example · correction: fix 2 · recurs: round 2 MIN005
 - NIT001 · rule: `plan-critic.md:174` · why it did not fire: P10 widened after the last critic round · correction: none durable (prose floor) · recurs: round 2 NIT003
 - NIT002 · rule: `testing.md:651`, `work-plan/SKILL.md:73`, `test-diff-sweep.ps1:75` · why it did not fire: outside the embedded section until `0ed32d2`; A-10 kept the old list and recorded categories from memory; the validator does not read P11 sweep records · correction: fix 1 · recurs: #5969 round 3, #5708 round 4
+
+## Round 4 — reviewed HEAD `ae38447ec` (fixes in `a85e4871c`)
+
+### Attribution
+
+- **SUG003** (TO-7's DuckDB and YDB.LinqService gates covered the precision-less cells too) — GAP-06 — the plan scoped the gate to the cell (A-1 `plan.md:360`, TO-7 `:249`); `[ThrowsForProvider]` cannot target one projection column, so the code gated the whole method and P10 (`:336`) followed the code; A-5 put the YDB gate on the same method, and its P10 line (`:330`) names a failure only the `r.P` cells produce; second class GAP-02 (A-5 never measured which cells failed, DuckDB is local) — G-01 — preventable: yes
+- **NIT004** (the `AreEqualToRows` comment does not cite #6593) — GAP-10 — #6593 was filed ~17 h after `0e7148e89` wrote the comment; the number reached the plan (P9, P12) before the `ae38447ec` push but not the code — — — preventable: partly
+- **BLK-1** (main agent: `[ActiveIssue(6055)]` on a closed issue; the defect is #6056) — GAP-08 — merge `c9f03b984` brought #6057 (`bd7625fbf`), which closed #6055 and moved `Round29`/`31`/`34` to #6056 in `MathFunctionTests.cs` (E-24, P7 `:231-232`); the merge got no `A-n`, so `work-plan/SKILL.md:374`'s read of master's change to a P7 file never ran, and P10 `:330` still read "#6055 (open)"; the pinned `ErrorMessage` kept the gate Inconclusive; second class GAP-03 (A-10 recorded the dependency as P11 prose, not a P7 row re-run at each merge) — — — preventable: yes
+- **CI-1** (`0e7148e89`: TO-7/11/18/22 red on Sybase.Managed net11.0) — GAP-03 — A-10's .NET 11 P7 row (`:235`) looked for exact double→decimal only where the SQL routes through a double, never in a driver's decode of values read back, which `AssertQuery`'s expected side uses; the net11 runs skipped Sybase.Managed, one of G-01's 16 local providers; second class GAP-07 (`testing.md:946`, landed 2026-11-28, is not in the step-4 embed list) — G-01 — preventable: partly
+- **CI-2** (`799024814`: #6588's `Layout sweep` fails on the analyzer fixture-source chain) — GAP-10 — the hit was accepted by `file:line` four times (A-5, A-7, A-10, A-11) as `definition-of-done.md:11` allows; #6588 then made `chains` fail CI — — — preventable: no
+
+### Aggregate
+
+Flat for the fourth round: GAP-06, GAP-08, GAP-03, two GAP-10. SUG003 and BLK-1 share a theme: a test gate added once (A-1, A-5) whose P10 description drifted from the truth (method scope vs the cell TO-7 named; "#6055 (open)" after a merge closed it) and was never re-checked. One P7 row per added gate, naming its unit and its issue's state and re-run at every master merge, would have contradicted both P10 lines.
+
+### Recommended durable fixes
+
+1. GAP-06 (SUG003; also round 2 DROP-8) → `testing.md:134` *Gate per engine and per case*: a do/don't for projection cells — don't gate a method because one column of a multi-column projection fails (the healthy columns fail with it and never report "passed but marked"); move the failing columns into their own gated method. Mirror it in `plan-critic.md`: a P10 line describing a gate names its unit, and the unit matches the cited `TO-n`.
+2. GAP-08 (BLK-1) → `work-plan.ps1 -Validate`: error when the branch has a merge from `origin/master` newer than its latest `A-n`; extend `work-plan/SKILL.md:180` from gates on the issue being fixed to every `[ActiveIssue(N)]` the branch adds — each gets a P7 row whose merge-time re-run checks `gh issue view N --json state`, and on a closed issue runs the gated test on the merged tree, then re-points or removes the gate.
+3. GAP-03 (CI-1) → `work-plan/SKILL.md:73` embed list: add `testing.md` → *Cross-provider gotchas for new tests* when a `TO-n` asserts values read back from a `[DataSources]` table; when a P7 row names a TFM behaviour change, the affected `TO-n` run on that TFM on every local provider, not a sample.
+
+### Continuity
+
+- Round 2 DROP-8 returns as SUG003: round 2 dropped "DuckDB absent from `SqlRoundDecimalOverloads`" as `not-a-gap: reviewer-disagrees-with-P10`, but P10 `:336` was coarser than the TO-7 row it rests on. A `reviewer-disagrees-with-P10` drop should check the P10 line's scope against the finding's.
+- #6057's ledger BLK001 (`plans/issue-6055-remote-binary-dbdatatype/gaps.md:5`) returns mirrored as BLK-1: the same `Round29`–`35` gates and 6055/6056 split; its fix (`work-plan/SKILL.md:180`) covers only gates on the issue a branch fixes.
+- Round 1's amendments-lag-the-code point is back: `c9f03b984`, `0e7148e89`, `799024814`, `a85e4871c` got P9 rows and P12 "not re-attacked" notes but no `A-n`, though `definition-of-done.md:14` asks for one on CI-triage commits; the missing merge `A-n` is how BLK-1's re-walk was skipped.
+- Round 3's three recommendations landed and held (no round-4 finding touches the analyzer).
+- The "fixture source text" exemption, recorded four times and never backed by a rule, broke on #6588 (CI-2).
+
+## Corpus trace
+
+- SUG003 · rule: `testing.md:134`, `:1150-1152`, plan `:249` / `:360` · why it did not fire: both `testing.md` rules name `[Values]` / `[ValueSource]` arms only; cells of one query fail together and stay hidden; `test-diff-sweep.ps1:108` (`throwsGates`) checks only that G-01 ran each gated provider · correction: fix 1 · recurs: round 2 DROP-8
+- NIT004 · rule: none for carrying a later-filed issue number back to code · correction: none durable · recurs: —
+- BLK-1 · rule: `work-plan/SKILL.md:180`, `:374`, `definition-of-done.md:32`, `review-pr/SKILL.md:160` · why it did not fire: `:180` covers only the fixed issue; `c9f03b984` got no `A-n`, so `:374` never ran; the pinned message kept the gate Inconclusive · correction: fix 2 · recurs: `plans/issue-6055-remote-binary-dbdatatype/gaps.md:5`, `plans/issue-5955-clickhouse-datetime64-coercion/gaps.md` BLK001
+- CI-1 · rule: `testing.md:946` (2026-11-28) · why it did not fire: landed after A-10's net11 row and is not in `work-plan/SKILL.md:73`'s embed list · correction: fix 3 · recurs: #6057 (`RemoteExpressionTypeTests`, `testing.md:948`)
+- CI-2 · rule: `definition-of-done.md:11`, `:28` · why it did not fire: no rule exempted fixture source text; the exemption was the author's own · correction: none needed (CI now enforces) · recurs: —
