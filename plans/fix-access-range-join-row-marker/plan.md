@@ -81,13 +81,13 @@ Conventions embedded: `testing.md` → *Test layout* (one call per line, query s
 
 ## P9 Verification gates
 
-- G-01: — (pending)
+- G-01: pass — `worktree-test.ps1 -PerProvider`, filter `JoinOptimizeTests.OuterJoined`, uncommitted branch tree (2026-12-05): SQLite.MS 25/25; Access.Ace.OleDb 18 passed, 2 skipped (`OuterJoinedSiblingProjectionWithoutAnyMarker` direct + `.LinqService`, "[ActiveIssue] … still failing as expected"); Access.LibRed.Mdb 22 passed, 2 skipped (same gate); Oracle.11.Managed 26/26 (incl. `…MarkedByRangeCondition`, ungated, and `…WithoutAnyMarker`, no Oracle gate); YDB 26/26 (the three new `ThrowsForProvider(… YdbNonEqualityJoinOn)` gates matched). Controls (`.build/.agents/g01-mutations.ps1` in the worktree, each mutation applied, two control tests run on Access.Ace.OleDb direct + `.LinqService`, file restored): drop `Greater` → red at `JoinOptimizeTests.cs:1328` (`greater`); drop `GreaterOrEqual` → `:1339`; drop `Less` → `:1350`; drop `LessOrEqual` → `:1361`; `return column2` → `return null` → `:1373` (`columnOnRight`); drop `?? FindMarker(subQuery.Where…)` → `:1386` (`inWhere`); drop `UnknownAsValue != true` → `:1305` (`…InvertedRangeKeepsNullColumnRow`) only. TO-1 green on LibRed (`OverValues`), TO-2 green on ACE / LibRed / Oracle 11. `test-diff-sweep.ps1 -IncludeWorkingTree`: chains 0, nestedChains 0, narrowedSets 0, typeOnlyShouldlyGates 0, shouldlySubjectGates 0, unanchoredAssertionGates 0, throwsGates 3 (the YDB gates above, measured). Not run locally: Access.Jet.*, Access.*.Odbc, Access.LibRed.Accdb — CI. Re-run after the G-09 fixes (same filter): SQLite.MS 27/27, Access.Ace.OleDb 20 (18 passed, 2 skipped), Access.LibRed.Mdb 26 (0 failed; the new `…OverValuesWithoutAnyMarker` skipped by its #6534 gate, direct + `.LinqService`), Oracle.11.Managed 28/28, YDB 28/28 (the new test's YDB gate matched); `OverCte`'s new `joinedOrQuery` arm passed on SQLite.MS, Oracle.11.Managed and YDB
 - G-02: — (pending)
-- G-05: — (pending)
-- G-06: — (pending)
-- G-07: — (pending)
-- G-08: — (pending)
-- G-09: — (pending)
+- G-05: pass — `dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f netstandard2.0`: Build succeeded, 0 errors; `dotnet build Tests/Linq/Tests.csproj -c Release -f net10.0`: 0 warnings, 0 errors, and again after the G-09 fixes: 0 warnings, 0 errors
+- G-06: pass — the diff touches only `GetMatchedRowMarker` (+ its comment and a local function) and `JoinOptimizeTests.cs` test bodies / comments named in E-2
+- G-07: pass — no `Tests/Tests.Playground` change (`git status` in the worktree)
+- G-08: pass — cross-cutting change proven by G-01's red→green and control mutations on Access.Ace.OleDb, Access.LibRed.Mdb, and green on SQLite.MS, Oracle.11.Managed, YDB
+- G-09: pass — `code-reviewer` (single pass, focus all) over the uncommitted diff: no wrong result; MIN001 (joined-CTE arm lost the CTE-refusal path → `joinedOrQuery` arm added), SUG001 (VALUES constant wrapper lost its test → `OuterJoinedSiblingProjectionOverValuesWithoutAnyMarker` added, Access-gated, measured), NIT001 / NIT002 (two comments overstated the mechanism → rewritten); all four fixed and re-run
 
 ## P10 Adjudicated (M/L)
 
