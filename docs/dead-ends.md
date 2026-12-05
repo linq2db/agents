@@ -4,6 +4,14 @@ Approaches tried on this codebase and abandoned — a disproven hypothesis, a re
 
 Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-areas.md) — `Grep` it, don't `Read` it), then **Tried:** / **Failed because:** / **Don't re-attempt:**, and the issue / PR it came from. An entry is a codebase fact, so it belongs here rather than in per-user auto-memory, which no other contributor or agent can read. Delete an entry when the constraint it records goes away (a driver fix, an engine change), naming the change in the commit.
 
+## TESTS-INFRA: running a pre-#5612 (VSTest-era) release's tests from an agent session
+
+**Tried:** building `Tests/Linq` at `v6.0.0` (with `-p:NuGetAudit=false -p:TreatWarningsAsErrors=false`) to prove a regression test failed on that release, then running it with `dotnet test` and with `dotnet vstest <linq2db.Tests.dll>`.
+
+**Failed because:** the `require-test-progress` hook refuses `dotnet test` without `--test-progress`, which VSTest does not accept. `dotnet vstest` fails to load the assembly (`FileNotFoundException: Microsoft.Extensions.DependencyModel, Version=8.0.0.2`).
+
+**Don't re-attempt:** use a post-#5612 commit (e.g. a fix PR's parent) or the package probe in [`historical-bisect.md`](historical-bisect.md) → *Probe outside the harness*. (PR #6587, 2026-12-05.)
+
 ## EXPR-TRANS: keying an `Equals(object)` rewrite on the receiver's `Convert` shape in `TryConvertPredicate`
 
 **Tried:** converting a boxed enum argument only where `TryGetRegisteredEnumCast(node.Object)` sees the receiver as `(E)column`, as the reviewer suggested for #6277 MIN002.

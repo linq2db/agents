@@ -51,6 +51,17 @@ Don't fall back to "put it anywhere"; if step 1 doesn't yield an obvious target,
 
 When the test isn't tied to an issue number, take step 1 alone and return `needDisambiguation` if nothing obvious exists.
 
+## Reproducing a reported issue
+
+A regression test for an issue keeps the report's construct. A neighbouring shape can avoid the defect, and then the test passes on master and proves nothing. Keep these the same as the report:
+
+- **Literal vs parameter.** A `static readonly` field or constant renders as a literal; a captured local becomes a parameter, which takes the column's type. A test that captured where the report used a literal passed past a datetime-literal bug (#6078).
+- **The function or member called.** Use the report's built-in function, not a user-defined `[Sql.Extension]` stand-in. Add no clause it lacks: an extra `orderby` changed the query shape and hid a GROUP BY subquery bug (#6549).
+- **The layer the report blames.** If the report blames the schema loader, test through `LegacySchemaProvider` against a real database, not a hand-built offline schema that already has the value filled in (#4606).
+- **The model shape and the provider.** A concrete base class is not an abstract root (#5838); a ClickHouse-only symptom needs a ClickHouse test (#5963).
+
+If your test passes on master where the report says it should fail, check these before you call the issue fixed. Report the passing result to the caller instead of weakening the test.
+
 ## Test-harness API pitfalls
 
 Call-site ergonomics differ subtly between contexts. Picking the wrong overload compiles but fails at runtime with `InvalidOperationException: Connection string is not provided` or similar.
