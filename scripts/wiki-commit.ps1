@@ -42,7 +42,7 @@ fetch does not exist in the local `master` commit at all.
 
 Usage:
 
-  pwsh -NoProfile -File .claude/scripts/wiki-commit.ps1 -Page L2DB1001.md -MessageFile .build/.agents/wiki-msg.txt
+  pwsh -NoProfile -File .claude/scripts/wiki-commit.ps1 -Page Quick-Links.md -MessageFile .build/.agents/wiki-msg.txt
 
   -Page         page filename(s) relative to the wiki root, repeatable
                 (`-Page A.md -Page B.md`). Must already be edited on disk.

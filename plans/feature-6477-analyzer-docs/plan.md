@@ -140,11 +140,20 @@ The four shipped analyzer rules (L2DB1001–L2DB1004) document themselves on the
 
 ## P9 Verification gates
 
-- G-01: — (pending) — TO-1..TO-11; `Tests.Analyzers` run directly (`dotnet test --project Tests/Tests.Analyzers/Tests.Analyzers.csproj -c Release`, not `/test`, which does not cover this project — `testing.md` → *Running the analyzer tests*); `test-diff-sweep.ps1` counts on the implemented tree.
-- G-05: — (pending) — the analyzer projects target `netstandard2.0` only; the Release build of TO-9 is that build.
-- G-06: — (pending)
-- G-07: — (pending)
-- G-09: — (pending)
+- G-01: pass (local, 2026-12-05; TO-11 and the CI legs pending) — `Tests.Analyzers` run directly (`dotnet test --project Tests/Tests.Analyzers/Tests.Analyzers.csproj -c Release`; `/test` does not cover this project):
+  - TO-1..TO-5 red first (`red.log`): 6 of 7 cases failed for the expected reason — 4 wiki help links; no page folder; no `index.md`; 4 wiki links in each readme; 4 in `Shipped.md` (`Unshipped.md` has no rows, passes). Green after E-1..E-12: whole suite 180/180 (`green.log`).
+  - Controls (`mutations.ps1`, built exe, every file restored, suite green before and after): TO-2 page renamed → red "L2DB1003: no L2DB1003.md"; TO-2 case-only rename `L2db1003.md` → same red on Windows; TO-3 index row unlinked → red "L2DB1004: no (L2DB1004.md)"; TO-4 L2DB1001 → L2DB1002 URL → red naming it; TO-4 plain `| L2DB1003 |` row → red "L2DB1003: no [L2DB1003]"; TO-5 L2DB1003 row → L2DB1004 URL → red naming it. TO-1's control is the red run (each wiki link reported per descriptor); the id-swap mutation was not run, since it needs an analyzer rebuild and the red run already shows per-descriptor discrimination.
+  - TO-6 (`parity.ps1`): all 4 pages equal their wiki page modulo front matter and D-2 (a)–(c); control: planted typo in L2DB1004 → "differs at line 19".
+  - TO-7: `docs/build.ps1 -WarningsAsErrors` (full, API metadata included) 0 warnings, 0 errors (`docs-build.log`); built HTML links `L2DB1002.html` → `../../api/linq2db/linq2db--LinqToDB.Mapping.DurationAttribute.html` / `…DurationUnit.html`, `L2DB1002.html` → `L2DB1001.html`, `L2DB1003.html` → `L2DB1004.html`, `6.4.0.html` → `../analyzers/L2DB1001.html`. The planted-link control was not run separately; PR 1's TO-2 measured the same `--warningsAsErrors` instrument failing on a planted bookmark. CI `docs` leg: pending (needs a push).
+  - TO-8: Edge screenshots (`shots/`): overview table + Configuration, L2DB1001 with H2 entries in "In this article" (the pages have no H3), Articles hub with both cards, sidebar Overview + 4 ids.
+  - TO-9 (`to9.ps1`): after restore `-getItem:AdditionalFiles` lists `AnalyzerReleases.Shipped.md` / `Unshipped.md`; L2DB1002's severity cell → Warning: Release build fails `RS2001 Rule 'L2DB1002' has a changed 'Category' or 'Severity'`; restored: Release build 0 warnings, 0 errors (RS1015 / RS1017 on the cross-class const included).
+  - TO-10: the three greps return only `create-analyzer/SKILL.md:30` (#5720 quote), `review-pr/SKILL.md:247` (#5720) and `windows-dev-gotchas.md:54` (PR #5703); `wiki-commit.ps1` 0.
+  - TO-11: pending (after push).
+  - `test-diff-sweep.ps1 -Base origin/feature/6477-release-notes-in-docs -IncludeWorkingTree`: every category 0 (chains 0, nestedChains 0, narrowedSets 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, throwsGates 0, shouldlyThrowAssertions 0, oneLineQueries 0, continuationChains 0, …).
+- G-05: pass — the analyzer projects target `netstandard2.0` only; TO-9's Release build is that build.
+- G-06: pass — diff is the E-1..E-12 lines only (`git diff --stat`: 8 modified files, 3 new paths).
+- G-07: pass — no `Tests/Tests.Playground/` change.
+- G-09: — (pending) — diff review before the PR leaves draft.
 
 ## P10 Adjudicated (M/L)
 
