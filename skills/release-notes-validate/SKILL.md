@@ -7,7 +7,7 @@ description: Release-prep task 5 check — audit the version's release-notes pag
 
 ## What this skill is (and isn't)
 
-**Is:** the release-notes coverage check. Builds the milestone-item list from GitHub (closed PRs + closed issues), pairs them via PR `closingIssuesReferences` and PR-body `Fixes #N` / `Closes #N` / `Resolves #N` patterns (shared with [`/release-notes`](../release-notes/SKILL.md) via `release-notes-audit.ps1` + `_shared.ps1`), reads the version's page (`docs/source/articles/release-notes/<ver>.md`) in the prep worktree, and computes per-pair coverage. Surfaces gaps for user decision: add to notes vs. intentional omission.
+**Is:** the release-notes coverage check. Builds the milestone-item list from GitHub (closed PRs + closed issues), pairs them via PR `closingIssuesReferences` and PR-body `Fixes #N` / `Closes #N` / `Resolves #N` patterns (shared with [`/release-notes`](../release-notes/SKILL.md) via `release-notes-audit.ps1` + `_shared.ps1`), reads the version's page (`docs/source/documentation/release-notes/<ver>.md`) in the prep worktree, and computes per-pair coverage. Surfaces gaps for user decision: add to notes vs. intentional omission.
 
 **Isn't:**
 
@@ -22,7 +22,7 @@ description: Release-prep task 5 check — audit the version's release-notes pag
 
 ## Required reading
 
-- [`.claude/docs/release/external-repos.md`](../../docs/release/external-repos.md) → *Release notes location* (one docs-site page per version, `docs/source/articles/release-notes/<ver>.md`).
+- [`.claude/docs/release/external-repos.md`](../../docs/release/external-repos.md) → *Release notes location* (one docs-site page per version, `docs/source/documentation/release-notes/<ver>.md`).
 
 ## Procedure
 

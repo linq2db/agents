@@ -1,7 +1,7 @@
 <#
 release-notes-audit.ps1 — release-notes coverage audit. Builds the
 milestone-item pair list (issue ↔ closing-PR), reads the version's
-release-notes page (docs/source/articles/release-notes/<ver>.md), and
+release-notes page (docs/source/documentation/release-notes/<ver>.md), and
 computes which items are covered by an explicit `#N` mention.
 
 Action:
@@ -183,7 +183,7 @@ function Build-PairList {
 function Get-NotesPage {
     param([string]$Ver)
     $root = if ($RepoRoot) { $RepoRoot } else { (Get-Location).Path }
-    $rel  = "docs/source/articles/release-notes/$Ver.md"
+    $rel  = "docs/source/documentation/release-notes/$Ver.md"
     if ($Ref) {
         $r = Invoke-Git -ArgumentList @('show', "${Ref}:$rel") -WorkingDirectory $root
         return [pscustomobject]@{ ok = [bool]$r.ok; source = "${Ref}:$rel"; text = $(if ($r.ok) { [string]$r.stdout } else { '' }) }

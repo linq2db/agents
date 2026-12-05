@@ -229,7 +229,7 @@ linq2db resolves a member's mapping attributes through `MappingSchema`, and the 
 **What an exposed rule owes its users** — and both artifacts must name the *visible route set*, not gesture at "runtime configuration":
 
 - the descriptor's `description`, since that is what an IDE shows when someone asks why a rule fired or didn't;
-- the rule page (`docs/source/articles/analyzers/<id>.md`), as a **recall** limitation ("this rule does not diagnose X") rather than an accuracy one — the rule is not wrong on a fluent mapping, it is silent, and a reader deciding whether to trust it needs that difference;
+- the rule page (`docs/source/documentation/analyzers/<id>.md`), as a **recall** limitation ("this rule does not diagnose X") rather than an accuracy one — the rule is not wrong on a fluent mapping, it is silent, and a reader deciding whether to trust it needs that difference;
 - a fixture pinning the silence, so the safe direction is measured rather than assumed.
 
 ## Trivia preservation (the headline; the recurring failure of new analyzers)
@@ -303,7 +303,7 @@ Measure the criterion against a census of the real sites before implementing: li
 
 ## Registration
 
-Both projects under `/Source/` and the test project under `/Tests/` in `linq2db.slnx` (hand-add the `<Project Path="…">` entries). New central package versions in `Directory.Packages.props`. Post-merge follow-up: add the package to `/release-postpublish`'s expected-nuget list. The rule's page `docs/source/articles/analyzers/<id>.md` (the descriptor's `helpLinkUri`) is part of the same PR, not a follow-up: a link that 404s at merge is a review finding (#6430 MIN008), and `Tests/Tests.Analyzers/AnalyzerDocumentationTests` fails without it (`/create-analyzer` step 6).
+Both projects under `/Source/` and the test project under `/Tests/` in `linq2db.slnx` (hand-add the `<Project Path="…">` entries). New central package versions in `Directory.Packages.props`. Post-merge follow-up: add the package to `/release-postpublish`'s expected-nuget list. The rule's page `docs/source/documentation/analyzers/<id>.md` (the descriptor's `helpLinkUri`) is part of the same PR, not a follow-up: a link that 404s at merge is a review finding (#6430 MIN008), and `Tests/Tests.Analyzers/AnalyzerDocumentationTests` fails without it (`/create-analyzer` step 6).
 
 ## How the rules reach a consumer, and how a consumer turns them off
 

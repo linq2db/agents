@@ -146,7 +146,7 @@ For each user pick (or the "next recommended" task):
    | 2 PublicAPI | `Skill('release-publicapi')` |
    | 3 Milestone check | `Skill('release-milestone-check')` |
    | 4.x Test matrix | `Skill('release-test-matrix')` (skill handles sub-track selection). A user "skip testing" skips the test tracks, **not** 4.2 DB2 iSeries — ask that one separately |
-   | 5 Release notes | `Skill('release-notes')` → mode `sweep` (backfill drafts for user-merged PRs), `apply` (write `docs/source/articles/release-notes/<ver>.md`, its `toc.yml` / `index.md` entries and the home page's "What's new" link into the prep worktree — they land in task 6's commit), then `harvest` (assemble the GitHub-release brief), then `Skill('release-notes-validate')` for the final coverage check |
+   | 5 Release notes | `Skill('release-notes')` → mode `sweep` (backfill drafts for user-merged PRs), `apply` (write `docs/source/documentation/release-notes/<ver>.md`, its `toc.yml` / `index.md` entries and the home page's "What's new" link into the prep worktree — they land in task 6's commit), then `harvest` (assemble the GitHub-release brief), then `Skill('release-notes-validate')` for the final coverage check |
    | 6 Final verification | `Skill('release-verify')` — see ordering note below |
    | 7.x Ad-hoc | dispatch is per-task — describe the entry to the user and ask which sub-tool / sub-skill to invoke; record the chosen handler in state for future resume |
 

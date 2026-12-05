@@ -35,7 +35,7 @@ Actions
                     { items[]: { pr, hasDraft, omit, includeBrief, lastSha,
                                  fullText, briefText, linkedIssues[] } }
 
-  apply-docs  Generate docs/source/articles/release-notes/<version>.md in a
+  apply-docs  Generate docs/source/documentation/release-notes/<version>.md in a
               linq2db checkout (idempotent — full-page rebuild), then rebuild
               that folder's toc.yml and index.md from the version pages present
               and point the home page's "What's new" link (between the
@@ -464,7 +464,7 @@ function Get-DeepDiveFiles {
 # home page's "What's new" link at the highest version. Returns @{ latest; landingUpdated }.
 function Update-ReleaseNotesNav {
     param([string]$Root)
-    $dir = Join-Path $Root 'docs/source/articles/release-notes'
+    $dir = Join-Path $Root 'docs/source/documentation/release-notes'
     $enc = [System.Text.UTF8Encoding]::new($false)
     $vers = @(Get-ChildItem -LiteralPath $dir -Filter '*.md' | Where-Object { $_.BaseName -match '^\d+(\.\d+)+$' } |
         ForEach-Object { $_.BaseName } | Sort-Object { [version]$_ } -Descending)
@@ -528,7 +528,7 @@ function Update-ReleaseNotesNav {
     $landing = [System.IO.File]::ReadAllText($landingPath, $enc)
     $rx = [regex]'(?s)(<!-- rn:latest:start -->\r?\n).*?(\r?\n<!-- rn:latest:end -->)'
     if (-not $rx.IsMatch($landing)) { Exit-WithError "rn:latest markers not found in $landingPath" }
-    $link = "<a href=""articles/release-notes/$latest.md"" class=""btn btn-link px-0""><i class=""bi bi-megaphone""></i> What's new</a>"
+    $link = "<a href=""documentation/release-notes/$latest.md"" class=""btn btn-link px-0""><i class=""bi bi-megaphone""></i> What's new</a>"
     $updated = $rx.Replace($landing, { param($m) $m.Groups[1].Value + $link + $m.Groups[2].Value }, 1)
     $changed = $updated -cne $landing
     if ($changed) { [System.IO.File]::WriteAllText($landingPath, $updated, $enc) }
@@ -691,7 +691,7 @@ function Do-ApplyDocs {
     if (-not $ver) { Exit-WithError 'manifest.version (or -Version) required' }
     if ($ver -notmatch '^\d+(\.\d+)+$') { Exit-WithError "version '$ver' is not a release version (digits and dots)" }
     $root = Get-RepoRoot
-    $dir  = Join-Path $root 'docs/source/articles/release-notes'
+    $dir  = Join-Path $root 'docs/source/documentation/release-notes'
     foreach ($need in 'toc.yml', 'index.md') {
         if (-not (Test-Path -LiteralPath (Join-Path $dir $need))) {
             Exit-WithError "$(Join-Path $dir $need) not found — this checkout predates the release-notes pages (an older release line?); run apply-docs against a master worktree"
@@ -739,7 +739,7 @@ function Do-ApplyDocs {
 
 function Do-RebuildNav {
     $root = Get-RepoRoot
-    if (-not (Test-Path -LiteralPath (Join-Path $root 'docs/source/articles/release-notes/toc.yml'))) {
+    if (-not (Test-Path -LiteralPath (Join-Path $root 'docs/source/documentation/release-notes/toc.yml'))) {
         Exit-WithError "no release-notes folder under $root (an older release line?)"
     }
     $nav = Update-ReleaseNotesNav -Root $root
@@ -751,7 +751,7 @@ function Do-SweepPlan {
     $prs = Resolve-MilestonePRs -RepoFull $Repo -Title $Milestone -Plan $PlanFile
 
     # the version's release-notes page in the given checkout; absent = nothing covered yet
-    $pagePath = Join-Path (Get-RepoRoot) "docs/source/articles/release-notes/$Version.md"
+    $pagePath = Join-Path (Get-RepoRoot) "docs/source/documentation/release-notes/$Version.md"
     $pageExists = Test-Path -LiteralPath $pagePath
     $pageText = if ($pageExists) { [System.IO.File]::ReadAllText($pagePath, [System.Text.UTF8Encoding]::new($false)) } else { '' }
 
