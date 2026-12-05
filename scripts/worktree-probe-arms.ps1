@@ -20,7 +20,9 @@ Usage
   -Provider   required; comma list of base names. A base provider's run includes its `.LinqService` cases;
               never pass a `.LinqService` name (worktree-test.ps1 refuses it).
   -Arms       comma list, default `head`. `head` is the current tree; anything else is a ref
-              whose Source/ is checked out for that arm.
+              whose Source/ is checked out for that arm. Only Source/ is swapped: a ref older than
+              a master merge whose tests are in the tree fails to compile (CS1061 on master-only
+              members). Use the first merge commit after it that still carries the code under test.
   -Mutate     optional; one more arm, `mutant`, on the current tree with the literal text replaced
               in <file> (relative to the worktree). <old> must occur exactly once.
   -ProbeLog   optional; a file the tests write. Removed before each arm and copied to OutDir.
