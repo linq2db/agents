@@ -1213,6 +1213,32 @@ function Invoke-Validate {
         }
     }
 
+    # A merge into the branch (master, or a stacked parent) brings code no amendment re-walked. work-plan/SKILL.md ->
+    # *After merging master* asks for an A-n that re-reads what the merge changed in files P7 names; without one the
+    # re-walk never runs (#5922 round 4 BLK-1: merge c9f03b984 brought #6057, which closed the #6055 the branch's own
+    # gate named, and no A-n recorded the merge). Each first-parent merge dated from 2026-12-05, when this check
+    # landed, must be named as a backticked sha in P11; -Done fails otherwise.
+    if ($planTier -ne 'S' -and $null -ne $foldIn -and -not $foldIn.missing) {
+        $p11Merge = Get-Block -Blocks $blocks -Id 'P11'
+        $p11Shas  = if ($null -ne $p11Merge) {
+            @($p11Merge.lines | ForEach-Object { [regex]::Matches($_, '`([0-9a-f]{7,40})`') | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)
+        } else { @() }
+        $r = Invoke-Process -FilePath 'git' -ArgumentList @('-C', $foldIn.root, 'log', '--first-parent', '--merges', '--format=%H %cs', "origin/master..$($foldIn.head)", '--')
+        if ($r.ok -and -not [string]::IsNullOrWhiteSpace($r.stdout)) {
+            $unrecorded = @($r.stdout -split "`n" | Where-Object { $_.Trim() } | ForEach-Object {
+                $parts = $_.Trim() -split ' '
+                if ($parts.Count -ge 2 -and $parts[1] -ge '2026-12-05') {
+                    $full = $parts[0]
+                    if (-not ($p11Shas | Where-Object { $full.StartsWith($_) })) { $full.Substring(0, 9) }
+                }
+            })
+            if ($unrecorded.Count -gt 0) {
+                $msg = "P11 : $($unrecorded.Count) merge commit(s) on the branch are named in no amendment ($($unrecorded -join ', ')) -- record each in an A-n: re-read what the merge changed in files P7 names, and re-check the state of every [ActiveIssue] issue the branch gates on"
+                if ($Done) { $errors += $msg } else { $warnings += $msg }
+            }
+        }
+    }
+
     # A G-09 pass vouches only for the diff its code-reviewer pass read. #6285: G-09 read "pass" on the critic's read
     # of the first version's diff, the redesign was not re-read, and review found a blocker in it. Once the newest
     # amendment is dated from 2026-11-29, when this check landed, a G-09 pass names a code-reviewer read and the
