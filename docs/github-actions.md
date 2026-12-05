@@ -180,6 +180,19 @@ as 1 in the step. Azure's `PowerShell@2` with `filePath:` runs it as a file and 
 Test harnesses that assert on a script's specific exit code must invoke it with `-File`, or they are
 measuring the harness rather than the script.
 
+## A `run:` step without `shell:` has no `pipefail`
+
+On Linux runners a step with no `shell:` runs as `bash -e {0}` — `-e`, **no** `-o pipefail` (only an
+explicit `shell: bash` adds it). So `x=$(git ls-remote … | sed …)` takes `sed`'s exit status: a failed
+`ls-remote` leaves `x` empty and the step goes on. A guard that decides from that output fails **open**.
+A step whose correctness depends on an upstream command in a pipe sets `set -o pipefail` (or
+`shell: bash`) and also rejects an empty result explicitly.
+
+A local harness for such a step runs the extracted block under the runner's real flags (`bash -e`),
+never stronger ones: prepending `set -eo pipefail` in the harness hides exactly this defect. (#6595:
+the `docs.yml` highest-version guard answered `deploy=true` on a failing `ls-remote`; the harness had
+added `pipefail`, critic round 5 found it.)
+
 ## `gh` output captured in PowerShell is a string array
 
 `$body = gh pr view <n> --json body --jq '.body'` yields a **string array**, one element per line — so
