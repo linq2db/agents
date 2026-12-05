@@ -27,6 +27,30 @@ Two guards, both cheap, both mandatory:
   first-known-pass instead. A stalled search that prints `$commits[$hi]` is presenting an untested commit
   as an answer.
 
+## Attributing many "passes on master" tests to releases
+
+A regression sweep turns up tests that pass on master for issues still open. Close such an issue as fixed
+only after its test is shown **failing on a version that still has the bug**. A pass on master proves
+nothing alone: in PR #6587, 4 of 15 such tests (#6078, #6549, #5838, #4606) did not reproduce their
+report at all (see `agents/test-writer.md` → *Reproducing a reported issue*). This is the endpoint guard
+above, applied to every candidate.
+
+To find the release, test the releases rather than the commits, and all candidates in one pass:
+
+1. Detached worktree at a release tag. Port every candidate test into **one** untracked file there (one
+   fixture, verbatim bodies, their models copied); a subagent does this well when told to report, not
+   invent, anything that does not exist at the tag.
+2. One build per tag runs every candidate. Walk back from the newest release: a candidate that fails at
+   `vN` and passes at `vN+1` is fixed in `vN+1`. A candidate reported after `vN` that already passes there
+   is suspect: its test probably does not reproduce the report.
+3. Re-trim the file as you go further back: APIs the tests use (`DuckDB`, `QueryCacheTest`, `ToSqlQuery`)
+   disappear at older tags. Keep a full copy outside the worktree.
+4. When a fix PR is known, one build at its parent commit replaces the release walk.
+
+Stay inside the MTP era (below). In PR #6587, `v6.0.0` and `v6.3.0` were the wall, and #3184 / #4708 got
+their failing proof from the parent of #5647 instead (2026-06-27, after #5612). For an older range, use the
+package probe under *Probe outside the harness* rather than building tags.
+
 ## Era detection: one invocation does not span the range
 
 | Change | Landed | Consequence for a step |
@@ -37,6 +61,12 @@ Two guards, both cheap, both mandatory:
 
 Detect the era per commit (`EnableNUnitRunner` in `Tests/linq2db.BasicTestProjects.props` is the MTP tell),
 never once up front.
+
+**A pre-#5612 test project cannot be run from a current agent session.** `dotnet test` without
+`--test-progress` is refused by the `require-test-progress` hook, and the VSTest runner does not accept
+that flag. `dotnet vstest <linq2db.Tests.dll>` reaches the runner but fails to load the assembly
+(`FileNotFoundException: Microsoft.Extensions.DependencyModel, Version=8.0.0.2`; `v6.0.0`, PR #6587).
+Don't spend builds there: pick a post-#5612 commit, or use the package probe.
 
 **`dotnet test --project` does NOT force `RunState.Explicit` tests to run, even when the filter names
 them** — the tests come back absent. Invoking the **built executable** with the same `--filter` does. This
