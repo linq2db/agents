@@ -508,7 +508,11 @@ function Update-ReleaseNotesNav {
         $idx.Add(''); $idx.Add('## Older Versions'); $idx.Add(''); $idx.Add('<div class="row g-4 my-2 release-majors">')
         foreach ($g in ($majors | Select-Object -Skip 1)) {
             $known = @($g.Group | Where-Object { $dates[$_] } | ForEach-Object { $dates[$_] } | Sort-Object)
-            $range = if ($known.Count) { "$(Format-ReleaseDate $known[0] 'MMMM yyyy') – $(Format-ReleaseDate $known[-1] 'MMMM yyyy')" } else { '' }
+            $range = ''
+            if ($known.Count) {
+                $from = Format-ReleaseDate $known[0] 'MMMM yyyy'; $to = Format-ReleaseDate $known[-1] 'MMMM yyyy'
+                $range = if ($from -ceq $to) { $from } else { "$from – $to" }
+            }
             $idx.Add('<div class="col-md-6 col-xl-4">'); $idx.Add('<div class="card h-100">'); $idx.Add('<div class="card-body">')
             $idx.Add("<h3 id=""version-$($g.Name)"" class=""h5 card-title no-anchor"">Version $($g.Name)</h3>")
             if ($range) { $idx.Add("<p class=""card-subtitle mb-3 release-date"">$range</p>") }
