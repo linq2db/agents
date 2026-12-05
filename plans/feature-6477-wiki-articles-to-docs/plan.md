@@ -1,0 +1,114 @@
+# Work plan: feature-6477-wiki-articles-to-docs — wiki articles and migration guides move to the docs site (#6477, PR 3 of 3)
+
+**Tier:** L  ·  **Status:** approved  ·  **Approved-at:** 2026-12-05 (user, after critic round 1)  ·  **Branch:** feature/6477-wiki-articles-to-docs
+**Schema:** `.claude/docs/work-plan.md`  ·  **Gates:** `.claude/docs/definition-of-done.md`
+
+Stacked on PR 1 (#6595, `feature/6477-release-notes-in-docs`, head 7f4f77cf9: release notes under `docs/source/documentation/release-notes/`). Independent of PR 2 (#6599, analyzer pages; it owns every `wiki/L2DB…` link). Tier L: three areas (library source strings, docs site, `CONTRIBUTING.md`).
+
+## P1 Problem
+
+User docs still live on the wiki, or link to it, after PR 1 and PR 2: the v4 / v5 / v6 migration guides exist only as wiki pages (`Version-4-Migration`, `Migration-to-v5`, `Migration-to-v6`) and the site's release pages link them (`documentation/release-notes/4.0.0.md:63,258,295`, `5.0.0.md:13`, `documentation/general/interceptors.md:332`); `How-can-I-help` (contributing, testing a release candidate) exists only on the wiki and `CONTRIBUTING.md:331` links its `#testing-how-to` anchor; three `ObjectDisposedException` messages send users to `wiki/Managing-data-connection` (`Source/LinqToDB/Data/DataConnection.cs:1940`, `DataContext.cs:431`, `Remote/RemoteDataContextBase.cs:621`), and `Source/LinqToDB/Data/BulkCopyType.cs:6` links the dead `wiki/Bulk-Copy`. #6477 makes the wiki dev-notes only after 6.7.0, so these must point at the site first.
+
+## P2 Success criteria
+
+- SC-1 `4.0.0.md` and `5.0.0.md` each end with a `## Migration guide` section carrying the wiki guide (wiki commit `fdf0036`); `6.0.0.md`'s `## Important Migration Notes` carries the v6 guide's three items; the guides' internal links resolve on the site.  → TO-1, TO-2
+- SC-2 No `linq2db/linq2db/wiki/(Version-4-Migration|Migration-to-v5|Migration-to-v6|How-can-i-help|Managing-data-connection|Bulk-Copy)` link remains in the branch; each former link points at its site equivalent.  → TO-3
+- SC-3 `CONTRIBUTING.md` has a "How you can help" section with the wiki page's content (MyGet → the Azure Artifacts feed the README names) and `:331` links its testing anchor.  → TO-4
+- SC-4 The three disposed messages read `IDataContext is disposed, see https://linq2db.github.io/documentation/general/managing-data-connection.html`, the URL resolves to a page in the build, and the `BulkCopyType` doc link points at `https://linq2db.github.io/documentation/sql/bulk-copy.html`.  → TO-5
+- SC-5 Every other wiki article in #6477's list (FAQ, Tutorials, Issue-reporting, SQL-Features, Introduction, Home's database list, Managing-data-connection) is shown covered by its site page, so nothing else moves.  → TO-6
+- SC-6 `./docs/build.ps1 -WarningsAsErrors` 0 warnings locally and on CI; Release build of `Source/LinqToDB` clean.  → TO-2, TO-7
+
+## P3 Constraints & anti-goals (M/L)
+
+- Migration guide text stays the wiki's (no wording pass); edits limited to heading levels, anchors, links, code fences and the blank lines the release-page lint requires (D-2).
+- No exception type, constructor or condition changes — only the message string; no public API change.
+- No change to release-page content outside the inserted guides and the five link rewrites; no change to the release-notes generator (old pages are ordinary files).
+- The wiki is not edited here (stubs are #6477's post-6.7.0 task).
+- `Source/**/readme.md`, analyzer files, `AnalyzerReleases.*` are PR 2's — not touched.
+
+## P4 Unknowns (M/L)
+
+- U-1 Do the site pages already cover FAQ, Tutorials, Issue-reporting, SQL-Features, Introduction, Home's database list and Managing-data-connection? — resolved-by scout (author, 2026-12-05, wiki clone `fdf0036` vs the PR 1 tree): `documentation/faq.md` contains the wiki FAQ's only item verbatim plus four more; `general/video.md` = Tutorials (https links); `project/issue-reporting.md` = Issue-reporting plus a provider-version line; SQL-Features is a link list to pages all present under `documentation/sql/`; Introduction's text and App.config sample are superseded by `README.md` (included by `get-started/overview.md`); every database on Home is in `general/databases.md`'s table; `general/managing-data-connection.md` is a copy-edited version (word diff shows wording only). Measured by TO-6.
+- U-2 Does anything assert the disposed message text? — resolved-by scout: `git grep "Managing-data-connection|IDataContext is disposed"` over `Tests/` and `Source/` — only the three throw sites; no test, no baseline.
+- U-3 Do the guides' headings collide with the host page's? — resolved-by probe in TO-2: Markdig GitHub auto-ids, duplicates get `-1`; a guide anchor that resolves to an earlier same-named heading is not an `InvalidBookmark`, so TO-2 also checks each rewritten anchor's target text.
+- U-5 Content the site lacks (critic round 1, full reads of each pair): (a) `general/managing-data-connection.md` drops the wiki's "So we do not recommend you to set this property to `true`" (`KeepConnectionAlive`); (b) Home's "Haven't found your database? Check this issue" (#1014) is on no docs page (only `.github/ISSUE_TEMPLATE/config.yml:5`); (c) Introduction's first sample (`SqlServerTools.CreateDataConnection(ConnectionString)` with a `Categories` query) has no counterpart in `README.md` / `get-started/**`. FAQ, Tutorials, Issue-reporting, SQL-Features and the database table hold. — resolved-by user answer (2026-12-05): (a) left out — the property setter it names is `[Obsolete]` (`DataContext.cs:208`, removal in v7) and the user chose not to restate it; (b) ported — one line under the table of `general/databases.md` (E-9); (c) dropped — `README.md`'s samples cover connection setup with the current API
+- U-4 Where on `6.0.0.md` does the v6 guide go? — resolved-by scout: `6.0.0.md:425` `## Important Migration Notes` (four `###` items, none about Oracle / SQLite options or `IDynamicProviderAdapter`); `:1305-1319` "Changes to `DBTools` classes" states the global-options removal and the `*Tools.GetDataProvider` signature change generically (critic round 1), so the v6 items are concrete examples of it and cross-link it (D-2). `IDynamicProviderAdapter.CreateConnection` is current (`Source/LinqToDB/Internal/DataProvider/IDynamicProviderAdapter.cs:43`).
+
+## P5 Decisions (M/L; rejected alternatives mandatory at L)
+
+### D-1 — Guides as sections of their release pages
+
+- **chosen:** `## Migration guide` appended to `4.0.0.md` and `5.0.0.md` (after the last stage section); v6's items appended to `6.0.0.md`'s existing `## Important Migration Notes` as `### Data provider changes` / `### IDynamicProviderAdapter changes`. Page links ("check this document") become `#migration-guide`; `interceptors.md:332` → `../release-notes/4.0.0.md#migration-to-interceptors`.
+- **rejected:** separate `documentation/migration/v4.md` pages — #6477's decision (user, 2026-12-03) is sections of the release pages; a second `## Migration guide` on 6.0.0 — the page already has the section for exactly this.
+- **why this:** one place per major's changes; the release page is what packages and the overview link.
+- **failure mode of the choice:** release pages get long (4.0.0 +~200 lines); "In this article" lists only H2, so the guide's sub-sections are reachable through its own mini-TOC (kept, D-2).
+
+### D-2 — Text verbatim, structure adapted
+
+- **chosen:** wiki text as is; headings shifted so the guide sits under its H2 with no skipped level (v4: `###` / `####` unchanged under `## Migration guide`, its two `#####` under `### Migration from ADO.NET interfaces` — `Version-4-Migration.md:51,94` — become `####`, and the Firebird block's `#####` / `######` shift so no level is skipped; v5: `#` → `###`, `##` → `####`, `###` → `#####`; a blank line after every heading — `Version-4-Migration.md:51-52,94-95` have body text directly under the heading); the mini-TOC kept with anchors corrected to the ids docfx generates on the host page (lower case, collision suffixes); v4's "release notes" link → in-page `#interceptors`; v6's indented code → fenced `cs` blocks (indented code under a list would render as text); on 6.0.0 the v6 items are written as `### Data provider changes` (Oracle and SQLite as **bold** lead-ins, not headings, so the existing `### Oracle` / `### SQLite` under `## Database-specific Changes` keep their ids) and `### IDynamicProviderAdapter changes`, and the first links "Changes to `DBTools` classes" (`6.0.0.md:1305`), which states the same change generically. The v5 mini-TOC's `#fluent-mapping-changes` becomes `#fluent-mapping-changes-1` (collides with `5.0.0.md:179`).
+- **rejected:** dropping the mini-TOCs (H3+ are hidden from "In this article" on release pages, so they are the only sub-navigation); a wording pass (not asked; PR 1's pass covered release notes only).
+- **failure mode of the choice:** a corrected anchor that matches an earlier same-named heading of the host page lands in the wrong place without a docfx warning (U-3) — TO-2 checks targets.
+
+### D-3 — How-can-I-help into CONTRIBUTING.md
+
+- **chosen:** a `## How you can help` section (before the release steps) with the wiki's list and a `### Testing a release candidate` subsection; MyGet → the Azure Artifacts dev feed (`README.md:18`'s link); the wiki's "read this guide" link to `CONTRIBUTING.md` itself becomes "read the sections above"; `:331` → `#testing-a-release-candidate`.
+- **rejected:** a site page under `documentation/project/` — `contrib.md` already includes `CONTRIBUTING.md`, so the section reaches the site too.
+- **failure mode of the choice:** the "Invite me to testers team" process may be stale — kept as written (P3, text verbatim apart from the feed).
+
+### D-4 — Site URLs in source
+
+- **chosen:** absolute `https://linq2db.github.io/documentation/general/managing-data-connection.html` in the three messages (one literal each, as today); `BulkCopyType` doc → `https://linq2db.github.io/documentation/sql/bulk-copy.html`.
+- **rejected:** a shared constant (three literals today, no other consumer; a constant changes nothing observable).
+- **failure mode of the choice:** the URL 404s until the 6.7.0 docs deploy (same window as PR 1 / PR 2 accepted); shipped versions keep the wiki URL until its stub.
+
+## P6 Edit-points
+
+- E-1 `docs/source/documentation/release-notes/4.0.0.md` — `## Migration guide` appended (wiki `Version-4-Migration`); `:63`, `:258`, `:295` links → `#migration-guide` / `#migration-to-interceptors`.
+- E-2 `docs/source/documentation/release-notes/5.0.0.md` — `## Migration guide` appended (wiki `Migration-to-v5`); `:13` link → `#migration-guide`.
+- E-3 `docs/source/documentation/release-notes/6.0.0.md` — `## Important Migration Notes` gains the v6 guide's items.
+- E-4 `docs/source/documentation/general/interceptors.md:332` — link → `../release-notes/4.0.0.md#migration-to-interceptors`.
+- E-5 `CONTRIBUTING.md` — `## How you can help` section; `:331` anchor.
+- E-6 `Source/LinqToDB/Data/DataConnection.cs:1940`, `Source/LinqToDB/DataContext.cs:431`, `Source/LinqToDB/Remote/RemoteDataContextBase.cs:621` — message URL.
+- E-7 `Source/LinqToDB/Data/BulkCopyType.cs:6` — doc link URL.
+- E-9 `docs/source/documentation/general/databases.md` — line under the table: a database not listed → issue #1014 (U-5 (b)).
+
+## P7 Impact map (M/L)
+
+- Wiki links (searched `linq2db/linq2db/wiki` across the PR 1 tree excl. `.claude/`): `CONTRIBUTING.md:331` (E-5), `BulkCopyType.cs:6` (E-7), 3 disposed messages (E-6), `interceptors.md:332` (E-4), `4.0.0.md:63,258,295` (E-1), `5.0.0.md:13` (E-2) — covered; `L2DB` rows in readmes / analyzers / `AnalyzerReleases` / `6.4.0.md:115` — out-of-scope: PR 2 (#6599) rewrites them
+- Disposed message consumers (searched `Managing-data-connection|IDataContext is disposed` in `Tests/`, `Source/`): none besides the throw sites — covered by E-6
+- `documentation/project/contrib.md` includes `CONTRIBUTING.md` — covered by E-5 (the new section appears on the site; its anchors must resolve there too, TO-2)
+- Release-page lint (`rn-lint.ps1`, PR 1 scratch): H2 `Migration guide` is not stage-like, no skipped levels by D-2 — covered by E-1, E-2, E-3 (checked by TO-1)
+- PR 1 plan P10 line "Links … to wiki/Version-4-Migration, wiki/Migration-to-v5 … stay wiki links in this PR (PR 3 moves their targets)" — covered by E-1, E-2, E-4 (discharged)
+- Site pages for the other wiki articles (U-1) — out-of-scope: already covered, TO-6 records it
+- KB / corpus mentions of these wiki pages (`release/external-repos.md:14`, KB mirrors) — out-of-scope: generic dev-wiki statements / `/kb-refresh`
+
+## P8 Test obligations (M/L)
+
+- TO-1 `C:\GitHub\linq2db.claude\.build\.agents\6477-release-notes-scripts\rn-lint.ps1 -Dir <worktree>\docs\source\documentation\release-notes -Only 4.0.0,5.0.0,6.0.0`: 0 violations (the script is PR 1's scratch, not in the tree, and its default `-Dir` is PR 1's old layout, so `-Dir` is mandatory); control: the verbatim v4 import (before D-2's level fix) is reported H3 → H5 at the two `#####` lines — providers: n/a — proof: control
+- TO-2 `./docs/build.ps1 -WarningsAsErrors` 0 warnings (every new anchor and relative link resolves, `contrib.html` included); plus, per rewritten anchor (the guides' mini-TOC entries, `#migration-guide`, `#migration-to-interceptors`, `#interceptors` → `4.0.0.md:291`, `#fluent-mapping-changes-1` → the guide's `Fluent Mapping Changes`, not `5.0.0.md:179`'s `Fluent mapping changes`, `#testing-a-release-candidate` on `contrib.html`), the built HTML's element with that id carries the expected heading text, and every heading id of 6.0.0 that existed on 7f4f77cf9 is unchanged; control: a planted `](#no-such-anchor)` fails the build — providers: n/a — proof: control
+- TO-3 `git grep -n -i "linq2db/wiki"` on the branch excl. `.claude/`, minus lines matching `wiki/L2DB\d+` (PR 2's), returns 0 (also catches the v4 guide's `wiki/Releases-and-Roadmap#interceptors`); on 7f4f77cf9 it returns the 10 P1 lines — providers: n/a — proof: control
+- TO-4 `CONTRIBUTING.md` contains each item of the wiki page (6 list items, 3 testing steps), no `MyGet` and no link to itself; `contrib.html` in the build has the section — providers: n/a — proof: characterization
+- TO-5 Release build `dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f net10.0` clean; the three message strings equal the SC-4 text (grep); `managing-data-connection.html` and `sql/bulk-copy.html` exist in the built `_site` — providers: n/a — proof: characterization
+- TO-6 Delta table for U-1, one row per wiki article: wiki page → site page, each piece of wiki content absent from the site with its disposition (ported here / dropped with reason, per the user's answers on U-5) and the comparison used; recorded in G-01 and the PR body — providers: n/a — proof: characterization
+- TO-7 CI `docs` and `build` legs green on the PR head — providers: n/a — proof: characterization
+
+## P9 Verification gates
+
+- G-01: — (pending)
+- G-05: — (pending) — message strings only; the Release build of TO-5.
+- G-06: — (pending)
+- G-07: — (pending)
+- G-09: — (pending)
+
+## P10 Adjudicated (M/L)
+
+- Shipped packages keep `wiki/Managing-data-connection` in the disposed message until the post-6.7.0 wiki stub (#6477 Task 4); the new URL 404s until the 6.7.0 docs deploy, as in PR 1 / PR 2.
+- The guides keep their original wording, including typos, apart from D-2's structural edits.
+
+## P11 Amendments (M/L)
+
+_None._
+
+## P12 Critic verdict (M/L)
+
+- Round 1 (fable, 2026-12-05): **weak**. Searched: `linq2db/wiki|linq2db\.wiki` -i over the tree (a URL census covering XML docs, messages, analyzers, CLI, LINQPad, nuspec, docs, Build, `.github` — exactly P7's rows), `wiki|IDataContext is disposed|myget` excl. tests / analyzers, test assertions on the disposed exception (type / `ObjectName` only), the corpus for the page names, a heading census of 4.0.0 / 5.0.0 / 6.0.0 against the guides, full reads of `rn-lint.ps1`, `docs.yml`, `build.ps1`, `docfx.json`, `contrib.md` and every wiki / site pair. Held: P7's link census, U-2, D-3's include premise (`contrib.md:4`), `docs.yml:64` triggers on `CONTRIBUTING.md`. Objections → responses: v4 skips H3 → H5 (`:51`, `:94`) and has text under headings — D-2 / P3 admit the level fix and lint blank lines, TO-1's control is that skip; TO-1's instrument is out of tree with a stale default `-Dir` — path, `-Dir`, `-Only` pinned; inserting on 6.0.0 would shift `### Oracle` / `### SQLite` ids — bold lead-ins, TO-2 asserts 6.0.0's existing ids unchanged; v5 `fluent-mapping-changes` collision — named, TO-2 checks the target; TO-6 was pre-answered and three gaps exist — U-5 + a delta table with dispositions; U-4 missed `:1305` — cross-link; TO-3 too narrow and case-sensitive — widened; D-3 self-link — reworded, TO-4 checks it; `#testing-a-release-candidate` added to TO-2. Leads: the live-site 404 claim (D-4 / P10) — probe before the PR body states it; U-3's no-warning premise is inherited from PR 1. Not re-attacked: these rewrites.
