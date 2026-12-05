@@ -13,7 +13,7 @@ tree on the control. This script keeps the file bytes and always restores throug
 Usage
 -----
     worktree-probe-arms.ps1 -Worktree <abs> -Filter '<filter>' -Provider SQLite.MS,DuckDB
-        -Arms head,83a7117d4 [-Mutate '<file>|||<old>|||<new>'] [-ProbeLog <abs>] [-OutDir <abs>]
+        -Arms head,83a7117d4 [-Mutate '<file>|||<old>|||<new>'] [-MutateFile <abs.json>] [-ProbeLog <abs>] [-OutDir <abs>]
 
   -Worktree   required; absolute worktree root. Source/ must be clean.
   -Filter     required; passed to worktree-test.ps1. Include the CreateData.CreateDatabase term.
@@ -25,6 +25,10 @@ Usage
               members). Use the first merge commit after it that still carries the code under test.
   -Mutate     optional; one more arm, `mutant`, on the current tree with the literal text replaced
               in <file> (relative to the worktree). <old> must occur exactly once.
+  -MutateFile optional; a JSON array of named mutations, one arm each, run after -Arms (and -Mutate):
+                [ { "name": "drop-Greater", "file": "Source/…/X.cs", "old": "…", "new": "…" }, … ]
+              The control set a plan's G-01 records, one mutation per clause, in one run (#6597: seven
+              mutations hand-looped). Every `old` is checked to occur exactly once before any arm runs.
   -ProbeLog   optional; a file the tests write. Removed before each arm and copied to OutDir.
               Test cases run in parallel, so serialise the writes (a static lock around the append):
               an unguarded File.AppendAllText throws IOException and ends that case early (#5913).
@@ -34,7 +38,9 @@ Usage
               pass -Tfm only with -Configuration Debug. (#6438: the old net10.0 default ran no test on any arm.)
 
 Prints one JSON object: { ok, arms: [ { name, ok, buildFailed, tests, failed, succeeded, skipped, total,
-failedTests, failures, runLog, probeLog } ] }. `ok` means every arm ran; a failed test is a result, not an
+failedTests, failures, failedAt, runLog, probeLog } ] }. `failedAt` lists the `<file>:<line>` test frames of the run
+log's stack traces, harness frames under Tests/Base left out: in a test with several assertion arms it names the
+arm that went red, which the test name cannot. `ok` means every arm ran; a failed test is a result, not an
 error, because a control is expected to go red. `total` / `succeeded` / `failed` / `skipped` include the
 CreateData.CreateDatabase cases the filter needs; `tests` ({ total, succeeded, failed, skipped }) leaves them
 out and is the count to record (null when the run wrote no TRX). `failures` is worktree-test.ps1's: per failed test its
@@ -49,6 +55,7 @@ param(
 	[Parameter(Mandatory)][string]$Provider,
 	[string]$Arms          = 'head',
 	[string]$Mutate,
+	[string]$MutateFile,
 	[string]$ProbeLog,
 	[string]$OutDir,
 	[string]$Project       = 'Tests/Linq/Tests.csproj',
@@ -119,6 +126,17 @@ function Invoke-Arm([string] $name)
 		}
 	}
 
+	$failedAt = @()
+	if ([int]$result.summary.failed -gt 0 -and (Test-Path $runLog))
+	{
+		$failedAt = @(
+			Select-String -Path $runLog -Pattern '([\w.]+\.cs):(?:line )?(\d+)' -AllMatches |
+				Where-Object { $_.Line -notmatch '[\\/]Tests[\\/]Base[\\/]' -and $_.Line -match '[\\/]Tests[\\/]' } |
+				ForEach-Object { $_.Matches } |
+				ForEach-Object { "$($_.Groups[1].Value):$($_.Groups[2].Value)" } |
+				Sort-Object -Unique)
+	}
+
 	return [ordered]@{
 		name        = $name
 		ok          = [bool]$result.ok
@@ -130,8 +148,43 @@ function Invoke-Arm([string] $name)
 		skipped     = $result.summary.skipped
 		failedTests = @($result.failedTests)
 		failures    = @($result.failures)
+		failedAt    = $failedAt
 		runLog      = $runLog
 		probeLog    = $kept
+	}
+}
+
+# Applies one literal mutation, runs it as an arm, restores the file through git.
+function Invoke-MutantArm([string] $name, [string] $relative, [string] $old, [string] $new)
+{
+	$file = Join-Path $Worktree $relative
+	$text = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($file))
+
+	$count = ([regex]::Matches($text, [regex]::Escape($old))).Count
+	if ($count -ne 1) { Exit-WithError "mutation '$name': text occurs $count times in $relative" -NextAction 'pass text that occurs exactly once' }
+
+	# GetString keeps the BOM as U+FEFF, so GetBytes writes it back.
+	[IO.File]::WriteAllBytes($file, [Text.Encoding]::UTF8.GetBytes($text.Replace($old, $new)))
+
+	try { return Invoke-Arm $name }
+	finally { git -C $Worktree checkout -- $relative 2>&1 | Out-Null }
+}
+
+$mutations = @()
+if ($MutateFile)
+{
+	if (-not (Test-Path -LiteralPath $MutateFile)) { Exit-WithError "MutateFile not found: $MutateFile" -NextAction 'pass the absolute path of the mutation JSON' }
+
+	$mutations = @(Get-Content -LiteralPath $MutateFile -Raw | ConvertFrom-Json)
+
+	# Check every mutation before the first build, so a bad anchor does not surface an hour into the run.
+	foreach ($m in $mutations)
+	{
+		if (-not $m.name -or -not $m.file -or $null -eq $m.old -or $null -eq $m.new) { Exit-WithError "MutateFile entry missing name/file/old/new: $($m | ConvertTo-Json -Compress)" -NextAction 'give every entry name, file, old and new' }
+
+		$text  = [IO.File]::ReadAllText((Join-Path $Worktree $m.file))
+		$count = ([regex]::Matches($text, [regex]::Escape($m.old))).Count
+		if ($count -ne 1) { Exit-WithError "mutation '$($m.name)': text occurs $count times in $($m.file)" -NextAction 'anchor it on text that occurs exactly once, such as the whole line' }
 	}
 }
 
@@ -176,17 +229,12 @@ try
 		$parts = $Mutate -split '\|\|\|'
 		if ($parts.Count -ne 3) { Exit-WithError 'Mutate must be <file>|||<old>|||<new>' -NextAction "pass -Mutate '<file>|||<old>|||<new>'" }
 
-		$file = Join-Path $Worktree $parts[0]
-		$text = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($file))
+		$results.Add((Invoke-MutantArm 'mutant' $parts[0] $parts[1] $parts[2]))
+	}
 
-		$count = ([regex]::Matches($text, [regex]::Escape($parts[1]))).Count
-		if ($count -ne 1) { Exit-WithError "Mutate text occurs $count times in $($parts[0])" -NextAction 'pass text that occurs exactly once' }
-
-		# GetString keeps the BOM as U+FEFF, so GetBytes writes it back.
-		[IO.File]::WriteAllBytes($file, [Text.Encoding]::UTF8.GetBytes($text.Replace($parts[1], $parts[2])))
-
-		try { $results.Add((Invoke-Arm 'mutant')) }
-		finally { git -C $Worktree checkout -- $parts[0] }
+	foreach ($m in $mutations)
+	{
+		$results.Add((Invoke-MutantArm $m.name $m.file $m.old $m.new))
 	}
 }
 finally
