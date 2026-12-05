@@ -119,3 +119,14 @@ This applies equally to **inline `pwsh -NoProfile -Command "…"` containing `$v
 ## `$args` inside a scriptblock is the block's own arguments
 
 A script that filters its steps with `$steps | Where-Object { $args -contains $_.Name }` selects nothing: inside the scriptblock `$args` is the block's own (empty) argument list, not the script's. The script then runs no step and exits 0, which reads as success — on #6279 a Release-build script "passed" having built nothing. Capture the script's arguments first (`$only = @($args)`) and throw when the filter leaves no step.
+
+The same name used **as a function parameter** (`function Build([string]$name, [string[]]$args)`) collides with the automatic variable; call it `$buildArgs`.
+
+## Variable names that are not free
+
+- **`$pid` is a read-only automatic variable** (the current process id). `$pid = …` in a loop raises one `WriteError: Cannot overwrite variable PID` per iteration and leaves your value unset — use `$patchId`, `$procId`. Same for `$host`, `$input`, `$error`, `$matches` (writable but overwritten by every `-match`).
+- **Variable names are case-insensitive, so a parameter and a local share one variable.** A script with `param([string[]]$Files)` that later writes `$files = foreach (…) { [pscustomobject]@{…} }` stores into the *typed* parameter: every object is coerced to its string form (`"@{File=…; Layers=…}"`), and `ConvertTo-Json` then writes an array of strings with no error. Give locals names no parameter uses (`$fileRows`).
+
+## A C# syntax tree from PowerShell: use the Roslyn pwsh ships
+
+PowerShell 7 carries `Microsoft.CodeAnalysis.dll` and `Microsoft.CodeAnalysis.CSharp.dll` in `$PSHOME` (it compiles `Add-Type -TypeDefinition` with them), so `Add-Type -Path "$PSHOME\Microsoft.CodeAnalysis.dll"`, then the `.CSharp.dll`, gives `[Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText(...)` with no package. Loading a NuGet-cache Roslyn instead fails with *"The located assembly's manifest definition does not match the assembly reference"*: an older one is already in the process. (2026-12-04: member-level layer assignment of test files by syntax scan.)

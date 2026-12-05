@@ -261,6 +261,15 @@ Commits that extend an open PR's scope go on that PR's branch, not a new paralle
 
 GitHub's branch rename (UI, or `POST repos/<o>/<r>/branches/<b>/rename`) updates the *base* branch of open PRs but **closes** a PR that uses the renamed branch as its *head* — it does not retarget head-side PRs. The old name then resolves only as a redirect, so the closed PR **cannot be reopened** (`reopenPullRequest` fails with "Could not open the pull request"). Recovery is a fresh PR from the renamed branch (reuse the old PR's title/body via `pr-body-edit.ps1`, link back), which loses the original review thread. So **defer a curation / feature branch rename until after its open PR merges** — no head-side PR to close then — or accept the new-PR cost. (Surfaced renaming `infra/claude-curation` → `infra/agents-curation`: it closed PR #5521; #5670 replaced it.)
 
+### Pull requests on a security-advisory private fork
+
+A temporary private fork (the one GitHub creates for a security advisory) is not an ordinary repo, and two limits surface only when you try:
+
+- **A PR must target the default branch.** Any other base fails: `gh pr create` reports *"Base ref must be a branch … Head sha can't be blank"*, the REST call `POST repos/<o>/<fork>/pulls` returns HTTP 422 with `base` `invalid`. A review stack therefore cannot chain its bases: every layer PR targets `master` and shows the stack up to that layer, its body links the layer's own commit for review, and at publish all but the top PR are closed (the fork merges every open PR at once). Building such a stack: [`stack-split.md`](stack-split.md).
+- **Comments cannot be posted through the API** (*"This action is forbidden on workspace repositories"*), so `gh pr close --comment` fails before it closes anything. Close with plain `gh pr close`, and put the pointer in the bodies of the PRs that replace it.
+
+(2026-12-05: both measured while opening a four-layer review stack; the plan had assumed stacked bases from documentation that said the behaviour was not documented.)
+
 ### Committing into another repo with `git -C`
 
 Two traps when committing into the corpus submodule or `../linq2db.baselines`: under `git -C <repo>`, `-F <path>` is resolved **against that repo**, so an absolute path to a file in your own tree dies with `fatal: '<path>' is outside repository` — use `-F -` with a stdin heredoc instead. And `-F -` must come **before** the `-- <pathspec>`: written as `commit --only -- <pathspec> -F -`, the `--` swallows the flag and git reports `pathspec '-F' did not match any file(s)`. (6.5.0, hit consecutively.)
