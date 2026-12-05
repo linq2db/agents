@@ -158,6 +158,8 @@ Review comments: lead with `**<Severity> · <ID>**`, state the finding, state th
 
 **Avoid the AI-text tells.** The terse, fact-led style above already steers clear of the patterns now widely read as machine-written, but watch for them explicitly in longer prose (PR bodies, release notes): over-uniform paragraph structure, an em-dash in every other sentence, the "not X, but Y" cadence on repeat, and a wall of evenly-weighted bullets. Vary the rhythm and lead with the concrete fact. This is a credibility note, not a detector-gaming exercise — the goal is prose a maintainer reads as written by someone who did the work, not output to launder.
 
+**Product name: in prose write Linq To DB (or LinqToDB); `linq2db` appears only as an identifier** — the package, assembly, repository, solution file or URL (`linq2db`, `linq2db.cli`, `linq2db/agents`, `linq2db.slnx`). This holds for PR and issue bodies, review comments, docs pages, `CONTRIBUTING.md` and text migrated from the wiki or another repo: a verbatim import is not an exemption, so sweep the lines you add for a prose `linq2db` outside backticks and URLs. (Corrected on #6603, where the wiki's "tell your friends about linq2db" reached `CONTRIBUTING.md`; the rule had been written only into the `release-notes` skill.)
+
 ### A GitHub id inside a link comes from a fetch, never from memory
 
 A comment, review, run or job id in a link (`#issuecomment-<id>`, `/actions/runs/<id>`, `/job/<id>`) must come from a fetch made in this session — e.g. `gh api repos/linq2db/linq2db/issues/<n>/comments --jq '.[] | [.user.login, .html_url] | @tsv'`. An invented id renders as a working link that lands on the issue top or a 404, and nothing in the drafting flow flags it. (#6026: the first body draft linked `#issuecomment-2367346010` for SicJG's #4718 comment; the real id, fetched before posting, was `3026932862`.)
@@ -180,7 +182,7 @@ GitHub's drag-and-drop image upload (the `user-attachments` URLs) exists only in
 2. `git clone https://gist.github.com/<id>.git <dir>`, add the PNGs, commit, push.
 3. Link the raw URL pinned to that commit, `https://gist.githubusercontent.com/<owner>/<id>/raw/<sha>/<file>.png`, so a later push to the gist cannot change what the PR shows. Check each URL serves `image/png` before editing the body with `pr-body-edit.ps1` `replacements`.
 
-Take docs-site screenshots from the CI `docs-site` artifact of the head (`gh run download <run> --name docs-site`), not from a local harness without docfx's JS: the navbar is rendered by script. In auto mode the classifier can deny `gh gist create` as information leakage until the user asks for it directly (#6482).
+Take docs-site screenshots from the CI `docs-site` artifact of the head (`gh run download <run> --name docs-site`), not from a local harness without docfx's JS: the navbar is rendered by script. To capture them, serve that site (or a local `docs/build.ps1` output) with `docfx serve` and run [`docs-screenshots.ps1`](../scripts/docs-screenshots.ps1): it gives each shot its own browser profile and time limit (Edge shots sharing one profile hung for hours), uses Firefox for widths under ~500 px (headless Edge clips them), and shows a section deep in a long page through a trimmed copy of the page, because neither headless browser honours a `#anchor` (#6603). In auto mode the classifier can deny `gh gist create` as information leakage until the user asks for it directly (#6482).
 
 ### A design-proposal issue for team review
 
