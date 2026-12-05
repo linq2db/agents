@@ -29,7 +29,7 @@ Read these once at start (not on every re-entry):
 
 - [`.claude/docs/release/overview.md`](../../docs/release/overview.md) — high-level layout + cross-links.
 - [`.claude/docs/release/branch-and-pr.md`](../../docs/release/branch-and-pr.md) — branch name + PR body conventions.
-- [`.claude/docs/release/external-repos.md`](../../docs/release/external-repos.md) — sibling clone paths (linq2db.baselines, the docfx fork), wiki page names, GitHub release template anchor.
+- [`.claude/docs/release/external-repos.md`](../../docs/release/external-repos.md) — sibling clone paths (linq2db.baselines, the docfx fork), release-notes page location, GitHub release template anchor.
 - [`.claude/docs/agent-rules.md`](../../docs/agent-rules.md) → **Creating a new branch**, **Git commit rules**, **Push to remote rules**, **Pull request rules**.
 
 ## Procedure
@@ -44,10 +44,16 @@ Same applies whenever a new sub-skill is added or an existing one materially cha
 
 ### 1. Resolve target + ad-hoc tasks
 
-1. Run `git branch --list 'release-prep/*'` and `git ls-remote --heads origin 'release-prep/*'`. If a `release-prep/<ver>` branch exists locally or on origin, **resume that release**: capture the version, jump to step 2.
+1. Run `git branch --list 'release-prep/*'` and `git ls-remote --heads origin 'release-prep/*'`. If a `release-prep/<ver>` branch exists locally or on origin, **resume that release**: capture the version, run the *highest-version guard* below, then jump to step 2.
 2. Otherwise: this is a new release.
    - Fetch open milestones: `gh api repos/linq2db/linq2db/milestones?state=open --jq '.[] | {title, number, open_issues, closed_issues, due_on}'`.
    - Render a numbered list, default to the **lowest-version** milestone whose title parses as `M.m.p`. Ask the user to confirm or pick.
+   - **Highest-version guard.** The docs site holds one snapshot, deployed from the release tag's tree, and `docs.yml` deploys only a release that no existing tag outranks. A release below the highest tag (a servicing release from an older line) has no flow here: its tree's `docs.yml` may predate that guard (6.6.x does) and would replace the site, and its release-notes page has to go to master instead. Check before creating anything, with the same rule `docs.yml`'s `latest` job applies (base versions: no `v`, no `-suffix`, `sort -V`), as two Git Bash calls:
+     ```bash
+     git ls-remote --tags origin 'v*' | sed -E 's#^.*refs/tags/##; s#\^\{\}$##; s/^v//; s/-.*$//' | sort -V | tail -n 1
+     printf '%s\n' <highest from the first call> <milestone version> | sort -V | tail -n 1
+     ```
+     The second prints the milestone version when it is the highest (or equal): proceed. When it prints the other one, stop and ask the user how to proceed, naming both hazards. **An empty first output (a failed `ls-remote`) is a stop too** — never feed an empty value to the second call, which would then print the milestone and read as "proceed".
    - Ask: "any release-specific tasks beyond the standard set (deps / PublicAPI / milestone-check / test-matrix / release-notes)? Free-form, one per line, or 'none'." User-supplied entries become numbered checklist items `7.<n>` after the standard 0–6.
    - Show the normalized ad-hoc list back for one confirm-or-edit gate.
    - Tell the user: "ready to create branch `release-prep/<ver>` from `origin/master`, plus PR `Release prep <ver>` (draft, assigned to @me, milestone `<ver>`, body = initial checklist). Confirm to proceed."
@@ -75,7 +81,7 @@ Same applies whenever a new sub-skill is added or an existing one materially cha
 
 #### 2a. Pre-fetch discovery (optional)
 
-For each release, the read-only discovery phases of tasks 1 (deps), 2 (PublicAPI), 3 (milestone-check), and 5 (release-notes-validate) can run in parallel before any user picks. Pre-fetched plans are cached at `.build/.agents/release-<ver>-{deps,publicapi,milestone,notes}-plan.json` and consumed by the sub-skills at dispatch time, eliminating re-discovery on each task pick.
+For each release, the read-only discovery phases of tasks 1 (deps), 2 (PublicAPI), 3 (milestone-check), and 5 (release-notes-validate) can run in parallel before any user picks. Pre-fetched plans are cached at `.build/.agents/release-<ver>-{deps,publicapi,milestone,notes}-plan.json` and consumed by the sub-skills at dispatch time, eliminating re-discovery on each task pick. The `notes` plan predates task 5's page, so all its rows are gaps: use it for the milestone's issue/PR pairing only, and let `/release-notes-validate` re-run the audit after `/release-notes apply`.
 
 Offer pre-fetch when at least two of tasks 1/2/3/5 are still `open`:
 
@@ -140,7 +146,7 @@ For each user pick (or the "next recommended" task):
    | 2 PublicAPI | `Skill('release-publicapi')` |
    | 3 Milestone check | `Skill('release-milestone-check')` |
    | 4.x Test matrix | `Skill('release-test-matrix')` (skill handles sub-track selection). A user "skip testing" skips the test tracks, **not** 4.2 DB2 iSeries — ask that one separately |
-   | 5 Release notes | `Skill('release-notes')` → mode `sweep` (backfill drafts + wiki for user-merged PRs) then `harvest` (assemble the GitHub-release brief), then `Skill('release-notes-validate')` for the final coverage check |
+   | 5 Release notes | `Skill('release-notes')` → mode `sweep` (backfill drafts for user-merged PRs), `apply` (write `docs/source/articles/release-notes/<ver>.md`, its `toc.yml` / `index.md` entries and the home page's "What's new" link into the prep worktree — they land in task 6's commit), then `harvest` (assemble the GitHub-release brief), then `Skill('release-notes-validate')` for the final coverage check |
    | 6 Final verification | `Skill('release-verify')` — see ordering note below |
    | 7.x Ad-hoc | dispatch is per-task — describe the entry to the user and ask which sub-tool / sub-skill to invoke; record the chosen handler in state for future resume |
 
@@ -149,7 +155,7 @@ For each user pick (or the "next recommended" task):
    - Task 2 (`/release-publicapi`) normally builds in its own step 1 to surface RS0016/RS0017 diagnostics. Once task 6 has run, those diagnostics are already addressed (or recorded in `Unshipped.txt`), so task 2 can move `Unshipped → Shipped` without re-building.
    - Task 4 (`/release-test-matrix`) tests built artifacts; task 6 produces the verified-clean build the matrix exercises.
 
-   **Hold task 6 while a milestone fix is still in flight.** A late fix merging after task 6 forces a master merge into the prep branch, a second verification build, regenerated API baselines and a re-applied wiki section. When an open PR is still headed for this milestone (a regression found during prep, say), close the other tasks and wait for it to merge before dispatching task 6. (6.5.1: #6116 was in flight when task 6 started; the build was redone.)
+   **Hold task 6 while a milestone fix is still in flight.** A late fix merging after task 6 forces a master merge into the prep branch, a second verification build, regenerated API baselines and a re-applied release-notes page. When an open PR is still headed for this milestone (a regression found during prep, say), close the other tasks and wait for it to merge before dispatching task 6. (6.5.1: #6116 was in flight when task 6 started; the build was redone.)
 
    `/release-verify` runs the only Release build of the release-prep cycle (no other sub-skill is allowed to run a verification build). It owns the `build → fix-or-disable analyzer errors → /api-baselines refresh → consolidated commit` loop end-to-end and runs **once** per release prep. If the user picks task 6 before tasks 1/3/5 are done, refuse and surface the open prerequisites first.
 

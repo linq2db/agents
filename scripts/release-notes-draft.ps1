@@ -7,7 +7,7 @@ This script does NOT compose prose. The agent writes the user-facing change
 text (per the provider-claim-verification discipline) and hands it to this
 script as manifest fields; the script wraps it in the draft scaffolding,
 writes the per-PR draft file idempotently, harvests drafts at release time,
-and regenerates the wiki release-notes section.
+and generates the version's release-notes page of the docs site.
 
 Draft store: one file per PR at `<corpus>/release-notes/<pr>.md` (corpus =
 this script's parent directory). The script writes files only — it never
@@ -35,24 +35,39 @@ Actions
                     { items[]: { pr, hasDraft, omit, includeBrief, lastSha,
                                  fullText, briefText, linkedIssues[] } }
 
-  apply-wiki  Regenerate the version's release-notes section in the local wiki
-              clone (idempotent — full-section rebuild) and emit a git diff.
-              Does NOT commit or push (the skill confirms the diff, then the
-              user-gated git commit + push runs separately).
-              In:  -ManifestFile { version, wikiClone, [page], prBullets[],
-                                   [deepDives[]] }
+  apply-docs  Generate docs/source/articles/release-notes/<version>.md in a
+              linq2db checkout (idempotent — full-page rebuild), then rebuild
+              that folder's toc.yml and index.md from the version pages present
+              and point the home page's "What's new" link (between the
+              rn:latest markers of docs/source/index.md) at the highest
+              version. Deep dives come from the manifest, then from
+              release-notes/<pr>.deepdive.md files, then from the existing page
+              (carried forward). Writes a diff of the page; commits nothing.
+              Refuses a checkout without release-notes/toc.yml or index.md
+              (an older release line): run it against a master worktree.
+              In:  -ManifestFile { version, prBullets[], [deepDives[]], [releaseDate] }
+                   [-RepoRoot <linq2db checkout>, default: current directory]
+                   [-ReleaseDate yyyy-MM-dd] (else the existing page's, else today UTC)
                      prBullets[]: { pr, [issue], component, changeType, text,
                                     [url] }
                      deepDives[]: { pr, heading, body }
-              Out: { ok, page, sectionAction, diffPath, bulletCount,
-                     deepDiveCount }
+              Out: { ok, page, pageAction, diffPath, bulletCount,
+                     deepDiveCount, carriedForwardDeepDives, releaseDate,
+                     latest, landingUpdated }
+
+  rebuild-nav Regenerate toc.yml, index.md (current release, previous releases
+              of the current major, older majors as cards, with the pages'
+              release dates) and the home page's "What's new" link from the
+              version pages present — e.g. after correcting a releaseDate.
+              In:  [-RepoRoot <linq2db checkout>]
+              Out: { ok, latest, landingUpdated }
 
   omit        Persist an omit decision: upsert an omit-flagged, prose-less draft
               file per PR (head SHA looked up per PR).
               In:  -Prs <n>[,<n>…] [-Repo]
               Out: { ok, results[]: { pr, ok, path, created } }
 
-  build-manifest  Turn the harvested drafts into the cumulative apply-wiki
+  build-manifest  Turn the harvested drafts into the cumulative apply-docs
               manifest. Parses each non-omitted draft's full text:
               `**<Component> — <type>**` headers (type: ⚠ Breaking changes /
               Added / Improved / Fixed) over `- ` bullets, and a
@@ -60,18 +75,19 @@ Actions
               bullets (type Fixed; a text starting `known limitation:` goes to
               "Known limitations"). Indented continuation lines and code fences
               stay with their bullet.
-              In:  -Milestone <ver> [-Version] [-WikiClone]   (run harvest first)
+              In:  -Milestone <ver> [-Version]   (run harvest first)
               Out: { ok, manifestFile, bulletCount, components{} } — exit 1 on
                    any unparseable draft, listing them in errors[]
-              File: .build/.agents/release-<ver>-apply-wiki.json
+              File: .build/.agents/release-<ver>-apply-docs.json
 
   sweep-plan  Find milestone PRs missing a draft file and/or missing from
-              the wiki notes (orphan sweep — catches user-merged PRs).
-              In:  -Milestone <ver> [-PlanFile] [-WikiClone] [-Repo] [-Version]
+              the version's release-notes page (orphan sweep — catches
+              user-merged PRs). A page that does not exist yet covers nothing.
+              In:  -Milestone <ver> [-PlanFile] [-RepoRoot] [-Repo] [-Version]
               Out (stdout): counts + sweepFile path
               File: .build/.agents/release-<ver>-notes-sweep.json
                     { missingDraft[]: { pr, title, url },
-                      missingWiki[]:  { pr, title, url, hasDraft, omit } }
+                      missingDocs[]:  { pr, title, url, hasDraft, omit } }
 
 Conventions: `.claude/docs/script-authoring.md`.
 Marker scheme mirrors `release-state.ps1` (start/end + machine block).
@@ -79,7 +95,7 @@ Marker scheme mirrors `release-state.ps1` (start/end + machine block).
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('find','upsert','harvest','apply-wiki','sweep-plan','omit','build-manifest')]
+    [Parameter(Mandatory)][ValidateSet('find','upsert','harvest','apply-docs','rebuild-nav','sweep-plan','omit','build-manifest')]
     [string]$Action,
 
     [int]$Pr,
@@ -89,8 +105,8 @@ param(
     [string]$Version,
     [string]$ManifestFile,
     [string]$PlanFile,
-    [string]$WikiClone,
-    [switch]$NoSync
+    [string]$RepoRoot,
+    [string]$ReleaseDate
 )
 
 $global:ScriptBaseName = 'release-notes-draft'
@@ -189,10 +205,10 @@ function Build-DraftBody {
     [void]$lines.Add('')
     [void]$lines.Add("<sub>🤖 User-facing summary for [#$PrNumber](https://github.com/$Repo/pull/$PrNumber), maintained by ``/release-notes``. Tick the boxes to control how it ships; the text is regenerated when new commits land (the maintainer confirms every change).</sub>")
     [void]$lines.Add('')
-    [void]$lines.Add("- [$omitMark] $OmitLabel (exclude from both the wiki notes and the GitHub release highlights)")
+    [void]$lines.Add("- [$omitMark] $OmitLabel (exclude from both the release-notes page and the GitHub release highlights)")
     [void]$lines.Add("- [$briefMark] $BriefLabel (the brief release-page notes)")
     [void]$lines.Add('')
-    [void]$lines.Add('### Full release notes (wiki)')
+    [void]$lines.Add('### Full release notes (docs)')
     [void]$lines.Add($FullStart)
     [void]$lines.Add($full)
     [void]$lines.Add($FullEnd)
@@ -292,7 +308,7 @@ function Resolve-MilestonePRs {
     return $out
 }
 
-# -- wiki section regeneration -----------------------------------------------
+# -- docs release-notes page generation --------------------------------------
 
 $ChangeTypeOrder = @('Breaking','Added','Improved','Fixed','Changed','Removed','Other')
 
@@ -319,28 +335,43 @@ function Get-ChangeTypeRank {
     return $ChangeTypeOrder.Count
 }
 
-# GitHub-wiki heading slug (matches github-slugger): lowercase, drop everything
-# that isn't a letter / digit / space / hyphen, then spaces -> hyphens (consecutive
-# separators are NOT collapsed, e.g. "A / B" -> "a--b").
-function Get-GitHubAnchor {
+# docfx heading id (Markdig AutoIdentifiers, GitHub mode): lowercase, drop everything that isn't a
+# letter / digit / space / hyphen / underscore, then spaces -> hyphens (separators are NOT collapsed,
+# e.g. "A / B" -> "a--b"). A wrong id is caught by the docs build (InvalidBookmark, -WarningsAsErrors).
+function Get-HeadingAnchor {
     param([string]$Heading)
     $s = ([string]$Heading).ToLowerInvariant()
-    $s = [regex]::Replace($s, '[^\p{L}\p{Nd} -]', '')
+    $s = [regex]::Replace($s, '[^\p{L}\p{Nd} _-]', '')
     return ($s -replace ' ', '-')
 }
 
-# Build the markdown for a version section from prBullets + deepDives.
-function Build-VersionSection {
-    param([string]$Ver, $PrBullets, $DeepDives)
+# Build the version page (front matter + H1, components H2, change types H3, deep dives H2).
+$EnUs = [System.Globalization.CultureInfo]::GetCultureInfo('en-US')
+
+# 'yyyy-MM-dd' -> 'November 18, 2026'
+function Format-ReleaseDate {
+    param([string]$Iso, [string]$Format = 'MMMM d, yyyy')
+    return ([datetime]::ParseExact($Iso, 'yyyy-MM-dd', $EnUs)).ToString($Format, $EnUs)
+}
+
+# `releaseDate:` front-matter value of a page (or $null)
+function Get-PageReleaseDate {
+    param([string]$Text)
+    if ($Text -match '(?m)^releaseDate:\s*(\d{4}-\d{2}-\d{2})\s*$') { return $Matches[1] }
+    return $null
+}
+
+function Build-VersionPage {
+    param([string]$Ver, $PrBullets, $DeepDives, [string]$ReleaseDate)
     $lines = [System.Collections.Generic.List[string]]::new()
-    [void]$lines.Add("### Release $Ver")
-    [void]$lines.Add('')
+    foreach ($l in @('---', "uid: release-notes-$Ver", "title: Release $Ver", "releaseDate: $ReleaseDate", '---', '', "# Release $Ver", '',
+        "<p class=""release-date"">Released $(Format-ReleaseDate $ReleaseDate)</p>", '')) { [void]$lines.Add($l) }
 
     # map PR -> deep-dive anchor, so a bullet whose PR has a deep-dive gets a
-    # "See [details](#anchor) below" link (matches the older-release convention).
+    # "See [details](#anchor) below" link.
     $deepDiveAnchorByPr = @{}
     foreach ($d in @($DeepDives)) {
-        $deepDiveAnchorByPr[[int]$d.pr] = (Get-GitHubAnchor $d.heading)
+        $deepDiveAnchorByPr[[int]$d.pr] = (Get-HeadingAnchor $d.heading)
     }
 
     # group bullets by component, then change type
@@ -355,12 +386,11 @@ function Build-VersionSection {
 
     $comps = @($byComp.Keys) | Sort-Object @{Expression={Get-ComponentRank $_}}, @{Expression={$_}}
     foreach ($comp in $comps) {
-        [void]$lines.Add("#### $comp")
+        [void]$lines.Add("## $comp")
         [void]$lines.Add('')
         $cts = @($byComp[$comp].Keys) | Sort-Object @{Expression={Get-ChangeTypeRank $_}}, @{Expression={$_}}
         foreach ($ct in $cts) {
-            # change-type as h5 so it renders visibly smaller than the h4 component header
-            $label = if ($ct -ieq 'Breaking') { '##### ⚠ Breaking changes' } else { "##### $ct" }
+            $label = if ($ct -ieq 'Breaking') { '### ⚠ Breaking changes' } else { "### $ct" }
             [void]$lines.Add($label)
             [void]$lines.Add('')
             # -Stable: several bullets can share one PR number (a PR spanning two change types, or
@@ -369,7 +399,7 @@ function Build-VersionSection {
             # bullets — churn in the diff and loss of the authored sequence.
             $bullets = @($byComp[$comp][$ct]) | Sort-Object -Stable @{Expression={[int]$_.pr}}
             foreach ($b in $bullets) {
-                $ref = if ($b.url) { "[#$($b.pr)]($($b.url))" } else { "#$($b.pr)" }
+                $ref = if ($b.url) { "[#$($b.pr)]($($b.url))" } else { "[#$($b.pr)](https://github.com/$Repo/issues/$($b.pr))" }
                 $txt = ([string]$b.text).Trim()
                 # The anchor map is keyed by PR, so every bullet of a deep-dive PR would get the link.
                 # A PR can also carry an unrelated bullet (e.g. a Fixed side effect alongside its Added
@@ -390,8 +420,9 @@ function Build-VersionSection {
 
     foreach ($d in (@($DeepDives) | Sort-Object @{Expression={[int]$_.pr}})) {
         [void]$lines.Add("<!-- rn:deepdive:#$($d.pr) -->")
-        # deep-dive spotlight at h4 (component-level peer), above the h5 change-type buckets
-        [void]$lines.Add("#### $($d.heading)")
+        [void]$lines.Add('')
+        # deep-dive spotlight at H2 (component-level peer); its body uses H3 and below
+        [void]$lines.Add("## $($d.heading)")
         [void]$lines.Add('')
         [void]$lines.Add((([string]$d.body).Trim("`r","`n")))
         [void]$lines.Add('')
@@ -399,73 +430,105 @@ function Build-VersionSection {
     return (($lines -join "`n").TrimEnd() + "`n")
 }
 
-# Splice the regenerated section into the page text, replacing an existing
-# `### Release <ver>` block or inserting a new one at the top of the release
-# list. Also maintains the TOC bullet. Returns @{ text; action }.
-function Splice-VersionSection {
-    param([string]$PageText, [string]$Ver, [string]$Section)
-    $nl = "`n"
-    $text = $PageText.Replace("`r`n", "`n")
-    $verRx = [regex]::Escape($Ver)
-    $anchor = '#release-' + ($Ver -replace '\.', '')
-
-    # locate existing section: `### Release <ver>` up to next release heading or EOF
-    $headRx = "(?m)^###?\s+Release\s+$verRx\b.*$"
-    $m = [regex]::Match($text, $headRx)
-    $action = ''
-    if ($m.Success) {
-        $start = $m.Index
-        # next release heading after this one
-        $nextRx = '(?m)^###?\s+Release\s+\S'
-        $after = [regex]::Match($text.Substring($m.Index + $m.Length), $nextRx)
-        if ($after.Success) {
-            $end = $m.Index + $m.Length + $after.Index
-        } else {
-            $end = $text.Length
-        }
-        $newText = $text.Substring(0, $start) + $Section.TrimEnd() + $nl + $nl + $text.Substring($end).TrimStart("`n")
-        $text = $newText
-        $action = 'replaced'
-    } else {
-        # insert before the first existing `### Release ` section, or after `***`
-        $firstRel = [regex]::Match($text, '(?m)^###?\s+Release\s+\S')
-        $insertAt = if ($firstRel.Success) { $firstRel.Index } else { $text.Length }
-        $block = $Section.TrimEnd() + $nl + $nl
-        $text = $text.Substring(0, $insertAt) + $block + $text.Substring($insertAt)
-        $action = 'inserted'
-    }
-
-    # TOC bullet maintenance: add `- [Release <ver>](#release-xyz)` as the first
-    # TOC entry if not already present.
-    if ($text -notmatch [regex]::Escape("($anchor)")) {
-        $tocM = [regex]::Match($text, '(?m)^- \[Release ')
-        if ($tocM.Success) {
-            $tocLine = "- [Release $Ver]($anchor)" + $nl
-            $text = $text.Substring(0, $tocM.Index) + $tocLine + $text.Substring($tocM.Index)
-        }
-    }
-    return [pscustomobject]@{ text = $text; action = $action }
-}
-
-# Extract existing deep-dive blocks (<!-- rn:deepdive:#n --> + #### heading + body) from the
-# current version section. Deep-dive *bodies* live only in the wiki — they are never stored in the
-# per-PR draft files, so `harvest` can't supply them. A full-section regenerate from a manifest that
-# omits them would silently delete them; Do-ApplyWiki carries these forward.
+# Deep-dive blocks of an existing version page (<!-- rn:deepdive:#n --> + H2 heading + body up to
+# the next deep-dive marker or the end of the page). Their bodies are never in the per-PR drafts,
+# so a regenerate from a manifest that omits them would delete them; Do-ApplyDocs carries them.
 function Get-ExistingDeepDives {
-    param([string]$PageText, [string]$Ver)
+    param([string]$PageText)
     $text = $PageText.Replace("`r`n", "`n")
-    $verRx = [regex]::Escape($Ver)
-    $m = [regex]::Match($text, "(?m)^###?\s+Release\s+$verRx\b.*$")
-    if (-not $m.Success) { return @() }
-    $after = [regex]::Match($text.Substring($m.Index + $m.Length), '(?m)^###?\s+Release\s+\S')
-    $end = if ($after.Success) { $m.Index + $m.Length + $after.Index } else { $text.Length }
-    $section = $text.Substring($m.Index, $end - $m.Index)
     $out = @()
-    $rx = [regex]'(?s)<!-- rn:deepdive:#(?<pr>\d+) -->\n#### (?<h>.+?)\n(?<body>.*?)(?=\n<!-- rn:deepdive:#|\z)'
-    foreach ($dm in $rx.Matches($section)) {
+    $rx = [regex]'(?s)<!-- rn:deepdive:#(?<pr>\d+) -->\n+## (?<h>[^\n]+)\n(?<body>.*?)(?=\n<!-- rn:deepdive:#|\z)'
+    foreach ($dm in $rx.Matches($text)) {
         $out += [pscustomobject]@{ pr = [int]$dm.Groups['pr'].Value; heading = $dm.Groups['h'].Value.Trim(); body = $dm.Groups['body'].Value.Trim("`n") }
     }
     return $out
+}
+
+# Deep dives written ahead of the release: release-notes/<pr>.deepdive.md beside the drafts,
+# first heading line = the deep-dive heading, the rest = its body.
+function Get-DeepDiveFiles {
+    param([int[]]$PrNumbers)
+    $dir = Join-Path (Split-Path -Parent $PSScriptRoot) 'release-notes'
+    $out = @()
+    foreach ($n in $PrNumbers) {
+        $path = Join-Path $dir "$n.deepdive.md"
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        $text = [System.IO.File]::ReadAllText($path, [System.Text.UTF8Encoding]::new($false)).Replace("`r`n", "`n").Trim("`n")
+        if ($text -notmatch '(?s)^#{1,6} (?<h>[^\n]+)\n(?<body>.*)$') { Exit-WithError "deep-dive file has no heading on its first line: $path" }
+        $out += [pscustomobject]@{ pr = $n; heading = $Matches.h.Trim(); body = $Matches.body.Trim("`n") }
+    }
+    return $out
+}
+
+# Rebuild toc.yml + index.md of the release-notes folder from the version pages present, and point the
+# home page's "What's new" link at the highest version. Returns @{ latest; landingUpdated }.
+function Update-ReleaseNotesNav {
+    param([string]$Root)
+    $dir = Join-Path $Root 'docs/source/articles/release-notes'
+    $enc = [System.Text.UTF8Encoding]::new($false)
+    $vers = @(Get-ChildItem -LiteralPath $dir -Filter '*.md' | Where-Object { $_.BaseName -match '^\d+(\.\d+)+$' } |
+        ForEach-Object { $_.BaseName } | Sort-Object { [version]$_ } -Descending)
+    $latest = $vers[0]
+    $majors = @($vers | Group-Object { $_.Split('.')[0] } | Sort-Object { [int]$_.Name } -Descending)
+
+    # every page needs a valid releaseDate; check all before writing anything
+    $dates = @{}
+    foreach ($v in $vers) {
+        $dates[$v] = Get-PageReleaseDate ([System.IO.File]::ReadAllText((Join-Path $dir "$v.md"), $enc))
+        if (-not $dates[$v]) { Exit-WithError "$v.md has no 'releaseDate: yyyy-MM-dd' front-matter line" }
+        [void](Format-ReleaseDate $dates[$v])   # throws on an impossible date
+    }
+
+    $toc = [System.Collections.Generic.List[string]]::new()
+    $toc.Add('- name: Overview'); $toc.Add('  href: index.md')
+    $first = $true
+    foreach ($g in $majors) {
+        $toc.Add("- name: $($g.Name).x")
+        if ($first) { $toc.Add('  expanded: true'); $first = $false }
+        $toc.Add('  items:')
+        foreach ($v in $g.Group) { $toc.Add("  - name: $v"); $toc.Add("    href: $v.md") }
+    }
+    [System.IO.File]::WriteAllText((Join-Path $dir 'toc.yml'), (($toc -join "`n") + "`n"), $enc)
+
+    # overview: the current major as "Current" + "Previous Releases", older majors as cards under "Older Versions"
+    $dateSpan = { param($v) if ($dates[$v]) { "<span class=""release-date"">$(Format-ReleaseDate $dates[$v])</span>" } else { '' } }
+    $idx = [System.Collections.Generic.List[string]]::new()
+    foreach ($l in @('---', 'uid: release-notes', 'title: Release Notes', '_disableNextArticle: true', '---', '', '# Release Notes', '', '## Current', '',
+        '<div class="release-current">',
+        "<a href=""$latest.md"" class=""release-current-version"">$latest</a>",
+        (& $dateSpan $latest),
+        '</div>')) { $idx.Add($l) }
+    $current = @($majors[0].Group | Select-Object -Skip 1)
+    if ($current.Count) {
+        $idx.Add(''); $idx.Add('## Previous Releases'); $idx.Add(''); $idx.Add('<ul class="release-list">')
+        foreach ($v in $current) { $idx.Add("<li><a href=""$v.md"">$v</a> $(& $dateSpan $v)</li>") }
+        $idx.Add('</ul>')
+    }
+    if ($majors.Count -gt 1) {
+        $idx.Add(''); $idx.Add('## Older Versions'); $idx.Add(''); $idx.Add('<div class="row g-4 my-2 release-majors">')
+        foreach ($g in ($majors | Select-Object -Skip 1)) {
+            $known = @($g.Group | Where-Object { $dates[$_] } | ForEach-Object { $dates[$_] } | Sort-Object)
+            $range = if ($known.Count) { "$(Format-ReleaseDate $known[0] 'MMMM yyyy') – $(Format-ReleaseDate $known[-1] 'MMMM yyyy')" } else { '' }
+            $idx.Add('<div class="col-md-6 col-xl-4">'); $idx.Add('<div class="card h-100">'); $idx.Add('<div class="card-body">')
+            $idx.Add("<h3 id=""version-$($g.Name)"" class=""h5 card-title no-anchor"">Version $($g.Name)</h3>")
+            if ($range) { $idx.Add("<p class=""card-subtitle mb-3 release-date"">$range</p>") }
+            $idx.Add('<ul class="release-list">')
+            foreach ($v in $g.Group) { $idx.Add("<li><a href=""$v.md"">$v</a> $(& $dateSpan $v)</li>") }
+            $idx.Add('</ul>'); $idx.Add('</div>'); $idx.Add('</div>'); $idx.Add('</div>')
+        }
+        $idx.Add('</div>')
+    }
+    [System.IO.File]::WriteAllText((Join-Path $dir 'index.md'), (($idx -join "`n") + "`n"), $enc)
+
+    $landingPath = Join-Path $Root 'docs/source/index.md'
+    $landing = [System.IO.File]::ReadAllText($landingPath, $enc)
+    $rx = [regex]'(?s)(<!-- rn:latest:start -->\r?\n).*?(\r?\n<!-- rn:latest:end -->)'
+    if (-not $rx.IsMatch($landing)) { Exit-WithError "rn:latest markers not found in $landingPath" }
+    $link = "<a href=""articles/release-notes/$latest.md"" class=""btn btn-link px-0""><i class=""bi bi-megaphone""></i> What's new</a>"
+    $updated = $rx.Replace($landing, { param($m) $m.Groups[1].Value + $link + $m.Groups[2].Value }, 1)
+    $changed = $updated -cne $landing
+    if ($changed) { [System.IO.File]::WriteAllText($landingPath, $updated, $enc) }
+    return [pscustomobject]@{ latest = $latest; landingUpdated = $changed }
 }
 
 # -- actions -----------------------------------------------------------------
@@ -572,9 +635,8 @@ function Do-BuildManifest {
         Write-JsonOutput ([ordered]@{ ok = $false; action = 'build-manifest'; errors = $errors.ToArray() })
         exit 1
     }
-    $clone = if ($WikiClone) { $WikiClone } else { '../linq2db.wiki' }
-    $manifest = [ordered]@{ version = $Version; wikiClone = $clone; prBullets = $bullets.ToArray(); deepDives = @() }
-    $manifestPath = Join-Path (Get-WorkDir) "release-$Version-apply-wiki.json"
+    $manifest = [ordered]@{ version = $Version; prBullets = $bullets.ToArray(); deepDives = @() }
+    $manifestPath = Join-Path (Get-WorkDir) "release-$Version-apply-docs.json"
     [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 10), [System.Text.UTF8Encoding]::new($false))
     $byComp = [ordered]@{}
     foreach ($b in $bullets) { $byComp[$b.component] = 1 + [int]$byComp[$b.component] }
@@ -614,70 +676,83 @@ function Do-Harvest {
     })
 }
 
-function Do-ApplyWiki {
+function Get-RepoRoot {
+    $root = if ($RepoRoot) { $RepoRoot } else { (Get-Location).Path }
+    return (Resolve-Path -LiteralPath $root).Path
+}
+
+function Do-ApplyDocs {
     $m = Read-ManifestFromFileOrStdin -ManifestFile $ManifestFile
     $ver = if ($m.version) { [string]$m.version } else { $Version }
     if (-not $ver) { Exit-WithError 'manifest.version (or -Version) required' }
-    $clone = if ($m.wikiClone) { [string]$m.wikiClone } elseif ($WikiClone) { $WikiClone } else { Exit-WithError 'manifest.wikiClone (or -WikiClone) required' }
-    if (-not (Test-Path -LiteralPath $clone)) {
-        Exit-WithError "wiki clone not found at '$clone' — clone it once (on Windows use the no-checkout + sparse-checkout recipe in .claude/docs/release/external-repos.md; a plain 'git clone' fails on the colon-named wiki page)"
+    if ($ver -notmatch '^\d+(\.\d+)+$') { Exit-WithError "version '$ver' is not a release version (digits and dots)" }
+    $root = Get-RepoRoot
+    $dir  = Join-Path $root 'docs/source/articles/release-notes'
+    foreach ($need in 'toc.yml', 'index.md') {
+        if (-not (Test-Path -LiteralPath (Join-Path $dir $need))) {
+            Exit-WithError "$(Join-Path $dir $need) not found — this checkout predates the release-notes pages (an older release line?); run apply-docs against a master worktree"
+        }
     }
-    $page = if ($m.page) { [string]$m.page } else { 'Releases-and-Roadmap.md' }
-    $pagePath = Join-Path $clone $page
+    $pagePath = Join-Path $dir "$ver.md"
+    $enc = [System.Text.UTF8Encoding]::new($false)
+    $existed = Test-Path -LiteralPath $pagePath
+    $oldText = if ($existed) { [System.IO.File]::ReadAllText($pagePath, $enc) } else { '' }
 
-    # sync: require clean tree, then ff-only pull (never reset — don't clobber)
-    if (-not $NoSync) {
-        $st = Invoke-Git -ArgumentList @('status','--porcelain') -WorkingDirectory $clone
-        if (-not $st.ok) { Exit-WithError "git status in wiki clone failed: $($st.error)" }
-        if ($st.stdout.Trim()) { Exit-WithError "wiki clone has uncommitted changes — commit/stash/discard them before apply-wiki, or pass -NoSync" }
-        $fetch = Invoke-Git -ArgumentList @('fetch','origin') -WorkingDirectory $clone
-        if (-not $fetch.ok) { Exit-WithError "git fetch in wiki clone failed: $($fetch.error)" }
-        $pull = Invoke-Git -ArgumentList @('pull','--ff-only') -WorkingDirectory $clone
-        if (-not $pull.ok) { Exit-WithError "git pull --ff-only in wiki clone failed (diverged?): $($pull.error)" }
-    }
+    # deep dives: manifest first, then <pr>.deepdive.md files, then the existing page (carried forward)
+    $manifestDeepDives = @($m.deepDives | Where-Object { $_ })
+    $have = [System.Collections.Generic.HashSet[int]]::new()
+    foreach ($d in $manifestDeepDives) { [void]$have.Add([int]$d.pr) }
+    $fileDeepDives = @(Get-DeepDiveFiles -PrNumbers @(@($m.prBullets) | ForEach-Object { [int]$_.pr } | Sort-Object -Unique) | Where-Object { -not $have.Contains([int]$_.pr) })
+    foreach ($d in $fileDeepDives) { [void]$have.Add([int]$d.pr) }
+    $carried = @(Get-ExistingDeepDives -PageText $oldText | Where-Object { -not $have.Contains([int]$_.pr) })
+    $deepDives = @($manifestDeepDives + $fileDeepDives + $carried)
 
-    if (-not (Test-Path -LiteralPath $pagePath)) { Exit-WithError "wiki page not found: $pagePath" }
-    $pageText = [System.IO.File]::ReadAllText($pagePath, [System.Text.UTF8Encoding]::new($false))
+    # release date: manifest / -ReleaseDate, else the existing page's, else today (UTC) — the prep date, which can
+    # precede the NuGet publish by a day or two; correct it with -ReleaseDate if the release slips
+    $date = if ($ReleaseDate) { $ReleaseDate } elseif ($m.PSObject.Properties['releaseDate'] -and $m.releaseDate) { [string]$m.releaseDate } else { Get-PageReleaseDate $oldText }
+    if (-not $date) { $date = [datetime]::UtcNow.ToString('yyyy-MM-dd') }
+    if ($date -notmatch '^\d{4}-\d{2}-\d{2}$') { Exit-WithError "release date '$date' is not yyyy-MM-dd" }
 
-    # Carry forward deep-dives already published in the live section that the manifest omits — their
-    # bodies exist only in the wiki (never in draft files), so a manifest-only regenerate would drop them.
-    $manifestDeepDives = @($m.deepDives)
-    $manifestDdPrs     = @($manifestDeepDives | ForEach-Object { [int]$_.pr })
-    $carriedDeepDives  = @(Get-ExistingDeepDives -PageText $pageText -Ver $ver | Where-Object { $manifestDdPrs -notcontains [int]$_.pr })
-    $mergedDeepDives   = @($manifestDeepDives + $carriedDeepDives)
+    $page = Build-VersionPage -Ver $ver -PrBullets $m.prBullets -DeepDives $deepDives -ReleaseDate $date
+    [System.IO.File]::WriteAllText($pagePath, $page, $enc)
 
-    $section = Build-VersionSection -Ver $ver -PrBullets $m.prBullets -DeepDives $mergedDeepDives
-    $spliced = Splice-VersionSection -PageText $pageText -Ver $ver -Section $section
-    [System.IO.File]::WriteAllText($pagePath, $spliced.text, [System.Text.UTF8Encoding]::new($false))
+    # diff of the page (a new page diffs against an empty file)
+    $before = Join-Path (Get-WorkDir) "release-$ver-docs.before.md"
+    [System.IO.File]::WriteAllText($before, $oldText.Replace("`r`n", "`n"), $enc)
+    $diff = Invoke-Git -ArgumentList @('diff','--no-index','--no-color','--', $before, $pagePath) -WorkingDirectory $root
+    $diffPath = Join-Path (Get-WorkDir) "release-$ver-docs.diff"
+    [System.IO.File]::WriteAllText($diffPath, [string]$diff.stdout, $enc)
+    Remove-Item -LiteralPath $before -Force
 
-    $diff = Invoke-Git -ArgumentList @('diff','--', $page) -WorkingDirectory $clone
-    $diffPath = Join-Path (Get-WorkDir) "release-$ver-wiki.diff"
-    [System.IO.File]::WriteAllText($diffPath, [string]$diff.stdout, [System.Text.UTF8Encoding]::new($false))
-
+    $nav = Update-ReleaseNotesNav -Root $root
     Write-JsonOutput ([ordered]@{
-        ok = $true; action = 'apply-wiki'; page = $page; sectionAction = $spliced.action
-        diffPath = $diffPath; bulletCount = @($m.prBullets).Count; deepDiveCount = @($mergedDeepDives).Count
-        carriedForwardDeepDives = @($carriedDeepDives).Count
-        clone = $clone
+        ok = $true; action = 'apply-docs'; page = $pagePath
+        pageAction = $(if (-not $existed) { 'created' } elseif ($oldText.Replace("`r`n", "`n") -ceq $page) { 'unchanged' } else { 'replaced' })
+        diffPath = $diffPath; bulletCount = @($m.prBullets).Count; deepDiveCount = $deepDives.Count
+        carriedForwardDeepDives = $carried.Count; releaseDate = $date; latest = $nav.latest; landingUpdated = $nav.landingUpdated
     })
+}
+
+function Do-RebuildNav {
+    $root = Get-RepoRoot
+    if (-not (Test-Path -LiteralPath (Join-Path $root 'docs/source/articles/release-notes/toc.yml'))) {
+        Exit-WithError "no release-notes folder under $root (an older release line?)"
+    }
+    $nav = Update-ReleaseNotesNav -Root $root
+    Write-JsonOutput ([ordered]@{ ok = $true; action = 'rebuild-nav'; latest = $nav.latest; landingUpdated = $nav.landingUpdated })
 }
 
 function Do-SweepPlan {
     if (-not $Milestone) { Exit-WithError '-Milestone required for sweep-plan' }
     $prs = Resolve-MilestonePRs -RepoFull $Repo -Title $Milestone -Plan $PlanFile
 
-    # wiki text: local clone page if provided, else published raw URL
-    $wikiText = ''
-    $wikiFetchFailed = $false
-    if ($WikiClone -and (Test-Path -LiteralPath (Join-Path $WikiClone 'Releases-and-Roadmap.md'))) {
-        $wikiText = [System.IO.File]::ReadAllText((Join-Path $WikiClone 'Releases-and-Roadmap.md'), [System.Text.UTF8Encoding]::new($false))
-    } else {
-        $url = "https://raw.githubusercontent.com/wiki/$Repo/Releases-and-Roadmap.md"
-        try { $wikiText = (Invoke-WebRequest -Uri $url -TimeoutSec 30 -UseBasicParsing).Content } catch { $wikiText = ''; $wikiFetchFailed = $true }
-    }
+    # the version's release-notes page in the given checkout; absent = nothing covered yet
+    $pagePath = Join-Path (Get-RepoRoot) "docs/source/articles/release-notes/$Version.md"
+    $pageExists = Test-Path -LiteralPath $pagePath
+    $pageText = if ($pageExists) { [System.IO.File]::ReadAllText($pagePath, [System.Text.UTF8Encoding]::new($false)) } else { '' }
 
     $missingDraft = New-Object 'System.Collections.Generic.List[object]'
-    $missingWiki  = New-Object 'System.Collections.Generic.List[object]'
+    $missingDocs  = New-Object 'System.Collections.Generic.List[object]'
     foreach ($pr in $prs) {
         $prNum = [int]$pr.number
         $c = Find-Draft -PrNumber $prNum
@@ -687,29 +762,29 @@ function Do-SweepPlan {
         if (-not $hasDraft) {
             $missingDraft.Add([ordered]@{ pr = $prNum; title = $pr.title; url = $pr.url }) | Out-Null
         }
-        # wiki application: covered if the PR# or any linked issue# is mentioned
-        $covered = (Test-MentionsRef -Text $wikiText -N $prNum)
+        # page coverage: covered if the PR# or any linked issue# is mentioned
+        $covered = (Test-MentionsRef -Text $pageText -N $prNum)
         if (-not $covered) {
             foreach ($iss in @($pr.linkedIssues)) {
-                if (Test-MentionsRef -Text $wikiText -N ([int]$iss)) { $covered = $true; break }
+                if (Test-MentionsRef -Text $pageText -N ([int]$iss)) { $covered = $true; break }
             }
         }
         if (-not $covered -and -not $omit) {
-            $missingWiki.Add([ordered]@{ pr = $prNum; title = $pr.title; url = $pr.url; hasDraft = $hasDraft; omit = $omit }) | Out-Null
+            $missingDocs.Add([ordered]@{ pr = $prNum; title = $pr.title; url = $pr.url; hasDraft = $hasDraft; omit = $omit }) | Out-Null
         }
     }
 
     $sweepPath = Join-Path (Get-WorkDir) "release-$Version-notes-sweep.json"
     $payload = [ordered]@{
         ok = $true; action = 'sweep-plan'; milestone = $Milestone; sweepFile = $sweepPath
-        wikiFetchFailed = $wikiFetchFailed
-        missingDraft = $missingDraft.ToArray(); missingWiki = $missingWiki.ToArray()
+        page = $pagePath; pageExists = $pageExists
+        missingDraft = $missingDraft.ToArray(); missingDocs = $missingDocs.ToArray()
     }
     [System.IO.File]::WriteAllText($sweepPath, ($payload | ConvertTo-Json -Depth 100), [System.Text.UTF8Encoding]::new($false))
     Write-JsonOutput ([ordered]@{
         ok = $true; action = 'sweep-plan'; milestone = $Milestone; sweepFile = $sweepPath
-        wikiFetchFailed = $wikiFetchFailed
-        counts = [ordered]@{ total = @($prs).Count; missingDraft = $missingDraft.Count; missingWiki = $missingWiki.Count }
+        page = $pagePath; pageExists = $pageExists
+        counts = [ordered]@{ total = @($prs).Count; missingDraft = $missingDraft.Count; missingDocs = $missingDocs.Count }
     })
 }
 
@@ -719,7 +794,8 @@ switch ($Action) {
     'find'       { Do-Find }
     'upsert'     { Do-Upsert }
     'harvest'    { Do-Harvest }
-    'apply-wiki' { Do-ApplyWiki }
+    'apply-docs' { Do-ApplyDocs }
+    'rebuild-nav' { Do-RebuildNav }
     'sweep-plan' { Do-SweepPlan }
     'omit'           { Do-Omit }
     'build-manifest' { Do-BuildManifest }

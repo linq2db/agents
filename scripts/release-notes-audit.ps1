@@ -1,16 +1,18 @@
 <#
 release-notes-audit.ps1 — release-notes coverage audit. Builds the
-milestone-item pair list (issue ↔ closing-PR), fetches the wiki
-release-notes drafts, and computes which items are covered by an
-explicit `#N` mention.
+milestone-item pair list (issue ↔ closing-PR), reads the version's
+release-notes page (docs/source/articles/release-notes/<ver>.md), and
+computes which items are covered by an explicit `#N` mention.
 
 Action:
 
   audit       Inputs:  -Milestone <ver>
                        [-Repo <owner/repo>]                  (default: linq2db/linq2db)
-                       [-Version <ver>]                      (defaults to -Milestone for plan-file naming)
+                       [-Version <ver>]                      (defaults to -Milestone: plan-file naming and page name)
+                       [-RepoRoot <linq2db checkout>]        (default: current directory)
+                       [-Ref <git ref>]                      (read the page at this ref instead of the working tree)
               Output:  {
-                ok, milestone, notes: { url, length, present },
+                ok, milestone, notes: { page: { source, present, length } },
                 items[]: { issueNumber, prNumber, title, labels[], inNotes, matched, suggestion },
                 counts: { total, covered, gaps }
               }
@@ -22,7 +24,7 @@ Pairing rules:
   - Issues not paired with a merged PR become standalone rows.
   - PRs not paired with any milestone issue become standalone rows.
 
-Coverage rule: a row is covered iff the wiki text contains `#<issueNumber>`
+Coverage rule: a row is covered iff the page text contains `#<issueNumber>`
 or `#<prNumber>` as a whole token (regex `(?<![\w])#<n>(?![\d])`).
 
 Conventions: `.claude/docs/script-authoring.md`.
@@ -35,7 +37,9 @@ param(
 
     [Parameter(Mandatory)][string]$Milestone,
     [string]$Repo = 'linq2db/linq2db',
-    [string]$Version
+    [string]$Version,
+    [string]$RepoRoot,
+    [string]$Ref
 )
 
 $global:ScriptBaseName = 'release-notes-audit'
@@ -173,22 +177,20 @@ function Build-PairList {
     return $rows.ToArray()
 }
 
-# -- wiki fetch --------------------------------------------------------------
+# -- release-notes page ------------------------------------------------------
 
-function Get-WikiText {
-    param([string]$Repo, [string]$Page)
-    # raw.githubusercontent.com/wiki/<owner>/<repo>/<page>.md is the documented
-    # URL for accessing wiki content as raw markdown. The GitHub REST API
-    # does not expose wiki content under /repos/.../contents/.
-    $url = "https://raw.githubusercontent.com/wiki/$Repo/$Page.md"
-    try {
-        $r = Invoke-WebRequest -Uri $url -TimeoutSec 30 -UseBasicParsing
-        return [pscustomobject]@{ ok = $true; url = $url; text = $r.Content; status = $r.StatusCode }
-    } catch {
-        $status = $null
-        if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
-        return [pscustomobject]@{ ok = $false; url = $url; text = ''; status = $status; error = $_.Exception.Message }
+# The version's page in a linq2db checkout, or at a git ref of it (e.g. the prep branch).
+function Get-NotesPage {
+    param([string]$Ver)
+    $root = if ($RepoRoot) { $RepoRoot } else { (Get-Location).Path }
+    $rel  = "docs/source/articles/release-notes/$Ver.md"
+    if ($Ref) {
+        $r = Invoke-Git -ArgumentList @('show', "${Ref}:$rel") -WorkingDirectory $root
+        return [pscustomobject]@{ ok = [bool]$r.ok; source = "${Ref}:$rel"; text = $(if ($r.ok) { [string]$r.stdout } else { '' }) }
     }
+    $path = Join-Path $root $rel
+    if (-not (Test-Path -LiteralPath $path)) { return [pscustomobject]@{ ok = $false; source = $path; text = '' } }
+    return [pscustomobject]@{ ok = $true; source = $path; text = [System.IO.File]::ReadAllText($path, [System.Text.UTF8Encoding]::new($false)) }
 }
 
 # -- coverage ----------------------------------------------------------------
@@ -205,13 +207,11 @@ function Do-Audit {
     $closedIss   = Get-ClosedMilestoneIssues -Repo $Repo -Title $Milestone
     $rows        = Build-PairList -MergedPRs $mergedPRs -ClosedIssues $closedIss
 
-    # Fetch the single landing page. Per-version `Release-Notes-<ver>.md` pages
-    # are retired — with release-notes automation everything lands on
-    # `Releases-and-Roadmap.md`.
-    $landing   = Get-WikiText -Repo $Repo -Page 'Releases-and-Roadmap'
+    # The version's release-notes page (written by release-notes-draft.ps1 -Action apply-docs).
+    $page = Get-NotesPage -Ver $Version
 
     $combinedText = ''
-    if ($landing.ok) { $combinedText += "`n" + $landing.text }
+    if ($page.ok) { $combinedText += "`n" + $page.text }
 
     $items = New-Object 'System.Collections.Generic.List[object]'
     $covered = 0
@@ -262,7 +262,7 @@ function Do-Audit {
             html_url      = $m.html_url
         }
         notes = @{
-            landing = @{ url = $landing.url; present = $landing.ok; length = $landing.text.Length; status = $landing.status }
+            page = @{ source = $page.source; present = $page.ok; length = $page.text.Length }
         }
         items  = $items.ToArray()
         counts = @{
