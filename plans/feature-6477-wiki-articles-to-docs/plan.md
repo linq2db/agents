@@ -94,10 +94,17 @@ User docs still live on the wiki, or link to it, after PR 1 and PR 2: the v4 / v
 
 ## P9 Verification gates
 
-- G-01: — (pending)
-- G-05: — (pending) — message strings only; the Release build of TO-5.
-- G-06: — (pending)
-- G-07: — (pending)
+- G-01: pass (local, 2026-12-05; CI pending a push):
+  - TO-1: `rn-lint.ps1 -Dir …\documentation\release-notes -Only 4.0.0,5.0.0,6.0.0` (array argument; a comma string matched 0 files at first) — 3 files, 0 violations after one fix (missing blank line before `## API Removals/Changes` on 6.0.0). Control: 4.0.0 with the two v4 headings back at `#####` → `4.0.0:507 skipped heading level (H3 -> H5)`.
+  - TO-2: full `docs/build.ps1 -WarningsAsErrors` 0 warnings (`pr3-docs.log`); `pr3-anchors.ps1` on the built HTML — 17/17 ids carry the expected heading text, incl. 4.0.0 `#interceptors` → "Interceptors", 5.0.0 `#fluent-mapping-changes-1` → "Fluent Mapping Changes" and `#fluent-mapping-changes` → "Fluent mapping changes" (case-exact), 6.0.0 `#changes-to-dbtools-classes`, `contrib.html#testing-a-release-candidate`; 6.0.0 has no `data-provider-changes-*` / `idynamicprovideradapter-changes-*` suffixed id, so the insert shifted no existing id. The planted-anchor control was not run here (PR 1's TO-2 measured the same instrument).
+  - TO-3: `git grep -i linq2db/wiki` excl. `.claude/` minus `wiki/L2DB\d+` → 2 lines, both `ServerSideOnlyContractAnalyzer.cs:57,67` (`"…/wiki/" + id`, PR 2's, the filter misses the concatenated form); no other wiki link.
+  - TO-4: `CONTRIBUTING.md` 9/9 items, `MyGet` absent, no self-link; `contrib.html` has both ids.
+  - TO-5: `dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f net10.0` 0 warnings, 0 errors (`pr3-release.log`); the 3 messages and the `BulkCopyType` link carry the new URLs (grep 1 each); `_site` has `general/managing-data-connection.html`, `sql/bulk-copy.html`; `databases.html` links #1014. Live site (2026-12-05): both new URLs 404, `articles/general/managing-data-connection.html` 200 — the P10 window is measured.
+  - TO-6: delta table — FAQ → `faq.md` (none missing); Tutorials → `general/video.md` (none); Issue-reporting → `project/issue-reporting.md` (none); SQL-Features → `sql/*` (none); Home databases → `general/databases.md` (none) + "Haven't found your database?" #1014 → ported; Introduction → `README.md` via `get-started/overview.md` — quick `SqlServerTools.CreateDataConnection` sample → dropped (user, README covers connection setup); Managing-data-connection → `general/managing-data-connection.md` (wording only) — `KeepConnectionAlive` "we do not recommend" sentence → left out (user; the setter is `[Obsolete]`).
+  - Deviation: the v6 guide's two-line mini-TOC is not carried (its items now sit inside an existing section whose H3 entries are listed by the section itself).
+- G-05: pass — message strings only; TO-5's Release build (net10.0); no API used.
+- G-06: pass — diff = E-1…E-9 only (10 files).
+- G-07: pass — no `Tests/Tests.Playground/` change.
 - G-09: — (pending)
 
 ## P10 Adjudicated (M/L)
