@@ -1191,7 +1191,8 @@ function Invoke-Validate {
                     @($p11Fresh.lines | Where-Object { $_ -match '(?i)\bconventions:' -and $_ -match 'test-diff-sweep' })
         $sweptSha  = $null
         $sweptTime = [long]-1
-        foreach ($sha in @($recTexts | ForEach-Object { [regex]::Matches($_, '`([0-9a-f]{7,40})`') | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)) {
+        # A sweep record also names its head as a range (`origin/master...<sha>`), the form the sweep prints as its base.
+        foreach ($sha in @($recTexts | ForEach-Object { [regex]::Matches($_, '`(?:[^`\s]*\.\.\.?)?([0-9a-f]{7,40})`') | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)) {
             $t = Invoke-Process -FilePath 'git' -ArgumentList @('-C', $foldIn.root, 'log', '-1', '--format=%ct', $sha, '--')
             if ($t.ok -and $t.stdout.Trim() -match '^\d+$' -and [long]$t.stdout.Trim() -gt $sweptTime) {
                 $sweptTime = [long]$t.stdout.Trim()
