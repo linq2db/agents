@@ -3723,3 +3723,79 @@ Index convention note: multi-line empty-catch entries use catch line +1, single-
 ## 2026-12-06T21:34:59Z — deferred-coverage queue updated
 - TESTS-INFRA: -23 cleared
 
+## 2026-12-06T21:48:59Z — agent audit notes
+- Scope: Tests.Scaffold (10 files), Tests.Scaffold.Harness (16 files), Tests/FSharp.Scaffold/generate.ps1. No existing index entries for these paths.
+Fully read: Harness ActiveIssueAttribute, CSharpCompiler, FSharpCompiler, CompileResult, HostReferences, ScaffoldedModel, ScaffoldHarness, SqlShape, SqliteTestDb, ModelSmoke (lines 55-115 and 370-680), generate.ps1.
+Pattern-searched only (grep for TODO/FIXME/HACK/XXX, catch, Wait/GetResult, Ignore/Explicit/ActiveIssue, GetType().Name, ProviderName ==, Invoke, using/Dispose), not read line-by-line: Generator, ProviderProfile, RecordingInterceptors, TestSchema, TestTypeMappings, ModelSmoke lines 1-55 and 115-370, and all 10 Tests.Scaffold test files. Tests/FSharp.Scaffold TestDataDB.fs baselines grepped for TODO/FIXME: none.
+Verdicts: TODO/FIXME: not-fired in all files. Empty/swallowed catch: not-fired (ActiveIssueAttribute catch records the exception, ModelSmoke.Failure returns ex.Message deliberately, Call() rethrows via ExceptionDispatchInfo). [Ignore]/[Explicit]: none. [ActiveIssue]: all uses in Tests.Scaffold carry an issue number (6486, 4831, 6519, 3749) or a harness self-test dummy (1). Harness ActiveIssueAttribute.cs is its own implementation (not Tests/Base's), well formed, self-tested in HarnessSelfTests. Hardcoded provider-name checks: not-fired. Sync-over-async: FSharpCompiler.cs:111 and ModelSmoke.cs:466 use GetAwaiter().GetResult(), but in test-only harness code (catalog scopes the pattern to non-test code) so not emitted. Reflection hazards: heavy but intentional, null-forgiving on GetMethod/GetProperty fails loudly in a test, not emitted. Disposal: compilers use MemoryStream/File using, FSharpCompiler deletes temp dir in finally, SqliteTestDb is IDisposable. The only emitted finding is DI-9850 (default ALC).
+Minor non-emitted observation: FSharpCompiler finally Directory.Delete can mask the original exception if a file is locked. generate.ps1 hardcodes net10.0 in the CLI dll path (will drift when LatestTargetFramework moves), low value, not emitted.
+
+## 2026-12-06T21:50:17Z — agent audit notes
+- Scope: 5 files, delta 1732302e2..50e1a763f. None read in full. Read mode per file:
+- ExpressionBuildVisitor.cs (6768 lines): by hunks (full diff -U2, including the new TryGetPivotCellRead / ReadPivotCellAs / HasConversion / VisitUnary / VisitMemberInit additions) plus whole-file Grep for catalog patterns.
+- ExposeExpressionVisitor.cs (1492 lines): by hunks (full diff) plus whole-file Grep.
+- ExpressionBuilder.EagerLoadUnion.cs (1567 lines): full diff (-U1) read, plus a direct read of lines 1100-1300 and the AllocateSlot region.
+- TableBuilder.cs (337 lines) and JoinBuilder.cs (195 lines): by hunks (full diff) plus whole-file Grep.
+Per-pattern verdicts (all 5 files unless noted):
+- TODO/FIXME/HACK/XXX: fired only in ExpressionBuildVisitor.cs (lines 1190, 4970, 4979, 5472 = existing DI-0155..DI-0158, already at the current sha with correct lines, so no patch needed). not-fired in the other 4 files. The existing DI at ExposeExpressionVisitor.cs:908 is already fixed, and a whole-file Grep confirms no TODO remains there.
+- Hardcoded provider check: not-fired.
+- GetType().Name / typeof().Name == literal: not-fired.
+- Obsolete past milestone: not-fired.
+- Public API without summary: n-a (touched types and members are internal or non-public).
+- Empty catch / ignore-only catch: not-fired (no empty catch). Reading-based catch review fired: DI-9700, DI-9701.
+- Ignore/Explicit tests: n-a.
+- SQL string concatenation: not-fired.
+- Sync-over-async: not-fired.
+- Reading-based: reflection hazards not-fired (EagerLoadUnion GetMethod has a throw guard, the GetList lookup is now nameof-based). Unguarded casts not-fired in hunks. Complexity: SetupCteUnionQuery stays long, pre-existing, not emitted. Duplication: ExposeExpressionVisitor repeats a save/restore of _terminalSlot in 4 places (VisitConditional, VisitLambda, VisitMemberAssignment, VisitUnary) without try/finally. Cleanup() resets it, so not emitted. Cross-provider inconsistency n-a. Legacy patterns not-fired (the NET8_0_OR_GREATER guard removal is a cleanup).
+- Uncertain: the labeled `continue nextSlot` in EagerLoadUnion.cs:605-622. Not confirmed valid for the repo C# 15 version, assumed to compile because HEAD builds. Misaligned comment indentation at EagerLoadUnion.cs:1197 and 1207 is cosmetic, not emitted.
+- Cross-source: open GH issues were not individually scanned for linked_files on these 5 files.
+Existing entries: DI-0155..DI-0158 unchanged (lines current), the ExposeExpressionVisitor entry stays fixed. No update or fixed patches were needed.
+
+## 2026-12-06T21:51:54Z — agent audit notes
+- Mode delta, area CLI, sha 50e1a763f (base 1732302e2). Emitted 5 new items (DI-9750 to DI-9754), 0 update patches, 0 fixed patches.
+Existing entries checked: DI-6600, DI-6601, DI-6602, DI-6603, DI-7300 (credentials) are already at the current sha and their lines re-verified in the files (64, 67, 491/576, 173, 199/292/415/707), so they are not duplicated. DI-0296/0297/0299/0300/0301/0302/0303 TODO entries: Grep confirms all seven TODO texts are still present at the indexed lines (HelpCommand 330 and 494, Scaffold.Execute 190, Interceptors 58, 141, 344, 467), so no update or fixed patch is needed. DI-0295 and DI-0304 point to unchanged files and were left alone.
+FULL READ: CredentialsCliProcessRunner, LocalCredentialStore, CredentialsDirectory, Dpapi, WindowsPaths, CredentialsCliStore, CredentialsCliCommandResolver, CredentialStoreSelector, CredentialsCommand, CredentialsCliSettings, CredentialTargets, CredentialsCliRunResult, secrethelper.cs, ConnectionScope, IImpersonationSession, WindowsImpersonationSession, TargetLanguages.
+HUNKS (git diff): ConfigInitCommand, ConnectionExecution, ConnectionOptionValues, ConnectionSettingsResolver, ICredentialStore, WindowsCredentialStore, ExecuteCommand, HelpCommand, six Mcp files, QueryCommand, eight QueryExecution files, four Scaffold files, SchemaCommand, SchemaInspectionExecutor, TemplateCommand, ICliEnvironment, CliOption, SystemCliEnvironment.
+NOT FULLY READ: CredentialStoreChoice, CredentialStoreKind, CredentialsCliTemplates, ICredentialsCliRunner, CredentialProfile (small files, not opened beyond diff stat), the three generated .sh scripts (not .cs), and the added or modified test files under Tests/LinqToDB.CLI (light read only: grep for TODO, Thread.Sleep, .Result, .Wait, empty catch, Ignore, Explicit, Assert.Throws, plus the helper and child-kill sections of CredentialsCliTestSupport and CredentialsCliProcessTests). Test hits judged acceptable: Thread.Sleep lock retry in test support, empty typed catch in child-process cleanup, .Result on already-awaited ReadToEndAsync.
+Per-pattern verdicts across the scanned set:
+- todo-fixme: not-fired in new files, the 7 existing re-confirmed.
+- empty or swallowed catch: fired only as already indexed (DI-7300). Other new catches are typed and either return an error string or carry a comment (WriteInputAsync, DeleteStaleTemporaryFiles, Dpapi). Not re-emitted.
+- sync-over-async: fired, already DI-6600. LocalCredentialStore.AcquireLock uses Thread.Sleep (max 5 s) behind the synchronous ICredentialStore: judged by design, no entry.
+- unguarded casts: not-fired (option values are cast from typed Remove outputs, same shape as the pre-existing commands).
+- secrets and credential handling: fired for secrethelper (DI-9754). Core code zeroes buffers, redacts stderr, caps output, and checks symlinks and permissions: not-fired. Managed strings holding the password cannot be zeroed, inherent to .NET, not flagged.
+- platform-specific APIs without guards: fired low for Dpapi (DI-9753). UnixFileMode, UnixCreateMode, Environment.SystemDirectory are guarded by OperatingSystem checks: not-fired.
+- complexity: fired (DI-9750). TryGetKey and RunAsync are already indexed (DI-6601, DI-6602).
+- duplication: fired (DI-9752). The per-command credentialsCli option plumbing across Query, Execute, Schema, Mcp and ConfigInit repeats the existing option pattern and was not flagged.
+- inconsistent abstraction: fired (DI-9751).
+- missing XML docs on public surface: not-fired. IImpersonationSession, WindowsImpersonationSession, CredentialsCliSettings and the new ICliEnvironment and ICredentialStore members are documented.
+- legacy patterns: not-fired. cross-provider inconsistency: not-fired (the AccessLibRed scaffold branch mirrors the neighbouring Access case).
+- open GH cross-reference: no open issue matched these files by title, gh_issue left null. Not exhaustively verified against linked_files.
+
+## 2026-12-06T21:53:54Z — agent audit notes
+- Job A per-file verdicts (commit 50e1a763f). Catalog patterns judged: swallowed or empty catch, Ignore/Explicit/ActiveIssue without link, sync-over-async, hardcoded provider checks, timing assertions, duplication, TODO/FIXME, undisposed resources.
+- Common/ExpressionComparisonTests.cs (411 lines, read in full): clean. No pattern fired.
+- Common/ExpressionEqualityComparerTests.cs (72, full): clean. Mild duplication between the two tests, not worth an entry.
+- DataProvider/Types/AccessTypeTests.cs (184, full): clean.
+- Helpers/FirebirdList.cs (16, full): clean.
+- Helpers/JsonObjectSet.cs (49, full): clean.
+- Helpers/PredicateComposition.cs (28, full): clean.
+- Helpers/UnionJoinDtos.cs (160, full): clean. Constructors throw NotImplementedException by design (DTO shapes for a union-join repro).
+- Linq/EagerLoadingTransactionTests.cs (430, full): clean.
+- Linq/FullJoinMethodTests.cs (129, full): the same 5-line DataSources provider list is repeated on 6 tests. Duplication only, below the emit threshold.
+- Linq/GrpcDataContextTests.cs (378, full): clean. Assert.Ignore for non-remote contexts is repeated 6 times and has no issue link, but it is a skip guard and not an [Ignore] attribute. Timeouts are 5 s and 30 s waits, not elapsed-time assertions.
+- Linq/PivotDynamicTests.cs (4395): READ BY GREP ONLY, not in full. Greps: catch, Ignore, Explicit, ActiveIssue, sync-over-async, Sleep, Stopwatch, TODO, provider-name compares, undisposed connections. Only ActiveIssue hits (all carry issue numbers): DI-9803 to DI-9807.
+- Linq/PivotTests.cs (1182): READ BY GREP ONLY. Same greps. Nothing fired.
+- Linq/RemoteExpressionTypeTests.cs (156, full): clean. It reaches internal serializer types by reflection, which is documented in a comment.
+- Remote/SignalRTransportTests.cs (2438, full): fired DI-9800 (comment-only catch), DI-9801 (timing assertions outside SkipCI and Performance), DI-9802 (context-name substring provider checks). TestHost.Dispose uses GetAwaiter().GetResult(), which the sync-over-async pattern excludes (it is for non-test code). Lines 831-835 have inconsistent indentation (formatting only).
+- Scaffold/FSharpCodeGenerationTests.cs (1042): READ BY GREP ONLY. Same greps plus File, Path, Directory. Nothing fired.
+- Scaffold/ScaffoldExecutionTests.cs (490, full): clean.
+Not read in full: PivotDynamicTests, PivotTests, FSharpCodeGenerationTests (about 6600 lines). Reading-based patterns (duplication, complexity) are therefore unjudged for those three.
+Job B notes:
+- Pre-flipped to fixed in earlier runs and left alone: DI-1225, DI-1448, DI-1451, DI-3650. No patches emitted.
+- Re-anchored by test name (files moved or renamed by #6463): all other IDs in the list, with new line numbers in the patches.
+- No triaged entry was flipped. All triaged entries still match a current ActiveIssue gate with their issue number: DI-0806, 0810, 0811, 1220 to 1224, 1441, 1442, 1444 to 1447, 1449, 1450, 1452, 1455 to 1457. No candidate for fixed on user review.
+- Drifted gates worth a user look (status unchanged): DI-0809 (the Sybase half now cites #5895, the Oracle12 half cites #4160). DI-1220 (CteTests now also has SQL Server gates for #3360 at 1609 and 1631, outside the original non-SQL-Server scope, not added). DI-1222 (a second #2451 gate at 2021 was added to files). DI-1457 (the SqlRow test now has about 9 stacked ActiveIssue(3631) gates, 769 to 792). DI-1453 (the method names TestInsertIssue1 and TestInsertIssue2 are gone, the two gates now sit on InsertWithoutDiscriminatorThroughBaseTable and InsertWithoutDiscriminatorThroughDerivedTable with no-declaration Details and no issue). DI-1454 (the gate now cites #279 explicitly in its attribute).
+- DI-1443 and DI-1444: the test names differ slightly (EnumVariableComparison, EnumArrayContainsComparison, InsertTstzRangeAsDateTime, InsertTstzRangeAsDateTimeOffset), the anchors were mapped by gate issue number.
+- DI-3653: the first TODO at PostgreSQLSchemaProviderTests.cs:78 was not in the earlier file list and was added.
+- Possible catalog refinement: add timing assertions in tests (Elapsed.ShouldBeLessThan outside SkipCI and Performance) and context-name substring provider checks to kb-issue-categories.md, so they stop being task-brief heuristics.
+
