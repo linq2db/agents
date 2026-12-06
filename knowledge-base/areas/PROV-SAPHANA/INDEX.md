@@ -3,8 +3,8 @@ area: PROV-SAPHANA
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 12/12
 coverage_tier_2: 10/10
 ---
@@ -60,7 +60,7 @@ Set in `SapHanaDataProvider` constructor (`SapHanaDataProvider.cs:34`):
 
 | Concern | Native (`Unmanaged`) | ODBC |
 |---|---|---|
-| Assembly | `Sap.Data.Hana.Net.v10.0` (NET 10+ only, probed first), `Sap.Data.Hana.Net.v8.0`, `Sap.Data.Hana.Net.v6.0`, `Sap.Data.Hana.Core.v2.1` (NET 8+); `Sap.Data.Hana.v4.5` (NETFX) | System `System.Data.Odbc` |
+| Assembly | `Sap.Data.Hana.Net.v10.0` (probed first), `Sap.Data.Hana.Net.v8.0`, `Sap.Data.Hana.Net.v6.0`, `Sap.Data.Hana.Core.v2.1` on every non-NETFX target including `netstandard2.0` (`UnmanagedAssemblyNames` is no longer split by `NET10_0_OR_GREATER`/`NET8_0_OR_GREATER`, because the netstandard2.0 asset is what .NET 8/9 apps resolve); `Sap.Data.Hana.v4.5` (NETFX) | System `System.Data.Odbc` |
 | SQL builder | `SapHanaSqlBuilder` | `SapHanaOdbcSqlBuilder` |
 | Schema provider | `SapHanaSchemaProvider` | `SapHanaOdbcSchemaProvider` |
 | Query parameters | `:` + quoted name -- `:` `"` name `"` | positional `?` only |
@@ -208,7 +208,7 @@ Geospatial types (`ST_GEOMETRY`, `ST_POINT`, `ST_MULTIPOLYGON`, etc.) are mapped
 
 ### Provider adapter and detection
 
-`SapHanaProviderAdapter` is a singleton per driver type (lock-guarded, `SapHanaProviderAdapter.cs:25`). For native, loads assembly from `UnmanagedAssemblyNames` list at runtime and creates `TypeMapper`-based wrappers for `HanaConnection`, `HanaParameter`, `HanaBulkCopy`, etc. For ODBC, wraps the shared `OdbcProviderAdapter`.
+`SapHanaProviderAdapter` is a singleton per driver type (lock-guarded, `SapHanaProviderAdapter.cs:25`). For native, loads assembly from `UnmanagedAssemblyNames` list at runtime (NETFX: `Sap.Data.Hana.v4.5`; every other target, netstandard2.0 included: the `Net.v10.0` / `Net.v8.0` / `Net.v6.0` / `Core.v2.1` list, single `#else` branch) and creates `TypeMapper`-based wrappers for `HanaConnection`, `HanaParameter`, `HanaBulkCopy`, etc. For ODBC, wraps the shared `OdbcProviderAdapter`.
 
 `SapHanaProviderDetector` (`SapHanaProviderDetector.cs`) detection order:
 1. Connection string contains `HDBODBC` -> ODBC.
@@ -234,7 +234,7 @@ Geospatial types (`ST_GEOMETRY`, `ST_POINT`, `ST_MULTIPOLYGON`, etc.) are mapped
 | `SapHanaSchemaProvider` | same | Native schema discovery against `SYS.*` and `_SYS_BI.*` catalogs |
 | `SapHanaOdbcSchemaProvider` | same | ODBC overrides for data types and primary key enumeration |
 | `SapHanaBulkCopy` | same | Native `HanaBulkCopy` wrapper; ODBC falls back |
-| `SapHanaProviderAdapter` | same | Runtime reflection wrapper; owns `HanaDbType`, bulk copy wrappers |
+| `SapHanaProviderAdapter` | same | Runtime reflection wrapper; owns `HanaDbType`, bulk copy wrappers, `UnmanagedAssemblyNames` probe list |
 | `SapHanaProviderDetector` | same | Auto-detect logic |
 | `SapHanaMemberTranslator` | `...SapHana.Translation` | Date/math/string/GUID translations; `StringMemberTranslator` inner class |
 | `SapHanaWindowFunctionsMemberTranslator` | `...SapHana.Translation` (nested in `SapHanaMemberTranslator`) | Window-frame/aggregate capability flags; `VarianceFunctionName = "VAR"` |
@@ -260,7 +260,7 @@ Geospatial types (`ST_GEOMETRY`, `ST_POINT`, `ST_MULTIPOLYGON`, etc.) are mapped
 | `DataProvider/SapHana/SapHanaTools.cs` | Public API entry point |
 | `DataProvider/SapHana/SapHanaProvider.cs` | `SapHanaProvider` enum |
 | `DataProvider/SapHana/SapHanaOptions.cs` | Provider options record |
-| `Internal/DataProvider/SapHana/SapHanaProviderAdapter.cs` | ADO.NET adapter; `HanaDbType` enum; bulk copy wrappers |
+| `Internal/DataProvider/SapHana/SapHanaProviderAdapter.cs` | ADO.NET adapter; `HanaDbType` enum; bulk copy wrappers; `UnmanagedAssemblyNames` (single non-NETFX list) |
 | `Internal/DataProvider/SapHana/SapHanaProviderDetector.cs` | Provider auto-detection |
 | `Internal/DataProvider/SapHana/SapHanaMappingSchema.cs` | Type/value conversions; `NativeMappingSchema`/`OdbcMappingSchema` |
 | `Internal/DataProvider/SapHana/SapHanaBulkCopy.cs` | Native bulk copy; ODBC fallback |
@@ -348,4 +348,7 @@ Read (this run -- delta, sha f90c5bcfb):
 - `SapHanaSqlBuilder.cs` -- removed `CommandCount` and `BuildCommand` (identity second command moved to the DML service). `FROM DUMMY` / identity DDL line refs shifted.
 - `SapHanaProviderAdapter.cs` -- NET 10+ `UnmanagedAssemblyNames` now leads with `Sap.Data.Hana.Net.v10.0`.
 - `SapHanaProviderDetector.cs` -- `Sap.Data.Hana.Net.v10.0` assembly name recognised in both provider-name switches (native).
+
+Read (this run -- delta, sha 50e1a763f):
+- `Internal/DataProvider/SapHana/SapHanaProviderAdapter.cs` -- `UnmanagedAssemblyNames` TFM split collapsed: only NETFX keeps `Sap.Data.Hana.v4.5`; the `NET10_0_OR_GREATER` / `NET8_0_OR_GREATER` / fallback branches were replaced by one `#else` list (`Net.v10.0`, `Net.v8.0`, `Net.v6.0`, `Core.v2.1`), so netstandard2.0 now probes the .NET client assemblies too (it is the asset .NET 8/9 apps resolve). Previously netstandard2.0 probed only `Core.v2.1` and net8/9 skipped `Net.v10.0`. Driver matrix row and adapter description corrected in place.
 </details>

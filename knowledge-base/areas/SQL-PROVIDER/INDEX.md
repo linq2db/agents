@@ -3,8 +3,8 @@ area: SQL-PROVIDER
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 4/4
 coverage_tier_2: 53/53
 ---
@@ -69,6 +69,8 @@ The two anchor abstractions are `ISqlBuilder` (turns a `SqlStatement` into provi
   - **IN-list value typing.** New `internal GetInListValueType(expr1, expr1Type, value)` (`:2938`): an IN-list value is written with the tested expression's type, except beside a computed (not stored-column) coarse date/time or decimal expression, where it takes the mapping schema's type for the value (or a decimal type widened to hold the value) so sub-second / time / decimal digits are not lost. Used by the `InValues` path of `BuildInListPredicate`.
   - **Small changes.** `BuildWhereSearchCondition` unwraps a one-predicate nested `SqlSearchCondition` so a top-level OR is rendered as the condition itself. `GetPrecedence` became `protected virtual` (was `static`). Parameter and evaluation-context reads go through `RenderContext`.
 
+
+  **Delta (this run -- SHA 50e1a763f, placeholder column for column-less VALUES sources):** new `private const string PlaceholderColumnName = "Unused"` (`BasicSqlBuilder.cs:~2096`) replaces the three `"Unused"` literals in `BasicSqlBuilder.Merge.cs`. A `SqlValuesTable` with zero fields now renders the placeholder in every path: `BuildSqlValuesAlias` appends it to the derived column list, `BuildEmptyValues` emits `SELECT 1 <Unused>` (a select list, as `BuildValues` does), and `BuildValuesAsSelectsUnion` writes `1 AS <Unused>` for the first row only (every row when `RequiresConstantColumnAliases`).
 - **`BasicSqlBuilder<T>`** (`Source/LinqToDB/Internal/SqlProvider/BasicSqlBuilder{T}.cs:8`) -- typed-options facade. `T : DataProviderOptions<T>, IOptionSet, new()`.
 
 - **`BasicSqlOptimizer`** (`Source/LinqToDB/Internal/SqlProvider/BasicSqlOptimizer.cs:22`) -- abstract default optimizer, ~2600 lines (grew from ~2260). The `Finalize` pipeline (line 52) runs in fixed order: `FixEmptySelect` -> `FinalizeCte` -> `SqlNullsOrderingLoweringVisitor.LowerNullsOrdering` (when `!IsNullsOrderingSupported`) -> `OptimizeQueries` -> conditional `JoinsOptimizer.Optimize` -> `FinalizeInsert` -> `FinalizeSelect` -> `FixSetOperationValues` -> `FinalizeStatement` (provider hook). The `Alternative Builders` region (line 830) holds reusable rewrite helpers (`GetAlternativeDelete`, `RemoveUpdateTableIfPossible`, `NeedsEnvelopingForUpdate`, `ReplaceTakeSkipWithRowNumber`).
@@ -101,7 +103,7 @@ The two anchor abstractions are `ISqlBuilder` (turns a `SqlStatement` into provi
   - `IsUpdateOutputRowsSupported` (Order=77, default `false`) -- `UPDATE ... OUTPUT`/`RETURNING` yields the new values as a result set of the rows actually updated (zero-row update returns no rows). Narrower than "has some UPDATE output": Firebird before v5 has a singleton `RETURNING` and is `false`. Read by `ConcurrencyExtensions.UpdateOptimisticWithRefresh`.
   - `IsAffectedRowsCountSupported` (Order=78, default `true`) -- provider reports affected-row counts; when `false` and no UPDATE output exists, optimistic-concurrency results cannot be reported and the operation throws.
   - `SupportsPredicateInFunctionValuePosition` (Order=79, default `true`) -- provider accepts a predicate directly as an aggregate/window function argument (`COUNT(x = 1)`) or `OVER (PARTITION BY ...)` key; narrower than `SupportsBooleanType` (Informix has a boolean type but rejects it there). When `false`, `SqlExpressionConvertVisitor.VisitSqlFunctionArgument` folds the predicate to a `CASE`. Window `ORDER BY` / `WITHIN GROUP` / `KEEP` keys follow `SupportsBooleanType` only.
-  - The XML doc of `IsComplexJoinConditionSupported` (Order=63) was rewritten: with it disabled, non-equality predicates leave ON -- INNER JOIN to WHERE; LEFT JOIN outer-only predicate to WHERE, joined-subtree-only predicate pushed into a wrapped derived table, mixed predicate stays in ON; a disjunctive ON is untouched. `GetIsTakeHintsSupported` now uses `HasFlag`.
+  - The XML doc of `IsComplexJoinConditionSupported` (Order=63) was rewritten (again in delta 50e1a763f): with it disabled, a non-equality predicate leaves ON -- INNER JOIN to WHERE. For a LEFT JOIN, a predicate that does not depend on the outer side is pushed into a derived table wrapping the joined source, unless the joined side has a nested RIGHT/FULL join or the predicate reads a nested join's table. Any other LEFT JOIN predicate stays in ON, where the provider may reject it. A disjunctive ON is untouched. `GetIsTakeHintsSupported` now uses `HasFlag`.
 
   **Delta (this run -- SHA f90c5bcfb, combined multi-statement commands):** five new ABI-additive `[DataMember]` fields, folded into `GetHashCode`/`Equals`, all about merging several scenario steps into one round-trip. The defaults of the two caps are set by `DataProviderBase`.
   - `IsMultiStatementBatchSupported` (Order=83, default `false`, `SqlProviderFlags.cs:758`) -- provider accepts several statements in one command (a `DbBatch`, or `;`-separated text) and runs them in order, so contiguous scenario steps can share a round-trip. Alone it allows at most one result-producing statement per combined command (e.g. identity INSERT + identity SELECT).
@@ -154,6 +156,10 @@ The two anchor abstractions are `ISqlBuilder` (turns a `SqlStatement` into provi
   - **Cast folding.** `VisitSqlCastExpression` collapses `(T2)(T1)x` back to `x` only if `IsLosslessConversion(from, to)` (`:1645`) says the round trip keeps every value (integer widths, int to double up to 32 bits, int to float up to 16 bits, decimal precision/scale containment, anything to text, text to text only when not narrowing and not unicode to non-unicode). It reads `castOther.FromType` when present. The replacement map no longer rewrites `columnExpression` inside `newExpression` (an AST cycle once the optimizer and convert shared one map): `NotifyReplaced(newExpression, newExpression)` marks it terminal.
   - Shift cancellation (`VisitSqlTemporalArithmeticExpression`, `:1230`) only had its `_nullabilityContext` field renamed, behavior unchanged.
 
+  **Delta (this run -- SHA 50e1a763f):** `VisitSqlConditionExpression` (`SqlExpressionOptimizerVisitor.cs:~306`): a condition whose `Condition` is itself a `SqlConditionExpression` with boolean-literal branches (`TrueValue` / `FalseValue` are `SqlValue { Value: bool }`) is rebuilt as `new SqlConditionExpression(nested.Condition, trueValue ? outer.TrueValue : outer.FalseValue, falseValue ? outer.TrueValue : outer.FalseValue)` and re-visited via `VisitReplacement(NotifyReplaced(...))`. The old rewrite only collapsed the case where the outer branches equalled the nested ones (or were swapped).
+
+  **Delta (this run -- SHA 50e1a763f):** `SqlExpressionConvertVisitor.VisitSqlValuesTable` (`:88`) materializes `Rows` only when `element.Source` evaluates to an `IEnumerable` (`BuildRows(sourceValue)`). A null source collection is left unmaterialized, because the table may sit in a branch the same traversal folds away (`list == null || list.Any(...)`), and a surviving table still reports the missing source at render.
+
 - **`SqlExpressionConvertVisitor`** -- provider-specific `IQueryElement` transforms. ~2105 lines (now ~3300). **Since delta f90c5bcfb it derives from `SqlExpressionOptimizerVisitor`** (was `SqlQueryVisitor`), so one traversal optimizes and lowers each node: every `VisitXxx` calls `base.VisitXxx` first. `Convert(optimizationContext, nullability, element)` lost its `visitQueries` argument, and the protected `Optimize(IQueryElement)` kept for provider-override compatibility is now just `Visit(element)`.
 
   **Delta (PR #5504):** Gains the concat-lowering subsystem:
@@ -191,6 +197,8 @@ The two anchor abstractions are `ISqlBuilder` (turns a `SqlStatement` into provi
 
   **Delta (this run -- SHA 05150894e):** the keyset builder (`JoinsOptimizer.cs:~380`) no longer throws `InvalidOperationException("Cannot get field for ...")` when a keyset element is not reducible to a field/column: `fields[j] = GetUnderlyingFieldOrColumn(keyset[j]) ?? keyset[j]`. DISTINCT projections and GROUP BY items can hold arbitrary expressions (e.g. `GROUP BY Substring(Code, 1, 3)`); such an element is kept as is and still matches against the expression behind a column.
 
+  **Delta (this run -- SHA 50e1a763f):** `UnnestJoins` (`JoinsOptimizer.cs:66`) replaces its `hasDependentSibling` flag loop with a labeled `continue nextChildJoin`: a child join is skipped when any later (not yet moved) sibling depends on its sources. Same behavior, less code.
+
 - **`SqlExpressionFactory`** -- minimal default `ISqlExpressionFactory`.
 
 - **`ConvertType`** -- enum tagging *what kind of identifier* an `ISqlBuilder.Convert` call is escaping.
@@ -202,6 +210,12 @@ The two anchor abstractions are `ISqlBuilder` (turns a `SqlStatement` into provi
   **Delta (this run -- PR #5604, PreferClientCalculation fix):** `Sql.AsNullable<T>` (`Sql.cs:75`) and `Sql.ToNullable<T>` (`Sql.cs:98`) lost their `[Expression("{0}", ...)]` attributes. Both are now translator-driven (via `SqlFunctionsMemberTranslatorBase`) so they always stay server-side; the attribute previously let `LinqOptions.PreferClientCalculation`'s projection client-calculation pull the call client-side, which collapsed a SQL `NULL` to `default(T)` before the nullability widen instead of preserving `null`.
 
   **Delta (this run -- SHA 05150894e, `[ServerSideOnly]` sweep):** server-only stubs in the `Sql` surface now carry `[ServerSideOnly]` (`LinqToDB.Mapping`) and throw `ServerSideOnlyException(nameof(X))` instead of `InvalidOperationException`/`NotImplementedException`: `Sql.Spread` (`Sql.cs:68`), `Sql.Like` (both overloads, `[ServerSideOnly]` scoped `#if !NETFRAMEWORK` because on netfx the body is real and marking it would stop client folding that works today), `Sql.Row` `Overlaps` (`Sql.Row.tt:201`, regenerated into `Sql.Row.generated.cs`), `Sql.StringAggregate` overloads, and `Sql.GroupBy.Rollup`/`Cube`/`GroupingSets` (marked on `IGroupBy`, not `GroupByImpl`, because `Sql.GroupBy` is typed `IGroupBy` so the interface `MemberInfo` is what the runtime reads). Cosmetic: `HasFlag` replaces `(x & flag) != 0` in `Sql.Expressions.cs`, `Sql.ExtensionAttribute.cs`, `TableOptionsExtensions.cs`; UTF-8 BOM removed from `Sql.Collate.cs` and `TableOptionsExtensions.cs`.
+
+  **Delta (this run -- SHA 50e1a763f):**
+  - `Sql.Between` / `Sql.NotBetween` (all four overloads, `Sql.Between.cs`) lost `[Extension("", "", IsPredicate = true, BuilderType = ...)]` and the private `BetweenBuilder` / `NotBetweenBuilder` classes. They are now `[ServerSideOnly]` and translated by `SqlFunctionsMemberTranslatorBase` (EXPR-TRANS). A call whose operands are all client values still becomes SQL `BETWEEN` with SQL NULL semantics.
+  - Access over LibRed: `PN.AccessLibRed` is a new provider-name key. `Sql.Reverse` maps to `StrReverse`, and every `DateDiff` overload set (`Sql.DateTime.cs`, `Sql.DateOnly.cs`, `Sql.DateTimeOffset.cs`) gets `DateDiffBuilderAccessLibRed`, which reuses the Access builder through the new internal `DateDiffBuilderAccess.BuildAccess(builder, millisecondPart)` and supplies the `ms` interval that plain Access rejects with `ArgumentOutOfRangeException`.
+  - `Sql.Degrees(decimal?)` uses the new `internal const decimal DecimalPI` instead of `(decimal)Math.PI` (the double round trip lost precision).
+  - Cosmetic: empty-body marker interfaces in `Sql.Aggregate.cs`, `Sql.ExtensionAttribute.cs` (`ISqlExtension`, `IWindowFunction`) and `Sql.Window.cs` (~25 window-builder state interfaces) use the semicolon body form. No API change.
 
 - **`Sql.ExpressionAttribute`** + subclasses (`Sql.PropertyAttribute`, `Sql.FunctionAttribute`, `Sql.ExtensionAttribute`, `Sql.TableFunctionAttribute`, `Sql.TableExpressionAttribute`) -- foundational attribute hierarchy.
 
@@ -233,6 +247,8 @@ The two anchor abstractions are `ISqlBuilder` (turns a `SqlStatement` into provi
   **Delta (this run -- SHA 89b5ce162):** the `FormattableString` overload is now `Sql.Expr<T>([SqlQueryDependentFormat] FormattableString sql)` (`Sql.Expressions.cs:563`), and `ExprBuilder.Build` (`:537`) calls `Internal.Common.FormattableStringHelper.PrepareRawSqlArguments(builder.Arguments[0], builder.DataContext.SqlProviderFlags.IsParameterOrderDependent, out format, out arguments)` instead of `Internal.Linq.Builder.TableBuilder.PrepareRawSqlArguments(arg0, arg1-or-null, ...)` -- argument ordering for positional providers is decided by the provider flag at build time rather than by a second-argument probe.
 
   **Delta (this run -- SHA 05150894e):** `WindowFunctions.FeatureMatrix.md` gains a section "Where an `ORDER BY` inside `OVER` is mandatory" (driven by `SqlExpressionConvertVisitor.IsWindowOrderByRequired`, not by `WindowFunctionsMemberTranslator`): per-provider table of which functions/frames reject an unordered window (SQL Server 2012+, Oracle: `ROW_NUMBER`, ranks, frames; DB2/SAP HANA/Informix: ranks/lag/lead/ntile/frames; ClickHouse: `NTILE`; SAP HANA also `FIRST_VALUE`/`LAST_VALUE`/`NTH_VALUE`; `GROUPS` frame or value-offset `RANGE` needs it everywhere). Also states DuckDB's `CanWrapWindowOrderByConstant => false` (scalar-subquery sort key fails inside a `RANGE` frame) and YDB's hard constraint (cannot parse a scalar subquery as a sort key; safe only because it never requires an ordering). SQL Server 2005/2008 wording corrected.
+
+  **Delta (this run -- SHA 50e1a763f):** `WindowFunctions.FeatureMatrix.md` now says Access over OLE DB / ODBC has no window-function support, while **Access over LibRed** (the managed engine) is the exception: window functions, frames, `FILTER`, `IGNORE NULLS`, `NTH_VALUE ... FROM LAST`, `DISTINCT` in window aggregates, the variance / correlation / `REGR_*` families and `PERCENTILE_CONT/DISC` (group and windowed). It has no `KEEP`, hypothetical-set aggregates or `MEDIAN`.
 
 - **`ISqlExtensionBuilder`** (`Source/LinqToDB/Sql/Sql.ExtensionAttribute.cs`) -- delta (this run, SHA 05150894e): `GetExpression(int|string, unwrap, inlineParameters)` is documented as the *translated-argument* path (value travels as a parameter re-read from the query expression each execution, or as a literal registered by the parameters context) and `GetValue<T>(...)` / `Arguments` as the *read-value* path (value baked into generated SQL, so it joins the query cache key). Only the outermost call of a chained extension has its arguments registered; a builder reading an inner element's argument must mark it `[SqlQueryDependent]`. Bug fix: the named-argument `GetObjectValue(string)` now forwards `inlineParameters` to `GetExpression(i, unwrap, inlineParameters)` (`:392`; it was dropped). `Sql.ExpressionAttribute.cs` gains the matching XML doc on the extension `Build` method's `converter` parameter.
 
@@ -463,4 +479,19 @@ Read (this run -- delta, SHA f90c5bcfb), against base 89b5ce162, 15 changed file
 - `Source/LinqToDB/Internal/SqlProvider/SqlOptimizerExtensions.cs` (diff): `isAlreadyOptimizedAndConverted` argument dropped from `PrepareStatementForRemoting`.
 - `Source/LinqToDB/Internal/SqlProvider/SqlProviderFlags.cs` (diff): five new fields (Order 80-84), `IsIdentityParameterRequired` removed.
 - `Source/LinqToDB/Sql/Readme.md` (diff): docs link URL updated only.
+
+Tier 2 update (this run -- delta, SHA 50e1a763f): no new or removed Tier-2 files, stays 53 / 53. Tier 1 stays 4 / 4.
+
+Read (this run -- delta, SHA 50e1a763f), against previous cursor 1732302e2, 15 changed files, all as diff hunks:
+- `Source/LinqToDB/Internal/SqlProvider/BasicSqlBuilder.cs` (Tier 1, diff): `PlaceholderColumnName` constant, placeholder column in `BuildSqlValuesAlias` / `BuildEmptyValues` for a column-less VALUES source.
+- `Source/LinqToDB/Internal/SqlProvider/BasicSqlBuilder.Merge.cs` (diff): `"Unused"` literals replaced by `PlaceholderColumnName`, `BuildValuesAsSelectsUnion` aliases the constant column (first row, or every row under `RequiresConstantColumnAliases`).
+- `Source/LinqToDB/Internal/SqlProvider/JoinsOptimizer.cs` (diff): `UnnestJoins` dependent-sibling check rewritten as a labeled `continue nextChildJoin`, behavior unchanged.
+- `Source/LinqToDB/Internal/SqlProvider/SqlExpressionConvertVisitor.cs` (diff): `VisitSqlValuesTable` materializes rows only when the source evaluates to an `IEnumerable`.
+- `Source/LinqToDB/Internal/SqlProvider/SqlExpressionOptimizerVisitor.cs` (diff): nested `SqlConditionExpression` collapse generalized to boolean-literal branches of the nested condition.
+- `Source/LinqToDB/Internal/SqlProvider/SqlProviderFlags.cs` (diff): XML doc of `IsComplexJoinConditionSupported` rewritten for LEFT JOIN, a test-name reference in a remark updated. No field change.
+- `Source/LinqToDB/Sql/Sql.cs` (diff): `Reverse` gains an `AccessLibRed` `StrReverse` mapping, `DecimalPI` constant replaces `(decimal)Math.PI` in `Degrees`.
+- `Source/LinqToDB/Sql/Sql.Between.cs` (diff): `Between` / `NotBetween` become `[ServerSideOnly]`, `BetweenBuilder` / `NotBetweenBuilder` removed.
+- `Source/LinqToDB/Sql/Sql.DateTime.cs`, `Sql.DateOnly.cs`, `Sql.DateTimeOffset.cs` (diff, 3 files): `DateDiffBuilderAccessLibRed` and the `PN.AccessLibRed` `[Extension]` on every `DateDiff` overload set.
+- `Source/LinqToDB/Sql/Sql.Aggregate.cs`, `Sql.ExtensionAttribute.cs`, `Sql.Window.cs` (diff, 3 files): empty-body marker interfaces converted to the semicolon body form, no API change.
+- `Source/LinqToDB/Sql/WindowFunctions.FeatureMatrix.md` (diff): Access split into OLE DB / ODBC (no window functions) and LibRed (supported).
 </details>

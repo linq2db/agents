@@ -3,10 +3,10 @@ area: TESTS-LINQ
 kind: area-index
 sources: [code]
 confidence: medium
-last_verified: 2026-11-11
-last_verified_sha: 1732302e2365c87b9465ab754b768a149308a537
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 4/4
-coverage_tier_2: 720/720
+coverage_tier_2: 736/736
 ---
 
 # TESTS-LINQ
@@ -48,7 +48,7 @@ Tests/Linq/AssemblyInfo.TestProgress.cs -- assembly-level [assembly: TestProgres
 | Subdirectory | File count | Purpose | Representative files | Production area(s) validated |
 |---|---|---|---|---|
 | Linq/ | ~189 | Per-LINQ-operator/feature fixtures. Core of the suite. **(grew this delta)** new EagerLoadingStrategy*/EagerLoadingWideKey, ImplicitCollectionLoading, PreferClientCalculation, QueryCacheEviction, TphInheritance fixtures; WindowFunctionsTests family grew 13 -> 46 files and is now compiled (see Delta section). | JoinTests.cs, GroupByTests.cs, CteTests.cs, EagerLoadingTests.cs, WindowFunctionsTests.cs | EXPR-TRANS, SQL-PROVIDER, SQL-AST |
-| UserTests/ | ~267 | Issue-numbered regression repros (Issue<N>Tests.cs). **(grew this delta)** Issue5347/5575/5616/5625/5666Tests.cs added. | Issue2296Tests.cs, Issue5302Tests.cs, Issue3586Tests.cs | All areas (cross-cutting) |
+| UserTests/ | ~267 | Issue-numbered regression repros (Issue<N>Tests.cs). **(grew this delta)** Issue5347/5575/5616/5625/5666Tests.cs added. | Issue2296Tests.cs, Issue5302Tests.cs, Issue3586Tests.cs | All areas (cross-cutting) | **(corrected, delta 2026-12-06)** now 22 files after PR #6463 dissolved 252 Issue<N>Tests.cs fixtures into feature fixtures, see the 2026-12-06 delta section.
 | Identity/ | 5 | **(new, delta 2026-11-11)** LinqToDB.Identity store tests migrated into the monorepo: IdentityStoreTests, IdentityStoreVariantTests, IdentityStoreNegativeTests, IdentityCustomizationTests, abstract IdentityTestData : TestBase. Indexed in depth by [IDENTITY](../IDENTITY/INDEX.md). | IdentityStoreTests.cs, IdentityCustomizationTests.cs | IDENTITY |
 | Update/ | ~53 | DML operations: Insert, Update, Delete, Merge, BulkCopy, CreateTable, TempTable, TruncateTable, MultiInsert, OutputWithRows. **(grew this delta)** new entity-builder DML (EntityInsertTests.cs, EntityUpdateTests.cs, EntityDmlApiParametersValidationTests.cs) and the Upsert<T> API family (UpsertTests.Single/Enumerable/Queryable/ApiParametersValidation.cs). Merge family has 19 partial files. InsertWithOutput/DeleteWithOutput/UpdateWithOutput cover SQL Server, Firebird, PostgreSQL, SQLite, Ydb output-clause support. | MergeTests.cs (+18 partials), EntityInsertTests.cs, UpsertTests.Single.cs, BulkCopyTests.cs | EXPR-TRANS, SQL-PROVIDER, PROV-* |
 | DataProvider/ | ~35 | Provider-specific type-mapping and vendor feature tests. Root files cover Access, DB2, Informix, SqlCe, SqlServer, PostgreSQL (array + extensions), SQLite, Ydb. **(new this delta)** YdbRetryPolicyTests.cs, YdbTransientExceptionDetectorTests.cs. Types/ subfolder has 8 per-vendor type-framework files. | SqlServerTests.cs, OracleTests.cs, PostgreSQLTests.cs, YdbRetryPolicyTests.cs | PROV-SQLSERVER, PROV-ORACLE, PROV-POSTGRES, PROV-YDB, etc. |
@@ -463,10 +463,55 @@ Roughly 190 modified entries -- Linq/ (about 85, including the WindowFunctionsTe
 - `Tests.csproj` (diff read): adds the `LinqToDB.Identity` ProjectReference. SAP HANA: `Sap.Data.Hana.Net.v8.0` (net8/net9) and `Sap.Data.Hana.Net.v10.0` (net10+) now come from PackageReference instead of the `Redist\SapHana\v8.0` HintPath, the `X86STUBS` condition is gone, and the `libadonetHDB.dll`/`libadonetHDB32.dll` copy moved under the net462-only ItemGroup (net462 keeps the 2.23.27 natives from Redist).
 - `Create/CreateData.cs`: `CaptureReferenceData(context)` added at the end of `CreateDatabase` (see ReferenceDataTests above).
 
+## Delta since prior run (sha 1732302e2 -> 50e1a763f) -- retire Issue<N> tests (#6463), PIVOT/UNPIVOT, SignalR/gRPC remote, scaffold harness, LibRed Access
+
+514 changed paths under Tests/Linq: 239 modified, 16 added, 6 renamed, 253 deleted. Added-fixture class and test names were read. Modified fixtures were characterized from numstat and the #6463 commit message only, so test-by-test claims about them stay unverified.
+
+### Retire Issue<N> fixtures and names (PR #6463) -- the bulk of the churn
+
+Tests/Linq/UserTests/ shrank from ~267 files to 22. 252 `Issue<N>Tests.cs` files (plus `Issue421.cs`) and the catch-all `Linq/IssueTests.cs` (1253 lines) were deleted: tests moved verbatim into the feature fixture that owns the behaviour, Issue-named tests and entity types were renamed for what they check, and each issue is cited as `[Test(Description = "<issue url>")]` instead of in the name. `#region Issue NNNN` blocks were removed. Renamed entity types carry new table names (identity tables kept within 20 characters for Oracle 11 / Firebird < 4). Several tests were removed as exact duplicates or dead code (listed in the PR commit message). Moves by area:
+
+- Update/ (pilot): 20 fixtures into BulkCopy/CreateTable/Delete/Insert/Merge/TempTable/UpdateFrom/Update/UpdateWithOutput tests.
+- Set operations: 18 fixtures into ConcatUnionTests, SetOperatorTests, SetOperatorComplexTests. `Issue5916Tests.cs` became `Linq/ObjectCastSetOperationTests.cs`. The WMS DTO family of Issue1347 moved to `Helpers/UnionJoinDtos.cs`.
+- GroupBy/Analytic/Aggregation: 18 fixtures into GroupByTests, AggregationTests, AggregationNullabilityTests, DistinctTests, AnalyticTests.
+- CTE: 7 fixtures into CteTests (ExpressionBuilder_StackOverflow and the recursive half of Issue5683 included).
+- Association/eager loading: 27 fixtures into AssociationTests, QueryableAssociationTests, LoadWithTests, EagerLoadingStrategyKeyedQueryTests, EagerLoadingTests.
+- Join/subquery: 33 fixtures into JoinTests, LeftJoinTests, JoinOptimizeTests, SubQueryTests, SelectManyTests, InSubqueryTests, Exceptions/JoinTests, Exceptions/StackUseTests (NonParallelizable stack tests). Target is LeftJoinTests, not LeftJoinMethodTests (NET11_0_OR_GREATER only), so other TFMs keep the coverage.
+- Predicates: 16 fixtures into WhereTests, ContainsTests, AllAnyTests, CompareWithNullTests, ConditionalTests. `Helpers/PredicateComposition.cs` (PredicateBuilder) comes from Issue667.
+- Select/projection/expression/parameters/ordering/paging: 29 fixtures into SelectTests, ProjectionTests, ExpressionTests, ExpressionsTests, ParameterTests (+ .Naming), OrderByTests, TakeSkipTests, ComplexTests, ConstantTests.
+- Mapping/inheritance/types: 38 fixtures into MappingTests, InheritanceTests, TphInheritanceTests, InterfaceTests, EnumMappingTests, ValueConversionTests, TypesTests, DataTypesTests, CharTypesTests, ConvertTests and Mapping/*. `Issue2468Tests.cs` became standalone `Mapping/EnumToStringMappingTests.cs`.
+- Functions/strings/dates/caching: 28 fixtures into MultiThreadingTests, CachingTests, CalculatedColumnTests, DateTimeFunctionsTests, StringFunctionTests/StringFunctionsTests, SqlExtensionsTests, EnumerableSourceTests, QueryFilterTests, DataContextTests, plus three behaviour-named fixtures: `Linq/ParameterReleaseTests.cs` (was Issue256), `Linq/QualifiedTableNameTests.cs` (was Issue681), `Linq/DynamicLinqCustomTypeProviderTests.cs` (was Issue3475). The JSON_MODIFY / extension-builder family shares SqlExtensionsTests, with helpers in `Helpers/JsonObjectSet.cs` and `Helpers/InExpression.cs` (was Issue973Tests.cs).
+- Providers/schema/extensions: 18 fixtures into AccessTests, FirebirdTests, InformixTests, PostgreSQLTests, PostgreSQLArrayTests, SQLiteTests, SqlServerTests, SybaseTests, SchemaProviderTests. Firebird LIST() extension moved to `Helpers/FirebirdList.cs`. Two Informix tests gated on #6501 after the renames removed an alias clash.
+- Data/F#/VB: 5 fixtures into DataConnectionTests and RetryPolicyTest. F# and VB helper functions got behaviour names (fsproj compile order unchanged).
+- The `PR_1598_*` table names of the SkipValues*/SkipCustomTest entities in UserTests/ became behaviour names (SkipOnInsert*, SkipOnUpdate*, SkipCustomValuesTable, SkipOnInsertCache).
+- The same PR also renamed Issue-named tests in Tests/EntityFrameworkCore (outside this area) and repointed 12 Source/ comments that cited renamed tests.
+
+Consequence for lookups: a test previously found as `UserTests/Issue<N>Tests.cs` is now located by its `Description` URL (`Grep` the issue number) in the feature fixture, not by file name.
+
+### New fixtures
+
+- `Linq/PivotTests.cs` and `Linq/PivotDynamicTests.cs` (PR #5708, PIVOT/UNPIVOT, issue #1475). PivotTests covers Unpivot: null handling (`UnpivotNulls`), runtime and by-name column selection, multi-value unpivot, name-column physical naming, `UnpivotLowersToUnionAll` (SQLite/DuckDB/SQL Server/Oracle), query-cache discrimination for captured column names, compiled-query variants, source filter/page preserved. PivotDynamicTests covers dynamic Pivot with runtime cell values, constant value sets, multi-aggregate cells (Min/Max/Avg), composite keys/values, cell-name cache keying, `Get` in SQL positions, cell reads through later operators. Three tests declare YDB / Firebird 2.5 limits (PR #6583).
+- `Linq/FullJoinMethodTests.cs` -- FullJoin method overloads (simple, unmatched on both sides, entities, composite key, tuple overloads).
+- `Linq/EagerLoadingTransactionTests.cs` -- implicit eager-load read-consistency transaction and its option (PR #6456): enumerable/element/async-enumerable/compiled on DataConnection and DataContext, isolation level, query inside enumeration. SQLite, plus SQL Server for some.
+- `Linq/GrpcDataContextTests.cs` (PR #6020) -- shared/caller-owned gRPC channel, disposal closes the connection, cancellation surfaces `OperationCanceledException`, timeout stays `RpcException`, cancelled batch not committed. Remote SQLite contexts.
+- `Remote/SignalRTransportTests.cs` (PR #6014, 2437 lines, ~40 tests) -- all operations round trip, derived hub decorator, caller-owned connection, cancellation (client, disconnect, queued calls), chunked large results, request size pre-flight (incl. trace headers), concurrency limits (`MaxConcurrentCalls*`), hub option validation, DI connection (start on first query, restart, concurrent first queries).
+- `Linq/RemoteExpressionTypeTests.cs` (PR #6057) -- redundant cast folded, narrowing cast kept, binary/unary `DbDataType` survives the wire.
+- `Common/ExpressionComparisonTests.cs` (22 tests) and `Common/ExpressionEqualityComparerTests.cs` -- binding-aware expression comparison (lambda/block/catch declarations by position, shared subtrees, deep bindings, query-dependent callbacks) behind the query-cache comparer (PRs #6258, #6320, #6460).
+- `Scaffold/FSharpCodeGenerationTests.cs` (PR #5707, ~35 tests: OCaml-reserved identifiers, option parameters, record templates, name-conflict handling, attribute/type shadowing) and `Scaffold/ScaffoldExecutionTests.cs` (PR #6037: schema -> generate -> compile -> execute harness for C# and F# via `ScaffoldLanguage`, SQL Server procedures/functions and PostgreSQL functions/aggregates). Tests.csproj now references `Tests.Scaffold.Harness` (non-net462).
+- `DataProvider/Types/AccessTypeTests.cs` -- `TypeTestsBase` subclass for Access (LibRed managed provider, PR #5956).
+- `Helpers/` gained FirebirdList.cs, JsonObjectSet.cs, PredicateComposition.cs, UnionJoinDtos.cs, InExpression.cs (moved test helpers, see above).
+
+### Infrastructure and build changes
+
+- `Create/CreateData.cs` (a_CreateData): `[Order(-1)]` / `[Order(0)]` removed -- the `a_` prefix and missing namespace alone make it sort first on a serial run, parallel runs wait via `CustomTestContext.EnsureDatabaseReady`. New `AccessLibRedAction` (shared `AccessNamedParametersAction` with `AccessProvider.LibRed`) and a `TestProvName.AllAccessLibRed` case. Inheritance seed rows are now typed Base/Parent1/Parent2 (and Child) instead of all `InheritanceParent2`.
+- `TestsInitialization.cs` (Tier 1, diff read): comment only -- LibRed gets no Access keep-alive anchor (the handle-leak rationale is specific to the Microsoft drivers).
+- `Tests.csproj`: `SatelliteResourceLanguages=en`, `ProjectReference` to `..\Tests.Scaffold.Harness` (non-net462), `System.Security.Cryptography.Pkcs` PackageReference removed for net11-compatible TFMs (NU1510), and the net8/net9 `Sap.Data.Hana.Net.v8.0` reference dropped (net8 and net9 TFMs were removed in PR #5942, only v10.0 remains).
+- Other drivers of modified fixtures: DuckDB.NET 1.5.6.1 literals (#6329), NUnit 5.0.0 (#6330), LibRed Access and extended SQL dialect (#5956, #5969), tuple joins (#6316), LEFT JOIN predicate stays in ON (#6257), query-cache comparer scopes (#6320), interceptor cache key (#6444), eager-load transaction options (#6456), `Sql.Between` translator (#6349), nested conditional simplification (#6461), TPH value writes (#6455), CteUnion parent slots (#6285), DefaultIfEmpty enclosing-source NULL (#6483), selector arrays not written inline (#6564), pulled-up joins in optimizer walks (#6158), gated-outcome rewrite when the inner command throws (#6332).
+
 ## Naming patterns
 
 - **<Feature>Tests.cs** -- primary fixture style in Linq/, Exceptions/, Update/, Data/, Mapping/, Extensions/. One class per file; class name matches file name.
-- **Issue<N>Tests.cs** -- UserTests/ pattern. N is the GitHub issue number. Issues start at 10 and run to 5666+ (as of HEAD). File-per-issue, one or few test methods. Some non-issue files in UserTests/ document a reproducer without a tracked issue (e.g. GroupBySubqueryTests.cs, SelectManyUpdateTests.cs).
+- **Issue<N>Tests.cs** -- UserTests/ pattern. N is the GitHub issue number. Issues start at 10 and run to 5666+ (as of HEAD). File-per-issue, one or few test methods. Some non-issue files in UserTests/ document a reproducer without a tracked issue (e.g. GroupBySubqueryTests.cs, SelectManyUpdateTests.cs). **(corrected, delta 2026-12-06)** PR #6463 retired this pattern: UserTests/ now holds 22 files and Issue<N>Tests.cs no longer exists. Issues are cited via [Test(Description = "<issue url>")] inside the feature fixtures.
 - **Partial-class spreads** -- used when a fixture family is too large or has provider-specific branches:
   - Linq/WindowFunctionsTests.*.cs (46 files: 13 pre-existing (Average, Cume, DenseRank, Frame, Max, Min, NTile, PercentRank, PercentileCont, Rank, RowNumber, Sum, root) plus 33 added this delta (Combinations, Corr, Count, CovarPop, CovarSamp, Equality, Filter, FirstValue, FrameExclusion, HypotheticalSet, Keep, Lag, LastValue, Lead, Median, NthValue, PercentileDisc, RatioToReport, RegrAvgX, RegrAvgY, RegrCount, RegrIntercept, RegrR2, RegrSXX, RegrSXY, RegrSYY, RegrSlope, StdDev, StdDevPop, StdDevSamp, VarPop, VarSamp, Variance)). **(updated, this delta)** the family Compile-Remove exclusion was deleted from Tests.csproj -- all 46 files now compile and run; see the Delta section above and the corrected Known issues / debt entry.
   - Linq/FullTextTests.*.cs -- three provider-specific partials (SqlServer, SQLite, MySql); [Category(TestCategory.FTS)] gates FTS tests.
@@ -1107,6 +1152,8 @@ Representative reads (prior run): Linq/CteTests.cs, Linq/AnalyticTests.cs, Linq/
 
 Delta reads (this run, 2026-11-11): see Coverage block below.
 
+Delta reads (this run, 2026-12-06): see Coverage block below.
+
 Delta reads (this run, 2026-10-09): see Coverage block below.
 
 Delta reads (this run, 2026-07-06): see Coverage block below.
@@ -1151,6 +1198,7 @@ Batch 8 reads (2026-05-07): see Coverage block below.
 - LinqToDB.Identity (Source/LinqToDB.Identity project) -- **(new, delta 2026-11-11)** referenced by Tests.csproj and exercised by Identity/.
 - Combined-command engine (DataOptions.UseCombinedCommands, IDmlService.BuildCommandScenario, DataConnection.ProcessQuery, RenderDiagnostics) -- **(new, delta 2026-11-11)** cross-referenced by Linq/CombinedCommandsExtensibilityTests.cs, Linq/CombinedEagerLoadTests.cs, Linq/EagerRenderCacheTests.cs, Update/CombinedDmlTests.cs, Infrastructure/DmlScenarioRenderTests.cs.
 - LinqToDB.Concurrency (optimistic-lock refresh) -- cross-referenced by Linq/ConcurrencyRefreshTests.cs. LinqToDB.Scaffold ScaffoldOptions -- cross-referenced by Scaffold/SqlServerDecimalOverflowProtectionTests.cs.
+- Scaffold harness (Tests/Tests.Scaffold.Harness) and LinqToDB.CLI/Scaffold F# code generation -- **(new, delta 2026-12-06)** cross-referenced by Scaffold/FSharpCodeGenerationTests.cs and Scaffold/ScaffoldExecutionTests.cs. Remote transports (gRPC, SignalR) -- cross-referenced by Linq/GrpcDataContextTests.cs, Remote/SignalRTransportTests.cs, Linq/RemoteExpressionTypeTests.cs. PIVOT/UNPIVOT -- Linq/PivotTests.cs, Linq/PivotDynamicTests.cs.
 ## Known issues / debt
 
 - **(resolved, this delta)** WindowFunctionsTests family (formerly 13 files, now 46) is no longer excluded from compilation -- the prior claim that these files exist on disk with no active test coverage is out of date. The Compile-Remove ItemGroup was deleted from Tests.csproj; see the Delta section above. (Corrected in place; the removal is also called out in an AUDIT-NOTE for this run.)
@@ -1178,6 +1226,8 @@ Batch 8 reads (2026-05-07): see Coverage block below.
 - **(delta 2026-11-11)** Linq/EagerRenderCacheTests.cs is wholly `#if BUGCHECK`, like QueryCacheEvictionTests: the per-command eager render cache has no coverage on a normal CI build. Its sibling combined-command fixtures (Linq/CombinedCommandsExtensibilityTests.cs, Linq/CombinedEagerLoadTests.cs) run on SQLite only, and Update/CombinedDmlTests.cs excludes remote contexts by design.
 - **(delta 2026-11-11)** About 113 modified fixtures were read as diffs only. Large ones (DateTimeFunctionsTests +1340, MathFunctionTests +1408, StringConcatTests +1190, EagerLoadingTests +756, ParameterTests +605, ValueConversionTests +847) are characterized by driving PR, not test by test.
 - **(delta 2026-11-11)** Identity/ is cross-listed with the IDENTITY area. Treat the IDENTITY INDEX as authoritative for those fixtures.
+- **(delta 2026-12-06)** Retired Issue<N> tests (PR #6463): Tests/Linq/UserTests/ is down to 22 files. Earlier sections of this file (Notable per-fixture findings, Coverage-fill batches, Coverage bullets, Dependencies) still cite deleted paths such as UserTests/Issue5347Tests.cs, Issue5576Tests.cs, Issue5625Tests.cs, Issue2296Tests.cs and Linq/IssueTests.cs as historical entries. Look the test up by its `[Test(Description = "<issue url>")]` in the owning feature fixture. Coverage_tier_2 keeps those deleted entries counted per the never-regress rule (as for YdbToDoAttributes.cs); the on-disk Tier-2 population is about 483 files.
+- **(delta 2026-12-06)** About 239 modified fixtures were characterized by numstat and the #6463 commit message only. The new Pivot/SignalR/Scaffold fixtures were read by class and test-name enumeration, not assertion by assertion.
 ## See also
 
 - [IDENTITY INDEX](../IDENTITY/INDEX.md) -- LinqToDB.Identity, tested by Identity/ here.
@@ -1239,6 +1289,23 @@ Read (coverage-fill, 2026-10-10):
 - Tests/Linq/Extensions/TableIDTests.cs -- read in full (structure, test inventory, production area) -- see Coverage-fill findings
 - Tests/Linq/Infrastructure/DataOptionsTests.cs -- read in full (structure, test inventory, production area) -- see Coverage-fill findings
 
+Read (this run -- delta, 2026-12-06): 514 changed paths (239 modified, 16 added, 6 renamed, 253 deleted) over 1732302e2 -> 50e1a763f. Method: `git diff --name-status -M` / `--numstat` grouped by directory, the #6463 commit message (the driver of ~95% of the churn), and class/test-name enumeration of the new fixtures. Modified files were NOT read test by test -- characterized by driving PR only.
+- Tests/Linq/Common/ -- 4 modified (AssemblyAvailabilityTests, ConvertTests, EnumerableHelperTest, SettingsReaderTests: #6463 renames / #6442 invariant-culture text), 2 added read by test-name enumeration: ExpressionComparisonTests.cs (22 tests, binding-aware lambda/block/catch comparison, PR #6258/#6320), ExpressionEqualityComparerTests.cs (block-lambda parameters by position, PR #6460)
+- Tests/Linq/Create/CreateData.cs -- diff read: `[Order]` attributes dropped, AccessLibRedAction added (PR #5956), inheritance seed rows now Base/1/2 typed
+- Tests/Linq/Data/ (6 modified: DataConnectionTests, InterceptorsTests +1467, ProcedureTests, QueryMultipleResultTests, RetryPolicyTest, TraceTests) -- numstat only; #6463 moves, eager-load transaction option (#6456), interceptor cache key (#6444)
+- Tests/Linq/DataProvider/ (25 modified, incl. Types/DuckDBTypeTests, SqlServerTypeTests, TypeTestsBase, YdbTests, YdbRetryPolicyTests, PostgreSQLTests +688) -- numstat only; DataProvider/Types/AccessTypeTests.cs added (AccessTypeTests : TypeTestsBase, LibRed / Access driver type matrix, PR #5956), enumerated
+- Tests/Linq/Exceptions/ (9 modified) -- numstat only; StackUseTests gets JIT-tier-independent hop limit (PR #6582) and the Issue447/Issue3674 stack tests (#6463)
+- Tests/Linq/Extensions/ (5 modified: OracleTests, PostgreSQLTests, QueryHintsTests, SqlServerTests +429, TableIDTests) -- numstat only
+- Tests/Linq/Helpers/ -- FirebirdList.cs, JsonObjectSet.cs, PredicateComposition.cs, UnionJoinDtos.cs added, InExpression.cs (renamed from UserTests/Issue973Tests.cs, R057): class lists read
+- Tests/Linq/Identity/IdentityStoreNegativeTests.cs, Tests/Linq/Infrastructure/ (ActiveIssueTests, AssertQueryTests, DataOptionsTests) -- numstat only (#6332 gated-outcome rewrite, #6444, #6456 options)
+- Tests/Linq/Linq/ -- 131 modified (all of the AggregationNullability..WindowFunctionsTests.* edits in the file list: #6463 absorption of UserTests regressions, plus PIVOT #5708, #6316, #6257, #6483, #6285, #6455, #6454, #6461, #6349, #6551/#6579, #6158 -- numstat only), 6 added (EagerLoadingTransactionTests, FullJoinMethodTests, GrpcDataContextTests, PivotDynamicTests, PivotTests, RemoteExpressionTypeTests: method lists read), 4 renamed (DynamicLinqCustomTypeProviderTests <- Issue3475Tests R083, ObjectCastSetOperationTests <- Issue5916Tests R082, ParameterReleaseTests <- Issue256Tests R089, QualifiedTableNameTests <- Issue681Tests R060), 1 deleted (IssueTests.cs, 1253 lines, catch-all dissolved)
+- Tests/Linq/Mapping/ (5 modified: CanBeNullTests, DynamicStoreTests, FluentMappingExpressionMethodTests, FluentMappingTests, MappingSchemaTests) -- numstat only; EnumToStringMappingTests.cs renamed from UserTests/Issue2468Tests.cs (R087)
+- Tests/Linq/Microsoft/MicrosoftODataTests.cs, OrmBattle/OrmBattleTests.cs, Samples/ExceptionInterceptTests.cs, SchemaProvider/{PostgreSQLSchemaProviderTests,SchemaProviderTests}.cs, Tools/EntityServices/IdentityMapTests.cs, TypeMapping/MappingTests.cs -- 7 modified, numstat only
+- Tests/Linq/Remote/SignalRTransportTests.cs -- added (2437 lines, 40 tests enumerated; PR #6014)
+- Tests/Linq/Scaffold/ -- FSharpCodeGenerationTests.cs and ScaffoldExecutionTests.cs added (method lists read), NameGenerationTests.cs and SchemaProviderTests.cs modified (numstat only)
+- Tests/Linq/Tests.csproj, TestsInitialization.cs -- diff read (see delta section)
+- Tests/Linq/Update/ -- 30 modified (BatchTests .. UpdateWithOutputTests incl. all 12 MergeTests.* partials) -- numstat only; #6463 pilot area (20 UserTests fixtures dissolved here)
+- Tests/Linq/UserTests/ -- 8 modified (ConverterInsertTests, GenericsFilterTests, LetTests, SelectManyUpdateTests, SkipCustomTest, SkipValuesOnInsertTest, SkipValuesOnUpdateTest, SkipValuesTestCache: PR_1598_* table names -> behaviour names), 252 Issue<N>Tests.cs / Issue421.cs deleted (listed in changedFiles lines 257-508; folded into feature fixtures or removed as duplicates per the #6463 commit message), 22 files remain
 Read (this run -- delta, 2026-11-11):
 - Tests/Linq/Common/ConvertTests.cs -- diff read
 - Tests/Linq/Common/ReflectionExtensionsTests.cs -- new, read in full: exact reflection binding (PR #6155)

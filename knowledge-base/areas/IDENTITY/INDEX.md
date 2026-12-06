@@ -3,15 +3,15 @@ area: IDENTITY
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 8/8
 coverage_tier_2: 10/10
 ---
 
 # IDENTITY
 
-`linq2db.Identity` -- ASP.NET Core Identity persistence provider over a linq2db `IDataContext`. Implements the `Microsoft.Extensions.Identity.Stores` contracts (`IUserStore`, `IRoleStore` and the optional families) using the stock `IdentityUser<TKey>` / `IdentityRole<TKey>` entity types and the EF Core `AspNet*` table layout, so it is a drop-in storage backend for an existing Identity database. Single project `Source/LinqToDB.Identity/LinqToDB.Identity.csproj` (assembly `linq2db.Identity`, TFMs `net462`, `netstandard2.0`, `net8.0` to `net10.0`), tests in `Tests/Linq/Identity/`. It supersedes the standalone `linq2db.Identity` 6.0.0 package with a deliberately breaking API: `PackageValidationBaselineVersion` is empty and `EnablePackageValidation` is false (`Source/LinqToDB.Identity/LinqToDB.Identity.csproj:23`). Not trimming/AOT safe (DI wiring uses `MakeGenericType`).
+`linq2db.Identity` -- ASP.NET Core Identity persistence provider over a linq2db `IDataContext`. Implements the `Microsoft.Extensions.Identity.Stores` contracts (`IUserStore`, `IRoleStore` and the optional families) using the stock `IdentityUser<TKey>` / `IdentityRole<TKey>` entity types and the EF Core `AspNet*` table layout, so it is a drop-in storage backend for an existing Identity database. Single project `Source/LinqToDB.Identity/LinqToDB.Identity.csproj` (assembly `linq2db.Identity`, TFMs `net462`, `netstandard2.0`, `net10.0`, `net11.0` -- `net8.0` / `net9.0` were dropped and `net11.0` added, per readme "Supported frameworks"), tests in `Tests/Linq/Identity/`. It supersedes the standalone `linq2db.Identity` 6.0.0 package with a deliberately breaking API, so 6.0.0 is not a usable validation baseline: the csproj now sets `PackageValidationBaselineVersion` to `$(IdentityBaselineVersion)` (a dedicated Identity baseline property, "validate from its first monorepo release") instead of the former empty baseline plus `EnablePackageValidation=false` (`Source/LinqToDB.Identity/LinqToDB.Identity.csproj`). `CompatibilitySuppressions.xml` now exists in the project with three CP0007 suppressions (`IdentityDataConnection`8`, `IdentityDataContext`8`, `UserStore`9`, netstandard2.0 vs net10.0 -- the TFM-dependent arity of the passkey-aware generic forms). Not trimming/AOT safe (DI wiring uses `MakeGenericType`).
 
 ## Subsystems
 
@@ -109,7 +109,7 @@ Tier 1 (all read in full):
 | `Source/LinqToDB.Identity/Mapping/DefaultMappings.cs` | `AspNet*` fluent mappings, provider workarounds |
 | `Source/LinqToDB.Identity/LinqToDB.Identity.csproj` | package, PublicAPI per-TFM overlay |
 
-Tier 2, all read in full: `Extensions.cs`, `IdentityDataOptionsExtensions.cs`, `IdentityNavigations.cs`, `LinqToDBIdentityOptions.cs`, `Resources.cs` (all under `Source/LinqToDB.Identity/`) and, under `Tests/Linq/Identity/`, `IdentityTestData.cs`, `IdentityStoreTests.cs` (CRUD, widths, cascade, lockout, authenticator, claims, roles, navigations, logins/tokens, passkeys), `IdentityStoreVariantTests.cs` (UserOnlyStore, DataContext, Guid/int keys, DI resolution matrix), `IdentityStoreNegativeTests.cs` (null args, role-name validation, concurrency failures, disposed store) and `IdentityCustomizationTests.cs` (custom model types, `ConfigureMappings` overrides, scoped-attribute precedence, documented-inventory pin). Also read: `readme.md` (584 lines, the user-facing spec incl. provider table), `PublicAPI.Shipped.txt` and `PublicAPI/net10.0/PublicAPI.Shipped.txt` (both empty, `#nullable enable` only), `PublicAPI.Unshipped.txt` (all-TFM surface) and `PublicAPI/net10.0/PublicAPI.Unshipped.txt` (passkey overlay). The whole surface is unshipped.
+Tier 2, all read in full: `Extensions.cs`, `IdentityDataOptionsExtensions.cs`, `IdentityNavigations.cs`, `LinqToDBIdentityOptions.cs`, `Resources.cs` (all under `Source/LinqToDB.Identity/`) and, under `Tests/Linq/Identity/`, `IdentityTestData.cs`, `IdentityStoreTests.cs` (CRUD, widths, cascade, lockout, authenticator, claims, roles, navigations, logins/tokens, passkeys), `IdentityStoreVariantTests.cs` (UserOnlyStore, DataContext, Guid/int keys, DI resolution matrix), `IdentityStoreNegativeTests.cs` (null args, role-name validation, concurrency failures, disposed store) and `IdentityCustomizationTests.cs` (custom model types, `ConfigureMappings` overrides, scoped-attribute precedence, documented-inventory pin). Also read: `readme.md` (584 lines, the user-facing spec incl. provider table), `PublicAPI.Shipped.txt` and `PublicAPI/net10.0/PublicAPI.Shipped.txt` (both empty at the previous cursor), `PublicAPI.Unshipped.txt` (all-TFM surface) and `PublicAPI/net10.0/PublicAPI.Unshipped.txt` (passkey overlay). At the previous cursor the whole surface was unshipped. Delta: the surface is now shipped, see Known issues / debt and the delta coverage notes.
 
 ## Tests
 
@@ -136,7 +136,7 @@ Tier 2, all read in full: `Extensions.cs`, `IdentityDataOptionsExtensions.cs`, `
 - `AddLinqToDBStores` relies on positional `GenericTypeArguments` indexes and on arity constants that differ by TFM.
 - Mappings are cached per context type for the process lifetime, no per-tenant table names.
 - `ProtectPersonalData` and every `IdentityOptions.Stores` member except `SchemaVersion` are ignored.
-- API baseline: package validation disabled until the next major resets `BaselineVersion`. All PublicAPI entries are still `Unshipped`.
+- API baseline (updated by delta): the surface moved from `Unshipped` to `Shipped` (shared file plus per-TFM overlays `net10.0`, `net11.0`, `net462`, `netstandard2.0`), the Unshipped files are back to `#nullable enable` only, and package validation is on against `$(IdentityBaselineVersion)`. The net10.0 and net11.0 overlays carry the passkey API, and the arity differences between netstandard2.0 and net10.0 are suppressed in the generated `CompatibilitySuppressions.xml` (never hand-edit).
 - The `ScopedDefaults` table in `IdentityCustomizationTests.cs` is a hand-maintained mirror of `DefaultMappings` and the readme: any provider-scoped default change needs three edits (mapping, test table, readme).
 - Provider limits recorded mainly in tests: SAP HANA passkey JSON cap (NVarChar 5000), SQLite.MS `DateTimeOffset.MaxValue` shift (#6031).
 
@@ -169,5 +169,17 @@ Read (this run -- coverage-fill):
 - Tests/Linq/Identity/IdentityStoreTests.cs -- full (1171 lines): CRUD, widths, dependent deletes, cascade option and FK variant, lockout, claims, roles, navigations, tokens, passkeys incl. duplicate row and SAP HANA large data.
 - Tests/Linq/Identity/IdentityStoreVariantTests.cs -- full (516 lines): UserOnlyStore, DataContext, Guid/int keys, DI resolution matrix, ProtectPersonalData rejection.
 No contradictions with the prior body. The earlier "about 70 test methods" estimate is corrected to 61 counted methods.
+
+Read (this run -- delta): 14 changed files, cursor 1732302e -> 50e1a763.
+- Source/LinqToDB.Identity/LinqToDB.Identity.csproj -- removed empty `PackageValidationBaselineVersion` and `EnablePackageValidation=false`, now `PackageValidationBaselineVersion=$(IdentityBaselineVersion)`.
+- Source/LinqToDB.Identity/CompatibilitySuppressions.xml (added) -- three CP0007 suppressions (`IdentityDataConnection`8`, `IdentityDataContext`8`, `UserStore`9`) between netstandard2.0 and net10.0.
+- Source/LinqToDB.Identity/PublicAPI.Shipped.txt, PublicAPI.Unshipped.txt -- about 91 shared entries moved Unshipped to Shipped, Unshipped now `#nullable enable` only.
+- Source/LinqToDB.Identity/PublicAPI/net10.0/PublicAPI.Shipped.txt, PublicAPI/net10.0/PublicAPI.Unshipped.txt -- passkey overlay (about 86 entries) shipped, Unshipped emptied.
+- Source/LinqToDB.Identity/PublicAPI/net11.0/PublicAPI.Shipped.txt (added), PublicAPI/net11.0/PublicAPI.Unshipped.txt (renamed from Source/LinqToDB/PublicAPI/net8.0/PublicAPI.Unshipped.txt, 100% similarity, now `#nullable enable` only) -- new net11.0 overlay.
+- Source/LinqToDB.Identity/PublicAPI/net462/PublicAPI.Shipped.txt (added, about 60 entries), PublicAPI/net462/PublicAPI.Unshipped.txt (renamed from Source/LinqToDB/PublicAPI/net9.0/PublicAPI.Unshipped.txt) -- per-TFM overlay for net462.
+- Source/LinqToDB.Identity/PublicAPI/netstandard2.0/PublicAPI.Shipped.txt, PublicAPI/netstandard2.0/PublicAPI.Unshipped.txt (both added) -- per-TFM overlay for netstandard2.0.
+- Source/LinqToDB.Identity/readme.md -- supported frameworks now `net462`, `netstandard2.0`, `net10.0`, `net11.0` (passkeys .NET 10+), migration table TFM row updated.
+- Tests/Linq/Identity/IdentityStoreNegativeTests.cs -- `IdempotentRemovals` now awaits `RemoveLoginAsync` / `RemoveTokenAsync` / `RemoveClaimsAsync` directly instead of wrapping them in `Shouldly.Should.NotThrowAsync` (banned `NotThrow*` assertions), same no-op semantics.
+Body corrections in place: TFM list, package-validation state, PublicAPI shipped state. "net10.0 only" passkey wording elsewhere means net10.0 and later (`NET10_0_OR_GREATER`, now including net11.0). No store, context or mapping behavior changed.
 
 </details>

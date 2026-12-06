@@ -3,8 +3,8 @@ area: SQL-AST
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: medium
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 ---
 
 # SQL-AST -- GitHub themes
@@ -23,7 +23,7 @@ last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
 - **Date/time differences and offsets** -- Differences and sub-day functions over date/time values are measured on the local reading or fail on narrower operand types. Open: #5776 (Contains over a computed duration difference does not reconcile units), #5796 (set operation over a computed difference and a declared duration), #5797 (DateTimeOffset difference measured on the local reading, not the instant), #5989 (Access: a projected difference of two local DateTime values is read back as TIME), #5965 (sub-day date functions over date-only, DATE or low-precision operands fail on SQL Server, Firebird, Oracle and DuckDB), #5892 and #5913 (DateTimeOffset, both draft PRs).
 - **LEFT JOIN ON predicate placement** -- A predicate that reads only the outer side of a LEFT JOIN is moved from ON into WHERE or applied as a filter, dropping outer rows. Open: #6215 (Access: LEFT JOIN ON predicate reading only the outer side is applied as a filter), #6148 (YDB: the same predicate is moved from ON to WHERE), #6257 (open PR: keep outer-dependent LEFT JOIN predicates in ON when complex join conditions are used). YDB PR #6157 closed without merge.
 - **CteUnion eager-load SQL shape** -- Eager loading through CteUnion emits a CTE without its join, is finalized too early, or throws on a computed member. Open: #5823 (CteUnion throws on a computed member in the parent projection), #6152 (Union-strategy eager load of a computed detail column throws ArgumentOutOfRangeException), #6292 (eager-loaded collection joined to an ordered CTE emits the CTE without the join), #6293 (WithUnionLoadStrategy over a join to an ordered CTE throws "Table not found"), #6294 (nested db.Select beside or inside an eager-loaded collection fails), #6281 (nested CteUnion marks the root query as finalized). Open PRs: #6282 (skip finalization on the query CteUnion builds) and #6285 (build the parent slots from what the parent row reads).
-- **Unclustered open items** -- Below the theme threshold, listed for coverage: #5853 (Output clause emits duplicate columns on providers without DELETED/INSERTED tables), #6063 (YDB decimal with Precision but no Scale is written through a Decimal(P, 0) parameter), #6080 (a provider's refusal inside a projection filtered through AsSubQuery loses its reason), #6035 (ArgumentException "must be reducible node" for a correlated Select(anonymous).Distinct().Count(predicate) in a projection), #5787 (untranslatable aggregate selector inside a projection fails with "There is no method 'AggregateExecute'"; draft PR #5901 fixes it), #6246 (translator factory Expression and NotNullExpression build non-pure SQL expressions), #6255 (optimizer: nested conditional rewrite returns wrong rows when the branch values differ), #6243 (tests: cover operator precedence in generated SQL on every provider), #5921 (string.Format and interpolated string specifiers are dropped in generated SQL), #6102 (zero-column VALUES source renders an empty select list).
+- **Unclustered open items** -- Below the theme threshold, listed for coverage: #5853 (Output clause emits duplicate columns on providers without DELETED/INSERTED tables), #6063 (YDB decimal with Precision but no Scale is written through a Decimal(P, 0) parameter), #6080 (a provider's refusal inside a projection filtered through AsSubQuery loses its reason), #6035 (ArgumentException "must be reducible node" for a correlated Select(anonymous).Distinct().Count(predicate) in a projection), #5787 (untranslatable aggregate selector inside a projection fails with "There is no method 'AggregateExecute'"; draft PR #5901 fixes it), #6246 (translator factory Expression and NotNullExpression build non-pure SQL expressions), #6243 (tests: cover operator precedence in generated SQL on every provider), #5921 (string.Format and interpolated string specifiers are dropped in generated SQL), #6102 (zero-column VALUES source renders an empty select list).
 
 ## Resolved themes
 - **generated** -- 11 closed issues share this keyword. Sample: #395, #271, #100, #732, #437, #1721, #1709, #1777.
@@ -44,25 +44,27 @@ last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
 - **Nullable negation** -- #6121 (merged 2026-11-10) keeps NULL rows when negating a nullable comparison read as a boolean. Draft #6119 with the same title is closed and superseded; issue #6120 is closed.
 - **Null set-operation branch** -- #6159 (merged 2026-11-10) merges a null set-operation branch into an optional object read by a null test; issue #6156 is closed.
 - **Unicode beside a VarChar column** -- #6186 (merged 2026-11-04) and #6194 (merged 2026-11-10).
+- **Conditional rewrite over non-literal branches** -- #6255 (optimizer: nested conditional rewrite returns wrong rows when the branch values are not literals) closed 2026-12-02; the index links no closing PR.
 
 ## Active discussions
 - No active discussions.
 
-## PR-only coverage (open, index-tagged to other areas)
+## PR-only coverage (index-tagged to other areas)
 - #5717 (DML RETURNING / OUTPUT as a composable query source; issue, open). #6133 (INSERT ... RETURNING as a composable source on PostgreSQL; open PR that replaces closed #5982).
 - #5892 and #5913 (DateTimeOffset, both drafts) are also listed under the date/time theme.
+- #4297 (Guid ToString in all databases; closed without merge 2025-02-12, body says it fixes #4295). Not a resolution; listed for coverage.
 
 ## Stats
-- Open issues: 16
-- Closed issues: 66
+- Open issues: 15
+- Closed issues: 67
 - Open PRs: 0
 - Total PRs: 22
 - Discussions: 0
-- Last fetched: 2026-11-11
+- Last fetched: 2026-12-06
 
 <details><summary>Coverage</summary>
 
-- Index entries scanned: 104 (82 issues + 22 PRs + 0 discussions) area-tagged; delta reviewed: 201 issues + 170 PRs updated 2026-10-21 to 2026-11-11, keyword-scanned for untagged items
+- Index entries scanned: 104 (82 issues + 22 PRs + 0 discussions) area-tagged; delta reviewed: 201 issues + 170 PRs updated 2026-10-21 to 2026-11-11, keyword-scanned for untagged items; refresh 2026-12-06 reviewed 4 delta items (#6243, #6056, #6255, #4297)
 - Themes extracted: 13 open clusters + 1 unclustered list + 1 PR-only list
 - Open PRs of 0 is the index tag count; PR citations above are items the index tags to other areas
 </details>

@@ -3,8 +3,8 @@ area: EXAMPLES
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 6/6
 coverage_tier_2: 20/20
 ---
@@ -21,6 +21,9 @@ Standalone sample applications under `Examples/`, each demonstrating one linq2db
 - `Examples/Directory.Build.props` imports the root `Directory.Build.props`, sets `SignAssembly=False`, `IsPackable=false`, `EnablePackageValidation=false`, and `ArtifactsProjectName=Examples_$(MSBuildProjectName)` (avoids output clashes with the main solution). It adds a `ProjectReference` to `Source/LinqToDB/LinqToDB.csproj` to every sample and removes `Source/Shared/*.cs` from compilation.
 - `Examples/Compile.cmd` builds `Examples.slnx` in Release then Debug with `--no-incremental`.
 - Package versions come from the central `Directory.Packages.props` (listed in the slnx), so sample `PackageReference` items carry no versions.
+- Target frameworks are no longer hard-coded per sample: every non-WCF csproj now uses `<TargetFrameworks>$(LatestTargetFramework)</TargetFrameworks>` (from `Build/TargetFrameworks.props`), and `ConfigurationManager.csproj` uses `$(NetFxTargetFramework);$(LatestTargetFramework)`. Samples therefore track the latest .NET automatically (formerly pinned net8.0 / net9.0 / net10.0). `WcfHost`/`WcfClient` stay on `net462`.
+- Blazor WASM clients (`HttpClientClient`, `SignalRClient`) pass `AdditionalProperties="BrowserWasmAssetBuild=true"` on their `ProjectReference` to the remote client project and, via `<ProjectReference Update=...>`, to `Source/LinqToDB/LinqToDB.csproj`. Reason (csproj comment): Blazor runs on Mono, so both edges to linq2db need the build without runtime-async.
+- Several csproj files had their UTF-8 BOM stripped in the same change (no semantic effect).
 
 ### How samples reference linq2db
 
@@ -36,10 +39,17 @@ All samples use **project references**, never the `linq2db` NuGet package. The b
 
 | Sample | Projects (TFM) | linq2db reference | Shows |
 |---|---|---|---|
-| gRPC | `GrpcServer` (net8.0), `GrpcClient` (net8.0, Exe) | `LinqToDB.Remote.Grpc` | `Startup.ConfigureServices` registers `GrpcLinqService(new LinqService { AllowUpdates = true }, true)` via `AddCodeFirstGrpc`, maps it with `MapGrpcService<GrpcLinqService>`, listens on `https://localhost:15001` (`Program.cs`). Server uses SQL Server `Northwind` via `DataConnection.DefaultSettings`. Client `ExampleDataContext` ctor passes a `GrpcChannelOptions` with a hand-built `HttpClient` accepting any dev certificate. |
+| gRPC | `GrpcServer` (latest TFM), `GrpcClient` (latest TFM, Exe) | `LinqToDB.Remote.Grpc` | `Startup.ConfigureServices` registers `GrpcLinqService(new LinqService { AllowUpdates = true }, true)` via `AddCodeFirstGrpc`, maps it with `MapGrpcService<GrpcLinqService>`, listens on `https://localhost:15001` (`Program.cs`). Server uses SQL Server `Northwind` via `DataConnection.DefaultSettings`. Client `ExampleDataContext` holds one static long-lived `GrpcChannel _channel` (built with `GrpcChannel.ForAddress`, `GrpcChannelOptions.HttpHandler` = an `HttpClientHandler` accepting any dev certificate) and its ctor calls `base(_channel)`, so every context shares the channel's connections and none disposes it. |
 | WCF | `WcfHost`, `WcfClient` (both net462, Exe) | `LinqToDB.Remote.Wcf` | Host: `ServiceHost` over `WcfLinqService` at `net.tcp://localhost:30304`, endpoint `LinqOverWcf` plus MEX. Client: `ExampleDataContext` ctor builds the matching `NetTcpBinding` and `EndpointAddress`. |
-| HttpClient | `HttpClientServer`, `HttpClientClient` (net10.0, Blazor) | `LinqToDB.Remote.HttpClient.Server` / `.Client`, `LinqToDB.Extensions` (server) | Server: `AddLinqToDBContext<IDemoDataModel>` + `AddControllers().AddLinqToDBController<IDemoDataModel>()` + `MapControllers`, SQLite in-memory shared cache. Client (WASM): `AddLinqToDBHttpClientDataContext<IDemoDataModel>` then `InitHttpClientAsync()`. |
-| SignalR | `SignalRServer`, `SignalRClient` (net10.0, Blazor) | `LinqToDB.Remote.SignalR.Server` / `.Client`, `LinqToDB.Extensions` (server) | Server: `AddLinqToDBService<IDemoDataModel>().AddSignalR(...)`, `MapHub<LinqToDBHub<IDemoDataModel>>("/hub/linq2db")`. Client: `AddLinqToDBSignalRDataContext` then `InitSignalRAsync`. Server `Program.cs` carries commented-out `Use*` lines for ~10 providers (ClickHouse x3, DB2, Firebird, Informix, Oracle, PostgreSQL, SQL Server, SQLite) and actually enables `UseAse`. |
+| HttpClient | `HttpClientServer`, `HttpClientClient` (latest TFM, Blazor) | `LinqToDB.Remote.HttpClient.Server` / `.Client`, `LinqToDB.Extensions` (server) | Server: `AddLinqToDBContext<IDemoDataModel>` + `AddControllers().AddLinqToDBController<IDemoDataModel>()` + `MapControllers`, SQLite in-memory shared cache. Client (WASM): `AddLinqToDBHttpClientDataContext<IDemoDataModel>` then `InitHttpClientAsync()`. |
+| SignalR | `SignalRServer`, `SignalRClient` (latest TFM, Blazor) | `LinqToDB.Remote.SignalR.Server` / `.Client`, `LinqToDB.Extensions` (server) | Server: `AddLinqToDBService<IDemoDataModel>().AddSignalR(...)`, `MapHub<LinqToDBHub<IDemoDataModel>>("/hub/linq2db")`. Client: `AddLinqToDBSignalRDataContext` then `InitSignalRAsync`. Server `Program.cs` carries commented-out `Use*` lines for ~10 providers (ClickHouse x3, DB2, Firebird, Informix, Oracle, PostgreSQL, SQL Server, SQLite) and actually enables `UseAse`. See "SignalR connection model" below for the revised client/server wiring. |
+
+#### SignalR connection model (revised sample wiring)
+
+- Client `Program.cs` now calls `AddLinqToDBSignalRDataContext<IDemoDataModel>(new Uri(new Uri(builder.HostEnvironment.BaseAddress), "/hub/linq2db"), client => new DemoClientData(client), options => ...)`: the hub URI is passed explicitly and a third callback exposes connection options (e.g. a commented-out `options.ConfigureHttpConnection = http => http.AccessTokenProvider = ...`). All contexts of a registration share one connection, which starts with the first query and is restarted by the next query after it was lost. `app.Services.InitSignalRAsync<IDemoDataModel>()` is now optional (eagerly starts the connection and loads server configuration). The old manual `Container<HubConnection>...StartAsync()` step in the README is gone.
+- Server `Program.cs` adds `builder.Services.Configure<LinqToDBHubOptions>(...)` with `MaxConcurrentCallsPerConnection = 8` (hub default is one call at a time per connection) and `TransferInternalExceptionToClient = builder.Environment.IsDevelopment()`. The `AddSignalR` callback is trimmed to `ClientTimeoutInterval` (60 s) and `HandshakeTimeout` (30 s). `MaximumParallelInvocationsPerClient`, `EnableDetailedErrors` and the 1 GB receive limit were removed. `MaximumReceiveMessageSize` is now set per hub via `.AddHubOptions<LinqToDBHub<IDemoDataModel>>(...)` to 1 MB (default 32 KB), with a note to size it for the largest expected query (long string parameter, large `Contains` list, batch). Oversized requests fail on the client before sending.
+- `Examples/Remote/SignalR/README.md` documents the same, plus semantics: cancelling the `CancellationToken` of async query methods cancels the query on the server (running command cancelled where the provider supports it, result reading stops at the next row), and queries are never re-sent after a lost connection -- they fail and the application decides whether to retry.
+- `SignalRServer.csproj` dropped the `System.Security.Cryptography.Pkcs` package reference (was a workaround for transitive vulnerable packages).
 
 Shared demo pattern (HttpClient and SignalR, near-identical copies): `IDemoDataModel : IDataContext` exposes `DemoDataModel Model` (primary-ctor class returning `ITable<WeatherForecast>`). `DemoClientData` derives `HttpClientDataContext` / `SignalRDataContext`. Server-side `DemoDB : DataConnection, IDemoDataModel` uses SQLite `Mode=Memory;Cache=Shared`. The client project holds the model so the server references it (`ProjectReference` server -> client). Both servers seed five `WeatherForecast` rows with `BulkCopy` in `InitDemoDatabase`. The `.razor` pages (`Interactive*`, `Weather`, layout) are UI-only and were only noted.
 
@@ -56,14 +66,15 @@ gRPC and WCF clients both compile the shared `Examples/Remote/Program.cs` via `<
 
 ### Compat (`Examples/Compat/ConfigurationManager/`)
 
-`Program.cs` sets `DataConnection.DefaultSettings = LinqToDBSection.Instance` (the `app.config` provider from `LinqToDB.Compat`), creates a `Person` table, inserts and lists. Targets `net462` and `net9.0`, references `LinqToDB.Compat` and `System.Data.SQLite`. Prints `Environment.Version` and `RuntimeInformation.FrameworkDescription`.
+`Program.cs` sets `DataConnection.DefaultSettings = LinqToDBSection.Instance` (the `app.config` provider from `LinqToDB.Compat`), creates a `Person` table, inserts and lists. Targets `net462` and the latest .NET (`$(NetFxTargetFramework)` / `$(LatestTargetFramework)`, formerly hard-coded `net9.0`), references `LinqToDB.Compat` and `System.Data.SQLite`. Prints `Environment.Version` and `RuntimeInformation.FrameworkDescription`. Its README now says "the latest supported .NET" instead of ".NET 9".
 
 ## Key types
 
 - `GrpcLinqService`, `LinqService` (`AllowUpdates = true`), `WcfLinqService`: server-side remote endpoints, defined in `Source/LinqToDB.Remote.*` and only consumed here.
+- `LinqToDBHub<T>` / `LinqToDBHubOptions` (`MaxConcurrentCallsPerConnection`, `TransferInternalExceptionToClient`): SignalR server types configured in `SignalRServer/Program.cs`.
 - `IDemoDataModel` / `DemoDataModel` / `DemoClientData` / `DemoDB`: duplicated demo model in HttpClient and SignalR samples.
 - `LinqToDBActivity` (`Examples/Metrics/OpenTelemetry/Program.cs`): the sample OpenTelemetry adapter.
-- `ExampleDataContext` (partial): hand-written ctor half in `GrpcClient`/`WcfClient`. The other half is `Northwind.generated.cs`.
+- `ExampleDataContext` (partial): hand-written half in `GrpcClient`/`WcfClient` (gRPC: static shared `GrpcChannel`). The other half is `Northwind.generated.cs`.
 
 ## Files (Tier 1 / Tier 2)
 
@@ -76,14 +87,15 @@ Tier 3 / not indexed: `GrpcClient/Northwind.generated.cs`, `WcfClient/Northwind.
 ## Inbound / outbound dependencies
 
 - Outbound: project references into `Source/LinqToDB`, `LinqToDB.Compat`, `LinqToDB.Extensions`, `LinqToDB.Tools`, `LinqToDB.Remote.{Grpc,Wcf,HttpClient.*,SignalR.*}`. Third-party: `protobuf-net.Grpc.AspNetCore`, `Grpc.Net.Client`, `OpenTelemetry*`, `Microsoft.Data.Sqlite`, `System.Data.SQLite`, plus many ADO.NET drivers in `SignalRServer`/`SignalRClient` (Npgsql, MySqlConnector, Oracle, Db2, Firebird, ASE, ClickHouse x2).
-- Inbound: none from source. `Build/Azure/pipelines/*` and `.github/workflows/build.yml` build the slnx. Public API changes in the referenced `Source/` projects can break these samples at compile time.
+- Inbound: none from source. `Build/Azure/pipelines/*` and `.github/workflows/build.yml` build the slnx. Public API changes in the referenced `Source/` projects can break these samples at compile time. The SignalR samples also track the SignalR remote client/server API (`AddLinqToDBSignalRDataContext` overloads, `InitSignalRAsync<T>`, `LinqToDBHubOptions`). The `$(LatestTargetFramework)` samples follow the repo TFM bump (`Build/TargetFrameworks.props`).
 
 ## Known issues / debt
 
 - HttpClient and SignalR demo models are copy-pasted (`DemoDataModel`, `WeatherForecast`, `IDemoDataModel`, `DemoDB`).
 - `SignalRClient`/`SignalRServer` reference ~10 driver packages although only one provider is enabled in code. The rest are commented-out connection strings.
-- `GrpcServer` hard-codes a SQL Server connection string. `GrpcClient` disables certificate validation (annotated with `#pragma warning disable MA0039`).
+- `GrpcServer` hard-codes a SQL Server connection string. `GrpcClient` disables certificate validation (annotated with `#pragma warning disable MA0039`, now inside the static `_channel` initializer, with a "do not do this in production" comment).
 - Build-only CI: samples can compile yet fail at runtime, since nothing executes them.
+- Blazor samples depend on the `BrowserWasmAssetBuild=true` build variant of `Source/LinqToDB` (no runtime-async). A change to that property's semantics in `Source/` would break them at runtime, not at compile time.
 
 ## See also
 
@@ -105,5 +117,15 @@ Tier 3 (counted, not read): 2 `Northwind.generated.cs`, `.razor` UI, `wwwroot/li
 Also read for the reference graph: all 13 csproj files via grep, `GrpcClient.csproj`, `WcfClient.csproj`, `.github/workflows/build.yml` (examples job), `Build/Azure/pipelines/templates/build-job.yml`, and a `with_examples` grep across `Build/`.
 
 Not read: READMEs, `app.config`/`App.config`, `Northwind.tt`.
+
+Read (this run -- delta):
+
+- 8 csproj files (`Compat/ConfigurationManager`, `Mapping/UtcDateTime`, `Metrics/OpenTelemetry`, `Metrics/Tools`, `Remote/Grpc/GrpcClient`, `Remote/Grpc/GrpcServer`, `Remote/HttpClient/HttpClientServer`, `Remote/SignalR/SignalRServer`): hard-coded TFMs replaced by `$(LatestTargetFramework)` (ConfigurationManager: `$(NetFxTargetFramework);$(LatestTargetFramework)`), BOMs stripped where present. `SignalRServer.csproj` also drops the `System.Security.Cryptography.Pkcs` reference.
+- `Examples/Remote/HttpClient/HttpClientClient/HttpClientClient.csproj`, `Examples/Remote/SignalR/SignalRClient/SignalRClient.csproj`: TFM to `$(LatestTargetFramework)`, plus `BrowserWasmAssetBuild=true` on the remote-client and `LinqToDB` project references.
+- `Examples/Compat/ConfigurationManager/README.md`: compatibility text changed from ".NET 9" to "the latest supported .NET".
+- `Examples/Remote/Grpc/GrpcClient/ExampleDataContext.cs`: per-context `HttpClient`/`GrpcChannelOptions` replaced by one static shared `GrpcChannel` (`HttpHandler` with dev-cert acceptance), ctor is `base(_channel)`.
+- `Examples/Remote/SignalR/README.md`: client registration (explicit hub `Uri`, options callback, optional `InitSignalRAsync<T>`), server `LinqToDBHubOptions` and `AddHubOptions` (1 MB), cancellation and no-resend semantics.
+- `Examples/Remote/SignalR/SignalRClient/Program.cs`: same client registration change as the README, comment updates.
+- `Examples/Remote/SignalR/SignalRServer/Program.cs`: `Configure<LinqToDBHubOptions>` added, `AddSignalR` options trimmed, per-hub `MaximumReceiveMessageSize` = 1 MB.
 
 </details>

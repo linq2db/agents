@@ -3,10 +3,10 @@ area: TESTS-FSHARP
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 0/0
-coverage_tier_2: 23/23
+coverage_tier_2: 27/27
 ---
 
 # TESTS-FSHARP
@@ -15,23 +15,25 @@ Two F# test projects that validate linq2db's F# language integration and the EFC
 
 ## Subsystems
 
-### Tests/FSharp -- core linq2db F# tests (`linq2db.Tests.FSharp`, F# LangVersion 9)
+### Tests/FSharp -- core linq2db F# tests (`linq2db.Tests.FSharp`, F# LangVersion 11)
 
-References `Tests.Base.csproj`, `LinqToDB.FSharp.fsproj`, `FSharp.Core`, and `Npgsql.NodaTime`. No TFM constraint in the fsproj itself (inherits from `Directory.Build.props`). F# compilation order (order-sensitive):
+References `Tests.Base.csproj`, `LinqToDB.FSharp.fsproj`, `LinqToDB.Tools.csproj` (for `ComparerBuilder` used by the linked scaffold output's equatable entities), `FSharp.Core`, and `Npgsql.NodaTime`. It also references `Microsoft.SqlServer.Types` (NuGet package on net462, the `Redist/dotMorten.Microsoft.SqlServer.Types` DLL elsewhere) for the linked SQL Server scaffold output. No TFM constraint in the fsproj itself (inherits from `Directory.Build.props`). The `Issue<N>.fs` modules were renamed to subject names (issue numbers are kept in the table below). F# compilation order (order-sensitive):
 
-`Issue4851.fs` -> `Issue2678.fs` -> `Models.fs` -> `Issue3357.fs` -> `WhereTest.fs` -> `SelectTest.fs` -> `InsertTest.fs` -> `MappingSchema.fs` -> `Issue3743.fs` -> `Issue4132.fs` -> `Issue5598.fs` -> `Issue1813.fs` -> `Issue5428.fs` -> `Issue4646.fs` -> `OptionMappingPrecedence.fs` -> `OptionTypes.fs` -> `OptionQueryTests.fs` -> `DuQueryTests.fs`
+`UseFSharpExtension.fs` -> `MappedPropertiesTest.fs` -> `Models.fs` -> `ConcatTest.fs` -> `WhereTest.fs` -> `SelectTest.fs` -> `InsertTest.fs` -> `MappingSchema.fs` -> `JoinTest.fs` -> `RecordSetterTest.fs` -> `UpdateTest.fs` -> `LeftJoinTests.fs` -> `ExpressionFunctionInCteTest.fs` -> `OptionRoundtrip.fs` -> `OptionMappingPrecedence.fs` -> `OptionTypes.fs` -> `OptionQueryTests.fs` -> `DuQueryTests.fs` -> `GeneratedModel.fs` -> linked `..\FSharp.Scaffold\{SQLite,SQLiteFluent,SqlServer,SqlServerFluent}\TestDataDB.fs` (as `Scaffold\*.fs`) -> `GeneratedCode.fs`
 
-`Models.fs` must precede all test modules because the entity types are `open`ed by them. `Issue5598.fs` compiles directly after `Issue4132.fs` because it does `open Tests.FSharp.Issue4132` to reuse `Issue4132Table`. `Issue4646.fs`, `OptionMappingPrecedence.fs`, `OptionTypes.fs`, `OptionQueryTests.fs`, `DuQueryTests.fs` are self-contained (no cross-module `open`), which is why they sit at the tail of the compile list instead of needing to follow `Models.fs`.
+`Models.fs` must precede all test modules because the entity types are `open`ed by them. `UpdateTest.fs` compiles directly after `RecordSetterTest.fs` because it does `open Tests.FSharp.RecordSetterTest` to reuse `RecordSetterTable`. `OptionRoundtrip.fs`, `OptionMappingPrecedence.fs`, `OptionTypes.fs`, `OptionQueryTests.fs`, `DuQueryTests.fs` are self-contained (no cross-module `open`), which is why they sit at the tail of the compile list instead of needing to follow `Models.fs`. `GeneratedCode.fs` must come last because it `open`s the `Tests.FSharp.Scaffold.*` namespaces produced by the linked scaffold files.
 
-`Issue5428.fs` mapping of `dateIntervalContains` / `MapMember` is scoped to a dedicated `CONFIG = "Issue5428"` `MappingSchema` rather than the global `""` config, so it stays local to the test and does not leak into the process-wide registry.
+`ExpressionFunctionInCteTest.fs` mapping of `dateIntervalContains` / `MapMember` is scoped to a dedicated `CONFIG = "DateIntervalContains"` `MappingSchema` rather than the global `""` config, so it stays local to the test and does not leak into the process-wide registry.
 
-A second, independent option-type auto-mapping subsystem is exercised by `Issue4646.fs`, `OptionMappingPrecedence.fs`, and `OptionTypes.fs`: `UseFSharp()` itself derives a `ColumnAttribute`/`ValueConverter` for scalar-element `'T option` (and `'T voption`) members with no per-test `MappingSchema.Initialize()` call, as a lower-priority schema combined under the user own mapping schema. This is distinct from the older `PersonWithOptions` path (`Initialize()` in `Tests/FSharp/MappingSchema.fs`), which predates the automatic combine and still requires an explicit call.
+A second, independent option-type auto-mapping subsystem is exercised by `OptionRoundtrip.fs`, `OptionMappingPrecedence.fs`, and `OptionTypes.fs`: `UseFSharp()` itself derives a `ColumnAttribute`/`ValueConverter` for scalar-element `'T option` (and `'T voption`) members with no per-test `MappingSchema.Initialize()` call, as a lower-priority schema combined under the user own mapping schema. This is distinct from the older `PersonWithOptions` path (`Initialize()` in `Tests/FSharp/MappingSchema.fs`), which predates the automatic combine and still requires an explicit call.
 
 A third subsystem covers **query translation over option and single-case-union members** (`OptionQueryTests.fs`, `DuQueryTests.fs`): the tests go beyond column round-trips and assert that F# option/union member access inside LINQ predicates and projections is translated to SQL (`IS NULL` / `IS NOT NULL`, comparison on the underlying column) rather than evaluated client-side. Both modules take an `IDataContext`, create local tables via `CreateLocalTable`, and return plain values (counts, arrays, `struct (result, lastQuery)`) for the C# caller to assert on. `OptionQueryTests.lastQuery` reads `DataConnection.LastQuery` inside the test function (the local table DROP would otherwise overwrite it) and returns null for a remote context. Both modules also pin the column-to-column case: an option `.Value` compared against a non-option column is commensurable because the option converter stores the element unchanged (`ValueComparedToColumn`, `OptionValueComparedToUnionColumn`).
 
-### Tests/EntityFrameworkCore.FSharp -- EFCore F# bridge (`Tests.EntityFrameworkCore.FSharp`, F# LangVersion 9)
+A fourth subsystem covers **F# CLI scaffolder output** (#1553): `GeneratedModel.fs` hand-mirrors the shape the scaffolder emits (record with `[<Table>]`/`[<Column>]` fields, nullable columns as `'T option`) and checks round-trip plus option-typed function arguments (the #6443 pin). `GeneratedCode.fs` runs runtime tests over the committed scaffolder goldens in `Tests/FSharp.Scaffold` (SQLite and SQL Server, plain and fluent variants) compiled into this project via linked `Compile` items. The goldens are regenerated by `generate.ps1`, not by CI (#6021).
 
-Fixed to `net10.0` (`TargetFrameworks`, it was `net8.0` at build time). References `LinqToDB.EntityFrameworkCore.EF10.csproj`, `LinqToDB.FSharp.fsproj`, `EntityFrameworkCore.FSharp` (community package), and `FSharp.Core`. Compilation order: `FSharpExtensions.fs` -> `FSharpContext.fs` -> `FSharpTestMethods.fs`.
+### Tests/EntityFrameworkCore.FSharp -- EFCore F# bridge (`Tests.EntityFrameworkCore.FSharp`, F# LangVersion 11)
+
+Split per EF version: `Tests.EntityFrameworkCore.FSharp.EF10.fsproj` (`TargetFrameworks` = `$(LowestSupportedTargetFramework)`, references `LinqToDB.EntityFrameworkCore.EF10.csproj`) and `Tests.EntityFrameworkCore.FSharp.EF11.fsproj` (`$(LatestTargetFramework)`, references `LinqToDB.EntityFrameworkCore.EF11.csproj`). Both import the shared `Tests.EntityFrameworkCore.FSharp.props` (the old single `.fsproj`, renamed: `LangVersion` 9 -> 11, no TFM and no EF project reference of its own). They are separate projects rather than one multi-targeted project because every `LinqToDB.EntityFrameworkCore.EFnn` publishes the same `PackageId`, so NuGet collapses them within one restore graph and a TFM-conditional reference fails with NU1201. The props file still references `LinqToDB.FSharp.fsproj`, `EntityFrameworkCore.FSharp` (community package), and `FSharp.Core`. Compilation order: `FSharpExtensions.fs` -> `FSharpContext.fs` -> `FSharpTestMethods.fs`.
 
 ## Key types
 
@@ -48,21 +50,28 @@ Fixed to `net10.0` (`TargetFrameworks`, it was `net8.0` at build time). Referenc
 
 **`Tests/FSharp/MappingSchema.fs`** -- `Initialize()` function that adds `string option` scalar type and a `SetConvertExpression` for `Option<_>`. Must be called before any `PersonWithOptions` test.
 
-**`Tests/FSharp/Issue4132.fs`** -- `Issue4132Table` record (`Id`/`Number`/`Text`), `Issue4132Test1`/`Issue4132Test2` covering `table.Insert(fun () -> {...})` and `table.Update(predicate, setter)` F# lambda syntax. `Issue4132Table` is now also reused by `Issue5598.fs`.
+**`Tests/FSharp/RecordSetterTest.fs`** -- `RecordSetterTable` record (`Id`/`Number`/`Text`), `InsertRecordFromSetterLambda`/`UpdateRecordCopyWithPredicate` covering `table.Insert(fun () -> {...})` and `table.Update(predicate, setter)` F# lambda syntax. `RecordSetterTable` is now also reused by `UpdateTest.fs`.
 
-**`Tests/FSharp/Issue5598.fs`** -- `setClauseOf` (string helper isolating the SET-clause text before `WHERE`) plus `UpdateSetsOnlyChangedColumn`, `UpdateSetsOnlyChangedColumnAsync`, `UpdateSetsOnlyChangedColumnNoPredicate`, `UpdateNoOpExcludesPrimaryKey` -- regression functions proving an F# record-copy `{ row with Text = v }` Update emits SET for only the changed column, never the PK or untouched columns, across predicate/no-predicate/async/no-op-copy shapes. Reuses `Issue4132Table` from `Issue4132.fs`. Also defines `StaticLetTable` (`[<Table>]` record with `Id`/`Number`/`Text`/`Note` columns plus a `static let defaultNote`/`static member DefaultNote`, same `CompilationMapping` sequence-number trap as `PersonWithStaticLet`) and `UpdateWithStaticLet`, which runs the record-copy `{ row with StaticLetTable.Text = "after" }` Update and asserts the SET clause contains only `[Text]` (not `[Number]`, `[Note]`, `[Id]`) and that `Note` and `Number` are preserved on read-back. The module now also `open`s `LinqToDB.Mapping` for the attributes.
+**`Tests/FSharp/UpdateTest.fs`** -- `setClauseOf` (string helper isolating the SET-clause text before `WHERE`) plus `UpdateSetsOnlyChangedColumn`, `UpdateSetsOnlyChangedColumnAsync`, `UpdateSetsOnlyChangedColumnNoPredicate`, `UpdateNoOpExcludesPrimaryKey` -- regression functions proving an F# record-copy `{ row with Text = v }` Update emits SET for only the changed column, never the PK or untouched columns, across predicate/no-predicate/async/no-op-copy shapes. Reuses `RecordSetterTable` from `RecordSetterTest.fs`. Also defines `StaticLetTable` (`[<Table>]` record with `Id`/`Number`/`Text`/`Note` columns plus a `static let defaultNote`/`static member DefaultNote`, same `CompilationMapping` sequence-number trap as `PersonWithStaticLet`) and `UpdateWithStaticLet`, which runs the record-copy `{ row with StaticLetTable.Text = "after" }` Update and asserts the SET clause contains only `[Text]` (not `[Number]`, `[Note]`, `[Id]`) and that `Note` and `Number` are preserved on read-back. The module now also `open`s `LinqToDB.Mapping` for the attributes.
 
-**`Tests/FSharp/Issue4646.fs`** -- `OptionRow` record (`[<Table("Issue4646Table", IsColumnAttributeRequired = false)>]`, `int option`/`string option` columns) and `TestOptionRoundtrip`, asserting `None` reads back as `None` (not `Some 0`) using only `UseFSharp()` automatic option mapping, no manual `MappingSchema.Initialize()`. Distinct from the `Issue4646Table` `DbSet` in `Tests/EntityFrameworkCore.FSharp/FSharpContext.fs` -- same physical table name, different project/connection, no runtime interaction, but worth noting for anyone searching the KB by table name.
+**`Tests/FSharp/OptionRoundtrip.fs`** -- `OptionRow` record (`[<Table("OptionRoundtripTable", IsColumnAttributeRequired = false)>]`, `int option`/`string option` columns) and `TestOptionRoundtrip`, asserting `None` reads back as `None` (not `Some 0`) using only `UseFSharp()` automatic option mapping, no manual `MappingSchema.Initialize()`. Distinct from the `Issue4646Table` `DbSet` in `Tests/EntityFrameworkCore.FSharp/FSharpContext.fs` -- this module's table was renamed to `OptionRoundtripTable`, so the two no longer share a physical table name (different project/connection either way, no runtime interaction).
 
-**`Tests/FSharp/OptionMappingPrecedence.fs`** -- `PrecedenceRow` (`Id`, `Note : string option` with an explicit `[<Column>]`) and `BuildExplicitSchema`/`VerifyExplicitDataTypePreserved`, guarding that the `UseFSharp()` automatic option-column schema is combined at lower priority than a user fluent `HasDataType(DataType.VarChar)` mapping on the same column (issue #195 follow-up).
+**`Tests/FSharp/OptionMappingPrecedence.fs`** -- `PrecedenceRow` (`Id`, `Note : string option` with an explicit `[<Column>]`) and `BuildExplicitSchema`/`VerifyExplicitDataTypePreserved`, guarding that the `UseFSharp()` automatic option-column schema is combined at lower priority than a user fluent `HasDataType(DataType.VarChar)` mapping on the same column (issue #195 follow-up). It now also holds metadata-level guards (no database): `RequiredColumnRow` (an unattributed option member becomes a column, `VerifyUnattributedOptionIsColumn`), `ExplicitColumnRow` (`VerifyExplicitColumnPreserved`: an explicit `[<Column("MiddleName", DataType = NVarChar, Length = 50)>]` keeps its name, type, length and `CanBeNull = true`), and `NullabilityRow` (`VerifyNullabilityAttributesOnOptions`: `[<NotNull>]` and `[<Nullable(false)>]` and `Column(CanBeNull = false)` make an option column non-nullable, a `NotNull(Configuration = "X")` for another configuration does not, and `[<NotColumn>]` and `Column(IsColumn = false)` members stay out of the entity).
 
-**`Tests/FSharp/OptionTypes.fs`** -- six regression functions over five record types: `NullableElemRow` (`Nullable<int> option`, guards against `Nullable<Nullable<_>>` from `MakeGenericType`), `VOptionRow` (`int voption`/`string voption`, F# struct value-options), `DecimalOptionRow` (`decimal option` precision/scale preservation), `ComplexOptionRow`/`ComplexElem` (a complex-element option is *not* auto-scalarized, only a scalar-element option gets the converter), and `CustomScalarOptionRow`/`MyId` (a user-registered custom scalar type inside an option column -- currently **not** auto-mapped, see Known issues below).
+**`Tests/FSharp/OptionTypes.fs`** -- six regression functions over five record types: `NullableElemRow` (`Nullable<int> option`, guards against `Nullable<Nullable<_>>` from `MakeGenericType`), `VOptionRow` (`int voption`/`string voption`, F# struct value-options), `DecimalOptionRow` (`decimal option` precision/scale preservation, the assert now compares `.Value.Value` within `Tests.Model.FloatingPoint.Delta` instead of exact equality to `Some 12.34m`), `ComplexOptionRow`/`ComplexElem` (a complex-element option is *not* auto-scalarized, only a scalar-element option gets the converter), and `CustomScalarOptionRow`/`MyId` (a user-registered custom scalar type inside an option column -- currently **not** auto-mapped, see Known issues below).
 
 **`Tests/FSharp/OptionQueryTests.fs`** -- `OptRow` (`Name : string option`, `Age : int option`) and `VOptRow` (`Name : string voption`), both `[<Table(IsColumnAttributeRequired = false)>]`. Functions assert SQL translation of option members: `IsSome`/`IsNone`/`Value`/`ValueProjection`/`IntValue` (the `Nullable<int>` provider-type re-type), `ValueComparedToColumn` (`x.Age.Value = x.Id` compares the option element with a plain column, since the converter stores the element as is -- only row 4 matches), `ValueOverNoneRow` (`.Value` on a NULL row yields the element default 0, no exception, like `Nullable<T>.Value`), `IsSomeProjection` (returns `struct (rows, lastQuery)` because a declined translation silently evaluates in memory and only the SQL text distinguishes them), the FSharp.Core module spellings (`ModuleIsSome`/`ModuleIsNone`/`ModuleGet`, `VOptionModule*` for `ValueOption.*`), voption members (`VOptionIsSome`/`VOptionIsNone`/`VOptionIsValueSome`/`VOptionIsValueNone`/`VOptionValue`), and `ParameterOperandIsRefused` (a captured voption forced into SQL via `Sql.AsSql` must be declined by the translator, since `IS NULL` on a boxed `ValueNone` parameter would fold to false and silently return no rows). The private `lastQuery` helper is annotated `string | null` (F# nullable reference types).
 
 **`Tests/FSharp/DuQueryTests.fs`** -- single-case discriminated-union column auto-mapping (`#nowarn "3261"` for the nullable left-joined row). Types: `UserId = UserId of int` with `DuRow` (explicit `[<Column>]`) and `DuOuter` (outer side of a LEFT JOIN), `DuOptRow` (`Key : UserId option`, attribute-free), `DuPairRow` (`Key : UserId` plus `OptKey : UserId option`, attribute-free), `[<Struct>] StructUserId` with `StructDuRow`/`StructDuOptRow`, `PrivateId = private PrivateId of int` with `PrivateDuRow`, `BoundaryRow` mixing claimed and unclaimed shapes (`Status` multi-case DU, `int list`, `Wrap of Inner` non-scalar wrapped field are *not* claimed). Functions: `EqualsLiteral`, `ReadBack`, `NullReadKey` (LEFT JOIN NULL read materializes as null, not a fabricated `UserId 0`), `OptionRoundTrip`, `OptionIsSome`/`OptionIsNone`/`OptionValueEquals`/`OptionEqualsSome`/`OptionValueProjection` (option-over-union composition: option converter provider type is `Nullable<int>` while `.Value` re-types to `UserId`), `OptionValueComparedToUnionColumn` (`x.OptKey.Value = x.Key` over `DuPairRow`: both converters store the wrapped int unchanged so the columns are commensurable, only row 1 matches, row 2 differs and row 3 is None), `StructNullRead` (declared behaviour: unmatched LEFT JOIN row reads as `StructUserId 0`), `StructOptionRoundTrip` (the nullable spelling for a struct union), `PrivateRepresentationRoundTrip` (private case constructor reached by reflection -- `IsSingleCaseUnion` claims the type via `allowAccessToPrivateRepresentation`, so the mapping must work), and `MappingBoundary` (mapping-only: returns sorted `Member[:conv]` list of columns and which carry a `ValueConverter`).
 
-**`Tests/FSharp/Issue1813.fs`** -- tables `Names`, `Addresses`, `TradeValid`, `NominationValid` plus private helpers `key`/`keyT` (null-safe id) and `encodeJoins` (sorted `trade-delivery-receipt` string for order-tolerant comparison). `Issue1813Test1`..`Issue1813Test11` cover groupJoin/leftOuterJoin/`.LeftJoin` chains: Test8 pins an interface-typed captured local (closure path, not a SubstHelper free variable), Test9 a `Nullable<int>` outer range variable, Test10 a string outer range variable (marker-call substitution), Test11 three chained groupJoin/DefaultIfEmpty blocks (F# widens the accumulated `AnonymousObject` from 2 to 4 type arguments). `Issue5794Test` (trailing inner `join` after two groupJoins, gated on #5794) and `Issue5790Test` (second groupJoin inner sequence correlated to the outer range variable, gated on #5790) are gated as noted in their comments (the gate lives at the C# caller). `Issue5790RefusalTest` pins that the flatten fail-loud refusal throws `InvalidOperationException` mentioning "5790" (delete with the gate once #5790 is fixed). `VoidAction` is a private alias for parameterless `System.Action` working around FS1124 on net462.
+**`Tests/FSharp/LeftJoinTests.fs`** (was `Issue1813.fs`, #1813) -- tables `Names`, `Addresses`, `TradeValid`, `NominationValid` plus private helpers `key`/`keyT` (null-safe id) and `encodeJoins` (sorted `trade-delivery-receipt` string for order-tolerant comparison). The former `Issue1813Test1`..`Issue1813Test11` now have descriptive names: `SelectManyWhereDefaultIfEmptyLeftJoin`, `LeftOuterJoinIntoGroup`, `LeftOuterJoinIntoGroupFlattened`, `ChainedGroupJoinDeliveryThenReceipt`, `ChainedGroupJoinReceiptThenDelivery`, `LeftJoinExtensionThenGroupJoin`, `ChainedLeftJoinExtensions`, `JoinPredicateCapturesInterfaceTypedLocal` (interface-typed captured local, closure path, not a SubstHelper free variable), `JoinPredicateOverNullableProjectedRangeVariable` (`Nullable<int>` outer range variable), `JoinPredicateOverStringProjectedRangeVariable` (string outer range variable, marker-call substitution), `ThreeChainedGroupJoinsKeepUnmatchedRows` (three chained groupJoin/DefaultIfEmpty blocks, F# widens the accumulated `AnonymousObject` from 2 to 4 type arguments). The former `Issue5794Test` is `ChainedGroupJoinsFollowedByInnerJoin` (trailing inner `join` after two groupJoins, gated on #5794) and `Issue5790Test` is `ChainedGroupJoinWithCorrelatedInnerSequence` (second groupJoin inner sequence correlated to the outer range variable, gated on #5790), both gated as noted in their comments (the gate lives at the C# caller). `Issue5790RefusalTest` is now `ChainedGroupJoinWithCorrelatedInnerSequenceIsRefused`: it pins that the flatten fail-loud refusal throws `InvalidOperationException` mentioning "5790" (delete with the gate once #5790 is fixed). `VoidAction` is a private alias for parameterless `System.Action` working around FS1124 on net462.
+
+**Renamed-module function names (bodies unchanged apart from names).** `ConcatTest.fs` (was `Issue3357.fs`): `ConcatTupleProjection`, `ConcatRecordProjection`, `ConcatAnonymousRecordProjection` (were `Union1`..`Union3`). `JoinTest.fs` (was `Issue3743.fs`): `LeftJoinAfterJoinTupleResult`, `LeftJoinAfterJoinAnonymousResult`. `RecordSetterTest.fs` (was `Issue4132.fs`): `InsertRecordFromSetterLambda`, `UpdateRecordCopyWithPredicate`. `UseFSharpExtension.fs` (was `Issue4851.fs`): `UseFSharpAsExtensionMethodCompiles`. `MappedPropertiesTest.fs` (was `Issue2678.fs`) and `ExpressionFunctionInCteTest.fs` (was `Issue5428.fs`, `CONFIG` literal now `"DateIntervalContains"`) only changed module names. `SelectTest.fs`: `Issue3699Test` renamed `GroupJoinSelectManyOverJoinedAnonymousTypes`.
+
+**`Tests/FSharp/GeneratedModel.fs`** -- `GeneratedPerson` (`[<Table("GeneratedScaffoldPerson")>]`, `[<NoComparison>]`, explicit `[<Column>]` attributes with DB-name divergence `PersonID` -> `Id`, `MiddleName`/`Age` as options) and `TestGeneratedEntityRoundtrip` (Some/None round-trip, `int option` None must not become `Some 0`). Also `GeneratedFunctionRow`/`GeneratedFunctionsDb`/`NullableArgumentFunctions` with `TestFunctionOptionArguments`, `TestOptionColumnValueAsFunctionArgument`, `TestOptionToNullableAsFunctionArgument`, `TestOptionToObjAsFunctionArgument`: a hand-written wrapper in the pre-#6443 option shape, pinning that option-typed function arguments reach the query expression unchanged (SQLite built-ins stand in for database functions).
+
+**`Tests/FSharp/GeneratedCode.fs`** -- runtime tests over the committed CLI scaffolder F# goldens (`Tests/FSharp.Scaffold`, #1553): `TestGeneratedQueries` (SQLite `TestDataDB`: option `MiddleName`, `LoadWith` over a generated association, generated `Find`/`FindPersonAsync` extensions, equatable entities comparing by primary key only, `Person.Empty` template plus `InsertWithInt64Identity` in a rolled-back transaction), `TestGeneratedFluentMapping` (SQLiteFluent model, associations exist only in the fluent static initializer), `TestGeneratedProcedureOptionParameters` (SQL Server `ExecuteProcIntParameters` with `SqlInt32 option` input/output parameters), `TestGeneratedFunctionArguments` and `TestGeneratedFluentFunctionArguments` (generated function wrappers take and return `Nullable<T>`: `GetParentById`, `ScalarFunction`, option columns passed through `.Value`, correlated function call, rows compared via the private `sortedValues`/`parentValue1` helpers because provider-type option columns such as `SqlInt32 option` are not auto-mapped, #6445).
+
 
 **`Tests/EntityFrameworkCore.FSharp/FSharpContext.fs`** -- `AppDbContext : DbContext` with `WithIdentity : DbSet<WithIdentity>` and `Issue4646Table` (F# option columns `Value : int option`, `ValueN : Nullable<int> option` using EFCore `OptionConverter`). Issue 4646 tests cross-validate that EFCore and linq2db both handle F# option columns correctly.
 
@@ -74,23 +83,25 @@ Fixed to `net10.0` (`TargetFrameworks`, it was `net8.0` at build time). Referenc
 
 | Module | Issue | Subject |
 |---|---|---|
-| `Issue1813.fs` | #1813 (+ #5794, #5790) | Complex `groupJoin`/`leftOuterJoin` combinations (11 numbered tests, multi-key tuples, captured-local and non-entity range variables, 3-level chain), plus gated #5794 / #5790 shapes and the #5790 refusal pin |
-| `Issue2678.fs` | #2678 | Insert+select round-trip comparing F# class vs. `[<CLIMutable>]` record |
-| `Issue3357.fs` | #3357 | `Union`/`Concat` of tuples, named records, and anonymous records in F# query expressions |
-| `Issue3743.fs` | #3743 | Chained `.Join().LeftJoin()` via method syntax using tuples and anonymous records |
-| `Issue4132.fs` | #4132 | `table.Insert(fun () -> ...)` and `table.Update(predicate, setter)` lambda syntax |
-| `Issue4646.fs` | #4646 / #195 | F# `option` column round-trip via `UseFSharp()` automatic mapping, no manual `MappingSchema.Initialize()` |
-| `Issue4851.fs` | #4851 | `(new DataOptions()).UseFSharp()` compiles without error (smoke) |
-| `Issue5428.fs` | #5428 | `UseFSharp()` + NodaTime `LocalDate` + PostgreSQL `DateInterval`, CTE + window `Lead` |
-| `Issue5598.fs` | #5598 | Record-copy `{ row with X = v }` Update emits SET only for the changed column, not the whole row (also for a record carrying `static let`) |
-| `OptionMappingPrecedence.fs` | #195 (follow-up) | Automatic option-column schema does not override an explicit fluent `DataType` |
+| `LeftJoinTests.fs` | #1813 (+ #5794, #5790) | Complex `groupJoin`/`leftOuterJoin` combinations (11 tests, multi-key tuples, captured-local and non-entity range variables, 3-level chain), plus gated #5794 / #5790 shapes and the #5790 refusal pin |
+| `MappedPropertiesTest.fs` | #2678 | Insert+select round-trip comparing F# class vs. `[<CLIMutable>]` record |
+| `ConcatTest.fs` | #3357 | `Union`/`Concat` of tuples, named records, and anonymous records in F# query expressions |
+| `JoinTest.fs` | #3743 | Chained `.Join().LeftJoin()` via method syntax using tuples and anonymous records |
+| `RecordSetterTest.fs` | #4132 | `table.Insert(fun () -> ...)` and `table.Update(predicate, setter)` lambda syntax |
+| `OptionRoundtrip.fs` | #4646 / #195 | F# `option` column round-trip via `UseFSharp()` automatic mapping, no manual `MappingSchema.Initialize()` |
+| `UseFSharpExtension.fs` | #4851 | `(new DataOptions()).UseFSharp()` compiles without error (smoke) |
+| `ExpressionFunctionInCteTest.fs` | #5428 | `UseFSharp()` + NodaTime `LocalDate` + PostgreSQL `DateInterval`, CTE + window `Lead` |
+| `UpdateTest.fs` | #5598 | Record-copy `{ row with X = v }` Update emits SET only for the changed column, not the whole row (also for a record carrying `static let`) |
+| `OptionMappingPrecedence.fs` | #195 (follow-up) | Automatic option-column schema does not override an explicit fluent `DataType`, explicit `[<Column>]` and nullability attributes on option members are honoured |
 | `OptionTypes.fs` | #195 | `Nullable<_> option`, `voption`, `decimal option`, complex-element and custom-scalar option edge cases |
 | `OptionQueryTests.fs` | (no issue id) | SQL translation of option/voption members (`IsSome`/`IsNone`/`Value`, FSharp.Core module functions) in predicates and projections, option `.Value` vs plain column comparison |
 | `DuQueryTests.fs` | (no issue id) | Single-case DU (class, struct, private-representation) column auto-mapping, option-over-DU translation (incl. `.Value` vs union column), mapping-boundary pins |
+| `GeneratedModel.fs` | #1553 / #6443 | Scaffolder-shaped F# record round-trip, option-typed function arguments reach the query unchanged |
+| `GeneratedCode.fs` | #1553 / #6445 / #6021 | Runtime tests over committed F# scaffolder goldens (SQLite, SQL Server, plain and fluent) |
 
 ## Files (Tier 1 / Tier 2)
 
-No files are currently designated Tier-1. All 23 files treated as Tier-2 and read in full.
+No files are currently designated Tier-1. All 27 files treated as Tier-2 and read in full (renamed files count once, under their current path).
 
 | Tier | File |
 |---|---|
@@ -100,25 +111,29 @@ No files are currently designated Tier-1. All 23 files treated as Tier-2 and rea
 | 2 | `Tests/FSharp/SelectTest.fs` |
 | 2 | `Tests/FSharp/WhereTest.fs` |
 | 2 | `Tests/FSharp/InsertTest.fs` |
-| 2 | `Tests/FSharp/Issue1813.fs` |
-| 2 | `Tests/FSharp/Issue2678.fs` |
-| 2 | `Tests/FSharp/Issue3357.fs` |
-| 2 | `Tests/FSharp/Issue3743.fs` |
-| 2 | `Tests/FSharp/Issue4132.fs` |
-| 2 | `Tests/FSharp/Issue4851.fs` |
-| 2 | `Tests/FSharp/Issue5428.fs` |
-| 2 | `Tests/FSharp/Issue4646.fs` |
-| 2 | `Tests/FSharp/Issue5598.fs` |
+| 2 | `Tests/FSharp/LeftJoinTests.fs` (was `Issue1813.fs`) |
+| 2 | `Tests/FSharp/MappedPropertiesTest.fs` (was `Issue2678.fs`) |
+| 2 | `Tests/FSharp/ConcatTest.fs` (was `Issue3357.fs`) |
+| 2 | `Tests/FSharp/JoinTest.fs` (was `Issue3743.fs`) |
+| 2 | `Tests/FSharp/RecordSetterTest.fs` (was `Issue4132.fs`) |
+| 2 | `Tests/FSharp/UseFSharpExtension.fs` (was `Issue4851.fs`) |
+| 2 | `Tests/FSharp/ExpressionFunctionInCteTest.fs` (was `Issue5428.fs`) |
+| 2 | `Tests/FSharp/OptionRoundtrip.fs` (was `Issue4646.fs`) |
+| 2 | `Tests/FSharp/UpdateTest.fs` (was `Issue5598.fs`) |
 | 2 | `Tests/FSharp/OptionMappingPrecedence.fs` |
 | 2 | `Tests/FSharp/OptionTypes.fs` |
 | 2 | `Tests/FSharp/OptionQueryTests.fs` |
 | 2 | `Tests/FSharp/DuQueryTests.fs` |
-| 2 | `Tests/EntityFrameworkCore.FSharp/Tests.EntityFrameworkCore.FSharp.fsproj` |
+| 2 | `Tests/FSharp/GeneratedModel.fs` |
+| 2 | `Tests/FSharp/GeneratedCode.fs` |
+| 2 | `Tests/EntityFrameworkCore.FSharp/Tests.EntityFrameworkCore.FSharp.props` (was `Tests.EntityFrameworkCore.FSharp.fsproj`) |
+| 2 | `Tests/EntityFrameworkCore.FSharp/Tests.EntityFrameworkCore.FSharp.EF10.fsproj` |
+| 2 | `Tests/EntityFrameworkCore.FSharp/Tests.EntityFrameworkCore.FSharp.EF11.fsproj` |
 | 2 | `Tests/EntityFrameworkCore.FSharp/FSharpContext.fs` |
 | 2 | `Tests/EntityFrameworkCore.FSharp/FSharpExtensions.fs` |
 | 2 | `Tests/EntityFrameworkCore.FSharp/FSharpTestMethods.fs` |
 
-`Tests.FSharp.fsproj` does not include `Issue4851.fs` last despite its content being a standalone smoke test -- it is first in the fsproj `<Compile>` list (before `Models.fs`), which is valid because it has no dependency on `Models.fs`.
+`Tests.FSharp.fsproj` does not include `UseFSharpExtension.fs` (a standalone smoke test) last -- it is first in the fsproj `<Compile>` list (before `Models.fs`), which is valid because it has no dependency on `Models.fs`.
 
 ## Inbound / outbound dependencies
 
@@ -128,18 +143,19 @@ No files are currently designated Tier-1. All 23 files treated as Tier-2 and rea
 
 **Outbound:**
 - **FSHARP** production area: `LinqToDB.FSharp.fsproj` -- `DataOptions.UseFSharp()`, `FSharpEntityBindingInterceptor` (exercised by non-`[<CLIMutable>]` record reads in `WhereTest.LoadSingle`, `SelectTest.SelectField`, etc.), the automatic scalar-`option`/`voption` schema combine exercised by `Issue4646.fs`/`OptionMappingPrecedence.fs`/`OptionTypes.fs`, and the option-member / single-case-union translators and converters exercised by `OptionQueryTests.fs`/`DuQueryTests.fs`.
-- **EFCORE** production area: `LinqToDB.EntityFrameworkCore.EF10.csproj` (was EF8) -- `.ToLinqToDB()`, `CreateLinqToDBConnection()`.
-- `Tests.Base.csproj` -- `Tests.Tools` module (used in `InsertTest`, `Issue1813`, `Issue4132`), `Tests` namespace open in issue modules.
-- External: NUnit, `Npgsql.NodaTime` (Issue5428), `EntityFrameworkCore.FSharp` community package (EFCore project).
+- **EFCORE** production area: `LinqToDB.EntityFrameworkCore.EF10.csproj` (EF10 project) and `LinqToDB.EntityFrameworkCore.EF11.csproj` (EF11 project) -- `.ToLinqToDB()`, `CreateLinqToDBConnection()`.
+- `Tests.Base.csproj` -- `Tests.Tools` module (used in `InsertTest`, `LeftJoinTests`, `RecordSetterTest`), `Tests` namespace open in the test modules.
+- External: NUnit, `Npgsql.NodaTime` (ExpressionFunctionInCteTest), `EntityFrameworkCore.FSharp` community package (EFCore project).
+- `Tests/FSharp.Scaffold/{SQLite,SQLiteFluent,SqlServer,SqlServerFluent}/TestDataDB.fs` -- committed CLI F# scaffolder goldens (#1553), linked into `Tests.FSharp.fsproj` and exercised by `GeneratedCode.fs`. `LinqToDB.Tools.csproj` (`ComparerBuilder`) and `Microsoft.SqlServer.Types` support them.
 
 ## Known issues / debt
 
-- `Tests.FSharp.fsproj` carries no TFM override, it inherits from `Directory.Build.props`. The EFCore project is pinned to `net10.0` and the EF10 bridge (previously `net8.0` / EF8), so it exercises only the newest EF Core F# scenario and not older EF versions.
-- `Issue5428.fs` takes a raw `connectionString : string` parameter (no `IDataContext`), meaning it cannot be run by the standard NUnit DataContext fixture mechanism without a custom wrapper -- it is PostgreSQL-only and likely guarded by a provider skip in the C# caller.
-- The `MappingSchema.Initialize()` function must be called before any `PersonWithOptions`-using test, there is no test-level `[<SetUp>]` enforcement visible in this area. This is separate from the automatic scalar-`option` mapping of `UseFSharp()` (see `OptionTypes.fs`/`Issue4646.fs`), which needs no such call.
-- `Issue5598.fs` `UpdateSetsOnlyChangedColumnAsync` now covers an async LINQ path (`task { ... }` / `UpdateAsync`), `IAsyncEnumerable` and `CancellationToken` paths are still not exercised by any F# test in this area.
+- `Tests.FSharp.fsproj` carries no TFM override, it inherits from `Directory.Build.props`. The EFCore F# tests are split into an EF10 project (`$(LowestSupportedTargetFramework)`) and an EF11 project (`$(LatestTargetFramework)`) over a shared `.props`, so both EF majors are covered but each project targets a single TFM.
+- `ExpressionFunctionInCteTest.fs` takes a raw `connectionString : string` parameter (no `IDataContext`), meaning it cannot be run by the standard NUnit DataContext fixture mechanism without a custom wrapper -- it is PostgreSQL-only and likely guarded by a provider skip in the C# caller.
+- The `MappingSchema.Initialize()` function must be called before any `PersonWithOptions`-using test, there is no test-level `[<SetUp>]` enforcement visible in this area. This is separate from the automatic scalar-`option` mapping of `UseFSharp()` (see `OptionTypes.fs`/`OptionRoundtrip.fs`), which needs no such call.
+- `UpdateTest.fs` `UpdateSetsOnlyChangedColumnAsync` now covers an async LINQ path (`task { ... }` / `UpdateAsync`), `IAsyncEnumerable` and `CancellationToken` paths are still not exercised by any F# test in this area.
 - `OptionTypes.fs` `VerifyCustomScalarOptionMapped` documents an open gap: `IsScalarOption` (the gate deciding whether a `'T option` member gets an auto-mapped column/converter) consults `MappingSchema.Default` only, so a type made scalar solely via `AddScalarType` on a user own (non-default) schema is not recognized -- the option member is silently left unmapped rather than getting a `ColumnAttribute`/`ValueConverter`. Comment marks it as gated pending a fix to the scalar gate.
-- `Issue1813.fs` carries two known-broken shapes: `Issue5794Test` (groupJoin chain followed by a plain inner `join` re-projects the accumulated element, the flatten declines, the second `DefaultIfEmpty` becomes an INNER JOIN and drops rows -- gated on #5794) and `Issue5790Test` (groupJoin whose inner sequence is correlated to the outer range variable cannot be flattened -- gated on #5790). `Issue5790RefusalTest` runs un-gated to keep the fail-loud `InvalidOperationException` from regressing to a silent decline.
+- `LeftJoinTests.fs` carries two known-broken shapes: `ChainedGroupJoinsFollowedByInnerJoin` (groupJoin chain followed by a plain inner `join` re-projects the accumulated element, the flatten declines, the second `DefaultIfEmpty` becomes an INNER JOIN and drops rows -- gated on #5794) and `ChainedGroupJoinWithCorrelatedInnerSequence` (groupJoin whose inner sequence is correlated to the outer range variable cannot be flattened -- gated on #5790). `ChainedGroupJoinWithCorrelatedInnerSequenceIsRefused` runs un-gated to keep the fail-loud `InvalidOperationException` from regressing to a silent decline.
 - `DuQueryTests.StructNullRead` pins a declared quirk rather than an ideal: a NULL read of a non-optional *struct* single-case union yields the union wrapping 0 (like a plain `int` member), so `StructUserId option` is the only way to express a nullable column of that type. In contrast the class-union `NullReadKey` expects a real null.
 
 ## See also
@@ -204,4 +220,26 @@ Read (this run -- delta):
 - `Tests/FSharp/DuQueryTests.fs` -- new `DuPairRow` type (`Key : UserId`, `OptKey : UserId option`) and `OptionValueComparedToUnionColumn` (`x.OptKey.Value = x.Key`, only row 1 matches), other functions unchanged.
 
 Updated Tier-2 total (this run): 23/23. No skips.
+
+Read (this run -- delta):
+- `Tests/EntityFrameworkCore.FSharp/Tests.EntityFrameworkCore.FSharp.props` -- renamed from `Tests.EntityFrameworkCore.FSharp.fsproj` (R061): now a shared `<Project>` props file, `LangVersion` 9 -> 11, TFM and the EF10 project reference removed, explanatory comment on why per-EF-version projects are needed (same `PackageId`, NU1201).
+- `Tests/EntityFrameworkCore.FSharp/Tests.EntityFrameworkCore.FSharp.EF10.fsproj` -- new, imports the props, `TargetFrameworks` = `$(LowestSupportedTargetFramework)`, references `LinqToDB.EntityFrameworkCore.EF10.csproj`.
+- `Tests/EntityFrameworkCore.FSharp/Tests.EntityFrameworkCore.FSharp.EF11.fsproj` -- new, imports the props, `TargetFrameworks` = `$(LatestTargetFramework)`, references `LinqToDB.EntityFrameworkCore.EF11.csproj`.
+- `Tests/FSharp/Tests.FSharp.fsproj` -- `LangVersion` 9 -> 11, compile list renamed to subject names, adds `GeneratedModel.fs`, four linked `..\FSharp.Scaffold\*\TestDataDB.fs` items and `GeneratedCode.fs`, new `LinqToDB.Tools.csproj` reference and `Microsoft.SqlServer.Types` (package on net462, redist DLL otherwise).
+- `Tests/FSharp/GeneratedCode.fs` -- new module, runtime tests over the committed F# scaffolder goldens (SQLite, SQLiteFluent, SqlServer, SqlServerFluent).
+- `Tests/FSharp/GeneratedModel.fs` -- new module, scaffolder-shaped record round-trip and option-typed function-argument tests (#6443 pin).
+- `Tests/FSharp/LeftJoinTests.fs` -- renamed from `Issue1813.fs` (R092): module and all test functions renamed (`Issue1813Test1`..`11`, `Issue5794Test`, `Issue5790Test`, `Issue5790RefusalTest` -> descriptive names), comments updated, no behavioural change.
+- `Tests/FSharp/ConcatTest.fs` -- renamed from `Issue3357.fs` (R088): `Union1`..`Union3` -> `ConcatTupleProjection`/`ConcatRecordProjection`/`ConcatAnonymousRecordProjection`.
+- `Tests/FSharp/ExpressionFunctionInCteTest.fs` -- renamed from `Issue5428.fs` (R097): module rename, `CONFIG` literal `"Issue5428"` -> `"DateIntervalContains"`.
+- `Tests/FSharp/JoinTest.fs` -- renamed from `Issue3743.fs` (R089): `Issue3743Test1`/`2` -> `LeftJoinAfterJoinTupleResult`/`LeftJoinAfterJoinAnonymousResult`.
+- `Tests/FSharp/MappedPropertiesTest.fs` -- renamed from `Issue2678.fs` (R096): module rename only.
+- `Tests/FSharp/OptionRoundtrip.fs` -- renamed from `Issue4646.fs` (R092): module rename, table name `Issue4646Table` -> `OptionRoundtripTable`.
+- `Tests/FSharp/RecordSetterTest.fs` -- renamed from `Issue4132.fs` (R050): `Issue4132Table` -> `RecordSetterTable`, tests -> `InsertRecordFromSetterLambda`/`UpdateRecordCopyWithPredicate`.
+- `Tests/FSharp/UpdateTest.fs` -- renamed from `Issue5598.fs` (R091): module rename, `open Tests.FSharp.RecordSetterTest`, `Issue4132Table` -> `RecordSetterTable`.
+- `Tests/FSharp/UseFSharpExtension.fs` -- renamed from `Issue4851.fs` (R057): `Issue4851Test1` -> `UseFSharpAsExtensionMethodCompiles`.
+- `Tests/FSharp/OptionMappingPrecedence.fs` -- added `RequiredColumnRow`, `ExplicitColumnRow`, `NullabilityRow` and `VerifyExplicitColumnPreserved`, `VerifyUnattributedOptionIsColumn`, `VerifyNullabilityAttributesOnOptions` (metadata-level guards for explicit `[<Column>]` / `[<NotNull>]` / `[<NotColumn>]` on option members).
+- `Tests/FSharp/OptionTypes.fs` -- `TestDecimalOptionRoundtrip` asserts `.Value.Value` within `FloatingPoint.Delta` instead of exact `Some 12.34m` equality.
+- `Tests/FSharp/SelectTest.fs` -- `Issue3699Test` renamed `GroupJoinSelectManyOverJoinedAnonymousTypes`.
+
+Updated Tier-2 total (this run): 27/27 (4 new files: EF10 and EF11 fsprojs, `GeneratedModel.fs`, `GeneratedCode.fs`). No skips. The linked `Tests/FSharp.Scaffold/**` goldens are outside this area (read as context only).
 </details>

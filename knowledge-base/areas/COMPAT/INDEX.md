@@ -3,8 +3,8 @@ area: COMPAT
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-10-09
-last_verified_sha: 05150894edc2511f0dd0bc7829b2a309cec36ec9
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 2/2
 coverage_tier_2: 10/10
 ---
@@ -37,7 +37,7 @@ The csproj declares no `TargetFramework(s)` of its own (the TFM list comes from 
 
 ## Public surface (per TFM)
 
-All five TFMs expose an identical surface -- 14 public members in `LinqToDB.Configuration`:
+All TFMs expose an identical surface -- 14 public members in `LinqToDB.Configuration`. Per-TFM baseline directories on disk (as of 50e1a763f): `net462`, `netstandard2.0`, `net10.0`, `net11.0`. The `net8.0` directory was renamed to `net11.0` (content unchanged, R100) and the `net9.0` directory was deleted, consistent with the TFM list moving from net8.0/net9.0/net10.0 to net10.0/net11.0 in shared build props.
 
 | Type | Purpose |
 |---|---|
@@ -66,13 +66,14 @@ No TFM-specific surface differences exist -- only the `(forwarded, contained in 
 | `PublicAPI/PublicAPI.Unshipped.txt` | Empty |
 | `PublicAPI/net10.0/PublicAPI.Shipped.txt` | Identical surface to other modern TFMs |
 | `PublicAPI/net10.0/PublicAPI.Unshipped.txt` | Empty |
-| `PublicAPI/net8.0/PublicAPI.Shipped.txt` | Identical surface to other modern TFMs |
-| `PublicAPI/net8.0/PublicAPI.Unshipped.txt` | (not separately read -- known empty by pattern) |
-| `PublicAPI/net9.0/PublicAPI.Shipped.txt` | Identical surface to other modern TFMs |
-| `PublicAPI/net9.0/PublicAPI.Unshipped.txt` | (not separately read -- known empty by pattern) |
+| `PublicAPI/net11.0/PublicAPI.Shipped.txt` | Renamed from `net8.0/` (R100), identical surface to other modern TFMs |
+| `PublicAPI/net11.0/PublicAPI.Unshipped.txt` | Renamed from `net8.0/` (R100), empty |
+| `PublicAPI/net462/PublicAPI.Unshipped.txt` | Empty |
 | `PublicAPI/netstandard2.0/PublicAPI.Shipped.txt` | Identical surface to other modern TFMs |
 | `PublicAPI/netstandard2.0/PublicAPI.Unshipped.txt` | (not separately read -- known empty by pattern) |
 | `README.md` | User-facing install/usage guide |
+
+Removed: `PublicAPI/net9.0/PublicAPI.Shipped.txt` and `PublicAPI/net9.0/PublicAPI.Unshipped.txt` (net9.0 TFM dropped), `PublicAPI/net8.0/*` (renamed to `net11.0/*`).
 
 **Tier 3**: none.
 
@@ -112,4 +113,9 @@ No Tier-3 files. No unclassified files.
 Read (this run -- delta): `PublicAPI/net10.0/PublicAPI.Shipped.txt`, `PublicAPI/net462/PublicAPI.Shipped.txt`, `PublicAPI/net8.0/PublicAPI.Shipped.txt`, `PublicAPI/net9.0/PublicAPI.Shipped.txt`, `PublicAPI/netstandard2.0/PublicAPI.Shipped.txt` -- v6 release-cut promotion: `PublicAPI.Unshipped.txt` entries moved into `PublicAPI.Shipped.txt` across all per-TFM baseline files, no surface change to document.
 
 Read (this run -- delta, 2026-10-09): `Source/LinqToDB.Compat/LinqToDB.Compat.csproj` (M) -- re-read in full, compile links still at lines 25-29, `COMPAT` define at line 7, core `ProjectReference` is PrivateAssets-limited, versionless central `PackageReference`, no local TFM list. No surface change.
+
+Read (this run -- delta, 2026-12-06), range 1732302e2..50e1a763f:
+- `Source/LinqToDB.Compat/PublicAPI/net11.0/PublicAPI.Shipped.txt` (R100 from `net8.0/`) -- pure rename, no content change.
+- `Source/LinqToDB.Compat/PublicAPI/net11.0/PublicAPI.Unshipped.txt` (R100 from `net8.0/`) -- pure rename, no content change.
+- `Source/LinqToDB.Compat/PublicAPI/net9.0/PublicAPI.Shipped.txt` (D) -- deleted (28 lines, same surface as other modern TFMs), together with `net9.0/PublicAPI.Unshipped.txt` (1 line). TFM set now net462, netstandard2.0, net10.0, net11.0. No public surface change.
 </details>

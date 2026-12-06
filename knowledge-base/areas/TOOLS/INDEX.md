@@ -3,8 +3,8 @@ area: TOOLS
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 15/15
 coverage_tier_2: 13/13
 ---
@@ -37,7 +37,7 @@ Both depend on `LinqToDB.Metrics.ActivityID`/`ActivityService`/`ActivityBase` (I
 ### DataProvider/SqlServer/Schemas (`DataProvider/SqlServer/Schemas/`)
 
 Typed LINQ model over SQL Server system catalog views.
-- `Schemas.generated.cs` -- T4-generated (from `Schemas.tt`, fed by `Schemas.xml`); ~30 typed schema models on `SystemSchemaModel`. Generated against SQL Server 2022 (`16.00.1135`, header at `Schemas.generated.cs:23`). Tier 3. The XML-doc text in `Schemas.xml` / `Schemas.generated.cs` was rewritten so that relative Microsoft Learn links (e.g. `/fabric/...`, `../../relational-databases/...md`, `#remarks`) became absolute `https://learn.microsoft.com/...` URLs to clear docs-build warnings (#6264); doc-comment text only, no schema/type changes.
+- `Schemas.generated.cs` -- T4-generated (from `Schemas.tt`, fed by `Schemas.xml`); ~30 typed schema models on `SystemSchemaModel`. Generated against SQL Server 2022 (`16.00.1135`, header at `Schemas.generated.cs:23`). Tier 3. The XML-doc text in `Schemas.xml` / `Schemas.generated.cs` was rewritten so that relative Microsoft Learn links (e.g. `/fabric/...`, `../../relational-databases/...md`, `#remarks`) became absolute `https://learn.microsoft.com/...` URLs to clear docs-build warnings (#6264); doc-comment text only, no schema/type changes. Generator change (`Schemas.tt`): the per-column `Configuration=<provider>` override action now also removes the column NotNull/Nullable attribute and appends explicit `CanBeNull=false` / `CanBeNull=true` to the `[Column]` attribute, so version-gated columns (e.g. `DatabaseFile.IsPersistentLogBuffer`, `Configuration=ProviderName.SqlServer2017, CanBeNull=false`) carry nullability inside the configuration-scoped `[Column]` rather than a separate unconditional attribute. Regenerated output differs in attribute alignment padding and in those columns (60 lines).
 - `SystemDB : DataConnection, ISystemSchemaData` -- exposes `System` (`SystemSchemaModel`). Three ctors (`string`, `DataOptions`, `DataOptions<SystemDB>`).
 - `ISystemSchemaData : IDataContext` -- requires `System { get; }`.
 - `SystemSchemaExtensions.GetTableRowCountInfo(ISystemSchemaData)` -- `IQueryable<TableRowCountInfo>` over `sys.partitions` (index types 0/1, user tables), grouped by `ObjectID`, summing `Rows`; uses `SqlFn.ObjectSchemaName`/`ObjectName` + `.InlineParameters()`. The nested `TableRowCountInfo` positional record (`ObjectID`, `SchemaName`, `TableName`, `RowCount`) now has no body block -- cosmetic.
@@ -134,4 +134,8 @@ Read (this run -- delta, 2026-11-11, f90c5bcfb):
 - Source/LinqToDB.Tools/EnumerableExtensions.cs -- read in full; `ToDiagnosticString` fixes: scalar branch forwards `addTableHeader`, column widths always account for values, member-less types use `ta.Type` for header name and alignment.
 - Source/LinqToDB.Tools/DataProvider/SqlServer/Schemas/Schemas.xml -- diff reviewed; relative Learn doc links made absolute `https://learn.microsoft.com/...` (docs-build warnings, #6264).
 - Source/LinqToDB.Tools/DataProvider/SqlServer/Schemas/Schemas.generated.cs -- Tier 3, diff stat only (46 lines, doc-comment links); header still SQL Server `16.00.1135`.
+
+Read (this run -- delta, 2026-12-06, 50e1a763f):
+- Source/LinqToDB.Tools/DataProvider/SqlServer/Schemas/Schemas.tt -- diff read, Configuration-override action now strips NotNull/Nullable and adds CanBeNull=false/true to the [Column] attribute.
+- Source/LinqToDB.Tools/DataProvider/SqlServer/Schemas/Schemas.generated.cs -- Tier 3, diff sampled only (60 lines, re-aligned attribute padding and CanBeNull moved into config-scoped [Column], e.g. DatabaseFile around lines 8551-8641).
 </details>

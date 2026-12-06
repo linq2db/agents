@@ -3,8 +3,8 @@ area: IDENTITY
 kind: issues
 sources: [gh-issues, gh-prs]
 confidence: low
-last_verified: 2026-11-11
-last_verified_sha: 1732302e2365c87b9465ab754b768a149308a537
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 ---
 
 # IDENTITY -- GitHub themes
@@ -12,6 +12,8 @@ last_verified_sha: 1732302e2365c87b9465ab754b768a149308a537
 ## Open themes
 
 - **External-login matching depends on database collation** -- `linq2db.Identity` resolves (`FindByLoginAsync`) and removes (`RemoveLoginAsync`) external logins by comparing `LoginProvider` and `ProviderKey` in SQL only, so the database collation decides what matches. Under a case-insensitive or trailing-space-insensitive collation, a login whose provider key differs only by case or padding is found and deleted. ASP.NET Core is moving its EF Core Identity stores to exact ordinal matching, which makes the gap visible. Open: #6301 (opened 2026-11-11, no fix PR in the index). It is the only open Identity-store report so far, so the theme is a singleton and may grow.
+
+- **IDENTITY_INSERT scope for explicit identity values in Merge and BulkCopy** -- On SQL Server, a MERGE that inserts explicit identity values, and a BulkCopy with KeepIdentity in MultipleRows mode, is wrapped in `SET IDENTITY_INSERT ON` and `OFF`. When the statement fails in a way that aborts the batch, the trailing `OFF` never runs and the session keeps IDENTITY_INSERT on for that table until the connection closes. #6568 (open, draft) resets the setting on failure. #6574 (open, draft, stacked on #6568) adds KeepIdentity to the Merge API, because the 3.0 Merge API skips identity columns on insert by default (`SkipOnInsert` defaults to `IsIdentity`), unlike the 2.x legacy merge. Two items so far, both opened 2026-12-02.
 
 ## Resolved themes
 
@@ -21,6 +23,8 @@ last_verified_sha: 1732302e2365c87b9465ab754b768a149308a537
 
 - **Standalone package to monorepo** -- The Identity stores lived in a separate repository as `linq2db.Identity` 6.0.0. #2533 (PR "added Linq2db.identity", 2022-12-24) tracked the port and closed unmerged. #3886 (LinqToDB.Identity migration, closed unmerged 2026-06-20) was superseded by #5640 (merged 2026-11-04), which added `Source/LinqToDB.Identity` on the `Microsoft.Extensions.Identity.Stores` base types. #6251 (merged 2026-11-04) replaced a banned `Type.GetMethod` overload in `RemoveClaimsAsync` that broke the master Release build. Decision record: [2026-linq2db-identity-monorepo](../../history/decisions/2026-linq2db-identity-monorepo.md).
 
+- **Test baselines that depend on identity values** -- Tests that read an inserted row by its generated id, or assert a DTO member that a baseline never exercised, drifted when earlier tests shifted identity values. #6547 (merged 2026-11-30, follow-up to #6463) checks the DTO `Name` against `Person.FirstName` and makes `FSharpTests.GeneratedCode_Queries` look up its inserted row by name instead of by id, so the baseline no longer moves with identity values.
+
 ## Active discussions
 
 - None. No discussion in the index concerns the Identity stores.
@@ -29,13 +33,13 @@ last_verified_sha: 1732302e2365c87b9465ab754b768a149308a537
 
 - Open issues: 1
 - Closed issues: 3
-- Open PRs: 0
-- Total PRs: 4 (2 merged, 2 closed unmerged)
+- Open PRs: 2 (#6568, #6574)
+- Total PRs: 7 (3 merged, 2 closed unmerged, 2 open)
 - Discussions: 0
-- Last fetched: 2026-11-11 (index horizon)
+- Last fetched: 2026-12-06
 
 <details><summary>Coverage</summary>
 
 - Index entries scanned: 6243 (3247 issues + 2700 PRs + 296 discussions)
-- Themes extracted: 4 (1 open + 3 resolved)
+- Themes extracted: 6 (2 open + 4 resolved)
 </details>

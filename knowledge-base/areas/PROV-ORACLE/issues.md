@@ -3,8 +3,8 @@ area: PROV-ORACLE
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 ---
 
 # PROV-ORACLE -- GitHub themes
@@ -14,10 +14,11 @@ last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
 - **Bulk copy and LOB size** -- Oracle bulk copy keeps coming back to large values and missing batching. Open: #1880 (default OracleBulkCopy implementation), #2365 (CLOB failure), #2892 (array binding for CommandInfo/BulkCopy), #2960 (BulkCopy returning inserted IDs, now tagged GLOBAL in the index, still open, kept here). Related: #1918 (stream into Oracle BLOB). Discussion #5009 reports NCLOB values over 32767 chars failing in BulkCopy.
 - **Stored procedure and collection parameters** -- Passing collections or PL/SQL-side values as parameters is still unsupported. Open: #1605 (array parameters in stored procedures, needs tests), #1645 (table value parameters for stored procedures), #3740 (PL/SQL function returning boolean with input parameters, PR linked).
 - **Dialects, version targeting and identity DDL** -- Dialect selection per Oracle version and native identity DDL. Open: #1879 (Oracle 12+ dialect), #5425 (Oracle23SqlBuilder with updated flags, Oracle 23 table value constructors under investigation), #1010 (GUID as identity column). Open PRs: #4683 (more Oracle dialects), #5773 (native Oracle 12 identity DDL).
-- **Functions, analytic and CTE support** -- Oracle-specific function and window/CTE gaps. Open: #1882 (Translate function), #2863 (analytic functions in GROUP BY queries), #3015 (UPDATE CTE support across providers, Oracle included), #4224 (LISTAGG / StringAggregate extension), #5851 (a constant WITHIN GROUP or Oracle KEEP (DENSE_RANK) sort key still reaches the server verbatim, tagged SQL-AST).
-- **Boolean and date/time translation** -- Oracle has no boolean column type and its date arithmetic differs from other providers. Open: PR #3754 (add Oracle boolean type support), #5797 (DateTimeOffset difference measured on the local reading instead of the instant, Oracle and SQLite Classic), draft PR #5892 (fixes #5797 and #3766, measures the DateTimeOffset difference on instants on Oracle and SQLite Classic), #5965 (sub-day date functions over DATE or low-precision operands fail, Oracle is one of the listed providers), #6147 (TIMESTAMP WITH TIME ZONE read as DateTimeOffset is one hour off in the repeated DST fall-back hour).
-- **Row locking, temp tables and large-list filtering** -- Query hints and temp-table strategy for Oracle. Open: #5706 (FOR UPDATE row-locking hint API, PR #5811 closed with a reference to it), #5601 (prefer private temporary tables over global temporary tables for large-list filters). Discussion #5702 asks about FOR UPDATE.
-- **Correlated subqueries on Oracle 11/12** -- Correlation bugs in column-position subqueries, UPDATE and grouped derived tables, after the #5413 and #6024 fixes. Open: #6175 (Oracle 12: a grouped aggregate translated into a correlated derived table returns the uncorrelated result for every group, without an error), #6241 (Oracle 11: UPDATE of a row from a DefaultIfEmpty subquery with a fallback writes NULL instead of the fallback value).
+- **Functions, analytic and CTE support** -- Oracle-specific function and window/CTE gaps. Open: #1882 (Translate function), #2863 (analytic functions in GROUP BY queries), #3015 (UPDATE CTE support across providers, Oracle included), #4224 (LISTAGG / StringAggregate extension), #5851 (a constant WITHIN GROUP or Oracle KEEP (DENSE_RANK) sort key still reaches the server verbatim, tagged SQL-AST), #6401 (string.Join on Oracle and DB2 leaves arithmetic operands of || unparenthesized), #6573 (Oracle 11: a window function with `Take` and no `OrderBy` is computed after ROWNUM, over the limited rows).
+- **Boolean and date/time translation** -- Oracle has no boolean column type and its date arithmetic differs from other providers. Open: PR #3754 (add Oracle boolean type support), #5797 (DateTimeOffset difference measured on the local reading instead of the instant, Oracle and SQLite Classic), draft PR #5892 (fixes #5797 and #3766, measures the DateTimeOffset difference on instants on Oracle and SQLite Classic), #5965 (sub-day date functions over DATE or low-precision operands fail, Oracle is one of the listed providers), #6147 (TIMESTAMP WITH TIME ZONE read as DateTimeOffset is one hour off in the repeated DST fall-back hour), #6499 (DateTime.TimeOfDay drops the fraction of a second and cannot be compared with a TimeSpan), #6500 (chained month, quarter and year shifts grow the SQL geometrically).
+- **Row locking, temp tables and large-list filtering** -- Query hints and temp-table strategy for Oracle. Open: #5706 (FOR UPDATE row-locking hint API, PR #5811 closed with a reference to it), #5601 (prefer private temporary tables over global temporary tables for large-list filters). Open PR #6448 adds the same FOR UPDATE hint API. Discussion #5702 asks about FOR UPDATE.
+- **Correlated subqueries on Oracle 11/12** -- Correlation bugs in column-position subqueries, UPDATE and grouped derived tables, after the #5413 and #6024 fixes. Open: #6175 (Oracle 12: a grouped aggregate translated into a correlated derived table returns the uncorrelated result for every group, without an error), #6241 (Oracle 11: UPDATE of a row from a DefaultIfEmpty subquery with a fallback writes NULL instead of the fallback value), #6536 (FirstOrDefault of a projection reading an outer source: the ROW_NUMBER LEFT JOIN references the outer table out of scope).
+- **UPDATE row-setter and DefaultIfEmpty fallbacks** -- An UPDATE or a read whose source is a LEFT JOIN or a DefaultIfEmpty subquery loses the fallback value or treats the unmatched row as present. Open: #6421 (UPDATE over LEFT JOIN on a key stores NULL instead of the setter's fallback, on GetAlternativeUpdate providers), #6531 (UPDATE row-setter coalescing leaves dangling columns and skips provider validation), #6534 (Access / Oracle 11: DefaultIfEmpty reads the constant row-exists marker of an unmatched row as present), #6241 (Oracle 11: UPDATE from a DefaultIfEmpty subquery writes NULL instead of the fallback value).
 - **Regressions and CI** -- Upgrade regressions and Oracle CI parity. Open: #5360 (Oracle errors since upgrade to V6.2 from 5.x, needs tests).
 
 ## Resolved themes
@@ -41,15 +42,15 @@ last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
 
 ## Stats
 
-- Open issues: 20
+- Open issues: 28
 - Closed issues: 143
-- Open PRs: 3
-- Total PRs: 110
+- Open PRs: 4
+- Total PRs: 111
 - Discussions: 9
-- Last fetched: 2026-11-11 (index high-water mark 2026-11-11)
+- Last fetched: 2026-12-06 (index high-water mark 2026-12-06)
 
 <details><summary>Coverage</summary>
 
-- Index entries scanned: 282 (163 issues + 110 PRs + 9 discussions)
-- Themes extracted: 17
+- Index entries scanned: 291 (171 issues + 111 PRs + 9 discussions)
+- Themes extracted: 18
 </details>

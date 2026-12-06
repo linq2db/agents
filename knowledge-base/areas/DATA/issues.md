@@ -3,8 +3,8 @@ area: DATA
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: medium
-last_verified: 2026-10-10
-last_verified_sha: 05150894edc2511f0dd0bc7829b2a309cec36ec9
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 ---
 
 # DATA -- GitHub themes
@@ -34,10 +34,10 @@ last_verified_sha: 05150894edc2511f0dd0bc7829b2a309cec36ec9
 
 - Open issues: 2 (#4660, #6001)
 - Closed issues: 75
-- Open PRs: 1 (#3354, WIP COALESCE to ISNULL optimization)
+- Open PRs: 1 (#3354, WIP COALESCE to ISNULL optimization, draft)
 - Total PRs: 83
 - Discussions: 9 (1 open: #4421)
-- Last fetched: 2026-10-09
+- Last fetched: 2026-12-06
 
 <details><summary>Coverage</summary>
 

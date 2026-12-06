@@ -3,8 +3,8 @@ area: INTERCEPTORS
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 12/12
 coverage_tier_2: 15/15
 ---
@@ -17,7 +17,7 @@ Pipeline interception hooks and metrics activity tracing. Public contracts live 
 
 ### 1 — Public interceptor interfaces (8 interfaces)
 
-All derive from `IInterceptor` (`Source/LinqToDB/Interceptors/IInterceptor.cs:3`) — a marker interface with no members.
+All derive from `IInterceptor` (`Source/LinqToDB/Interceptors/IInterceptor.cs:3`) — a marker interface with no members (now declared with the C# 12 empty-body form `public interface IInterceptor;`, no behavioural change).
 
 | Interface | Scope | Key pattern |
 |---|---|---|
@@ -33,6 +33,12 @@ All derive from `IInterceptor` (`Source/LinqToDB/Interceptors/IInterceptor.cs:3`
 `IEntityBindingInterceptor` (`Source/LinqToDB/Internal/Interceptors/IEntityBindingInterceptor.cs:5`) is not in the public `Interceptors/` namespace — it is internal, registered via the same `AddInterceptorImpl` dispatch, but not meant for end-users.
 
 `ICommandInterceptor` and its base `CommandInterceptor` both carry a `<remarks>` contract (`Source/LinqToDB/Interceptors/ICommandInterceptor.cs:14`, `Source/LinqToDB/Interceptors/CommandInterceptor.cs:13`, added with #5673): registering any command interceptor disables DbBatch-based command batching. Combined multi-statement execution (e.g. eager loading as one round-trip) then falls back to a single semicolon-concatenated command so the interceptor still observes execution. Governed by `LinqOptions.UseDbBatch`. Method surface is unchanged: `CommandInitialized`, `ExecuteScalar`/`Async`, `ExecuteNonQuery`/`Async`, `ExecuteReader`/`Async`, `AfterExecuteReader` (no async variant), `BeforeReaderDispose`/`Async`.
+
+`IQueryExpressionInterceptor` now carries a three-paragraph `<remarks>` contract (`Source/LinqToDB/Interceptors/IQueryExpressionInterceptor.cs`) describing when `ProcessExpression` runs and how it interacts with the query cache and `Internal.Interceptors.IInterceptorCacheKey`. Method surface is unchanged. Documented behaviour:
+
+- It is called at query execution, not only at translation: the `ExpressionKind.Query` stage on every query-cache lookup of a LINQ query; the `QueryFilter` stage (filter given as a function) and the `AssociationExpression` stage (association with a query method) are called whether or not the interceptor implements `IInterceptorCacheKey`, because a LINQ query compares them on every lookup. Compiled queries (`CompiledQuery`) do not call the `Query` and `ExposedQuery` stages.
+- Without `IInterceptorCacheKey`, the interceptor is called again on a cached-query reuse and the query is checked against its result: `ExposedQuery` on a cache hit, and `QueryFilter` whenever a query containing a query filter is reused (compiled queries included). With `IInterceptorCacheKey`, translated queries may be reused without re-checking the rewrites.
+- Guidance for per-instance values: an interceptor without `IInterceptorCacheKey` should insert instance-varying values as parameters (via a member of the interceptor or a closure), not literals -- a literal gives each instance its own translated query, and a compiled query keeps only a few per call site. One with `IInterceptorCacheKey` must return a different key per such value, since reuse skips re-checking `ExposedQuery`, lambda query filters and every stage of a compiled query.
 
 ### 2 — Abstract base classes (convenience)
 
@@ -107,7 +113,7 @@ Concrete sealed subclasses: `AggregatedCommandInterceptor`, `AggregatedConnectio
 | `IDataContextInterceptor` | `Source/LinqToDB/Interceptors/IDataContextInterceptor.cs` | Context-close hooks |
 | `IEntityServiceInterceptor` | `Source/LinqToDB/Interceptors/IEntityServiceInterceptor.cs` | Materialization hook |
 | `IExceptionInterceptor` | `Source/LinqToDB/Interceptors/IExceptionInterceptor.cs` | Exception replacement hook |
-| `IQueryExpressionInterceptor` | `Source/LinqToDB/Interceptors/IQueryExpressionInterceptor.cs` | Expression-tree rewrite hook |
+| `IQueryExpressionInterceptor` | `Source/LinqToDB/Interceptors/IQueryExpressionInterceptor.cs` | Expression-tree rewrite hook; query-cache reuse contract documented in `<remarks>` (see `IInterceptorCacheKey`) |
 | `IUnwrapDataObjectInterceptor` | `Source/LinqToDB/Interceptors/IUnwrapDataObjectInterceptor.cs` | ADO proxy-unwrap hook |
 | `InterceptorExtensions` | `Source/LinqToDB/Interceptors/InterceptorExtensions.cs` | Public registration helpers |
 | `AggregatedInterceptor<T>` | `Source/LinqToDB/Internal/Interceptors/AggregatedInterceptor.cs` | Fan-out base |
@@ -157,12 +163,13 @@ Concrete sealed subclasses: `AggregatedCommandInterceptor`, `AggregatedConnectio
 **Inbound** (callers of the interceptor hooks):
 - [DATA](../DATA/INDEX.md) — `DataConnection` implements all 8 `IInterceptable<T>` slots; calls interceptors at command execution, connection open, context close, exception catch sites (`Source/LinqToDB/Data/DataConnection.cs`).
 - [CORE](../CORE/INDEX.md) — `DataContext` implements all 8 `IInterceptable<T>` slots; additionally syncs interceptors with `DataOptions` for persistence across reconnects (`Source/LinqToDB/DataContext.Interceptors.cs`).
-- [EXPR-TRANS](../EXPR-TRANS/INDEX.md) — calls `IQueryExpressionInterceptor.ProcessExpression` before LINQ→SQL translation and `IEntityBindingInterceptor.ConvertConstructorExpression` during entity binding.
+- [EXPR-TRANS](../EXPR-TRANS/INDEX.md) — calls `IQueryExpressionInterceptor.ProcessExpression` before LINQ→SQL translation and `IEntityBindingInterceptor.ConvertConstructorExpression` during entity binding. Per the new `<remarks>`, the call also happens on query-cache lookups (`Query` stage), on cache hits (`ExposedQuery`, when the interceptor lacks `IInterceptorCacheKey`) and for query filters / association expressions, not just on a fresh translation. Call sites were not re-read this run.
 - Query execution (combined-command / eager-load path, #5673) — consults whether a command interceptor is registered and, if so, bypasses DbBatch (`LinqOptions.UseDbBatch`) in favour of one semicolon-concatenated command. Consumer code was not re-read this run.
 
 **Outbound** (what this area uses):
 - `LinqToDB.Common.Option<T>` ([INFRA](../INFRA/INDEX.md)) — return type for command interceptors allowing short-circuiting.
 - `LinqToDB.LinqOptions.UseDbBatch` — referenced from the `ICommandInterceptor` / `CommandInterceptor` XML docs.
+- `Internal.Interceptors.IInterceptorCacheKey` and `CompiledQuery` — referenced from the `IQueryExpressionInterceptor` XML docs (cache-key contract).
 - `SqlGenericConstructorExpression` ([EXPR-TRANS](../EXPR-TRANS/INDEX.md)) — parameter and return type of `IEntityBindingInterceptor`.
 - `DataConnection`, `IDataContext` ([CORE](../CORE/INDEX.md)/[DATA](../DATA/INDEX.md)) — carried in event-data structs.
 
@@ -212,4 +219,7 @@ Concrete sealed subclasses: `AggregatedCommandInterceptor`, `AggregatedConnectio
 - Read (this run -- delta):
   - Source/LinqToDB/Interceptors/ICommandInterceptor.cs — added interface-level `<remarks>`: registering a command interceptor disables DbBatch batching (falls back to semicolon-concatenated command), see `LinqOptions.UseDbBatch` (#5673). Members unchanged.
   - Source/LinqToDB/Interceptors/CommandInterceptor.cs — class summary reworded as no-op base plus same DbBatch `<remarks>`. Virtual members unchanged.
+- Read (this run -- delta):
+  - Source/LinqToDB/Interceptors/IInterceptor.cs — marker interface rewritten from empty braces to `public interface IInterceptor;` (syntax only, no behavioural change).
+  - Source/LinqToDB/Interceptors/IQueryExpressionInterceptor.cs — added `<remarks>` documenting when `ProcessExpression` runs (query-cache lookups, cache hits, query filters, association expressions, compiled-query exclusions) and the `IInterceptorCacheKey` reuse contract plus parameter-vs-literal guidance. Method surface unchanged.
 </details>

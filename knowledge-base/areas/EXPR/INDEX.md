@@ -3,10 +3,10 @@ area: EXPR
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-10-09
-last_verified_sha: 05150894edc2511f0dd0bc7829b2a309cec36ec9
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 5/5
-coverage_tier_2: 13/13
+coverage_tier_2: 19/19
 ---
 
 # EXPR -- Expression utilities & public LINQ extensions
@@ -14,13 +14,13 @@ coverage_tier_2: 13/13
 The EXPR area is the **public-surface helper layer** that sits between user code and the [EXPR-TRANS](../EXPR-TRANS/INDEX.md) translator. Two distinct responsibilities live here:
 
 1. **`System.Linq.Expressions` plumbing** -- pooled visitors, member-info extraction, attribute-cache. Consumed by EXPR-TRANS, [SQL-PROVIDER](../SQL-PROVIDER/INDEX.md), [MAPPING](../MAPPING/INDEX.md), and SQL-AST builders.
-2. **The `LinqExtensions` partial-class group** -- every `IQueryable<T>` / `ITable<T>` extension method that adds something LINQ does not have (`Insert`/`Update`/`Delete`/`Merge`/`LoadWith`/CTE/hints/tagging). Each method follows a strict marshalling pattern: it builds a `MethodCallExpression` referencing itself and hands the tree off to the LINQ provider for translation.
+2. **The `LinqExtensions` partial-class group** -- every `IQueryable<T>` / `ITable<T>` extension method that adds something LINQ does not have (`Insert`/`Update`/`Delete`/`Merge`/`LoadWith`/CTE/hints/tagging/`Pivot`/`Unpivot`). Each method follows a strict marshalling pattern: it builds a `MethodCallExpression` referencing itself and hands the tree off to the LINQ provider for translation.
 
 EXPR adds no SQL semantics on its own. Methods here are *thin* -- argument validation, expression construction, dispatch into `Internal.Linq` execution. The actual translation lives in [EXPR-TRANS](../EXPR-TRANS/INDEX.md) `MethodCallBuilder` plus per-method builders.
 
 ## Key types
 
-- `LinqExtensions` -- the `[PublicAPI]` static partial class in namespace `LinqToDB`, split across thirteen files. Every public extension method is here. The class is the canonical entry point for non-IQueryable LINQ-style operations.
+- `LinqExtensions` -- the `[PublicAPI]` static partial class in namespace `LinqToDB`, split across thirteen files (plus the `Pivot`/`Unpivot` partials added later). Every public extension method is here. The class is the canonical entry point for non-IQueryable LINQ-style operations.
 - `ExpressionExtensions` -- `Visit`/`Find`/`Transform`/`Replace`/`GetBody` helpers. All variants come in TContext-generic and non-generic flavours; both rent a pooled visitor from `LinqToDB.Internal.Expressions.ExpressionVisitors` to avoid allocation per traversal.
 - `MemberHelper` -- extracts `MemberInfo`/`MethodInfo`/`ConstructorInfo` from `Expression<Func<...>>` lambdas. The `MethodOf`/`MemberOf`/`PropertyOf`/`ConstructorOf`/`MethodOfGeneric` family are how the rest of the codebase obtains `MethodInfo` references without resorting to string-typed reflection. `MemberOf` has a two-type-parameter overload `MemberOf<T, TMember>(Expression<Func<T,TMember>>)` in addition to the `object?`-return form. `MemberInfoWithType` struct bundles a `MemberInfo` with the declaring type and implements `IEquatable<MemberInfoWithType>` via `HashCode.Combine(Type, MemberInfo)`.
 - `IExpressionEvaluator` -- two-method interface (`CanBeEvaluated`/`Evaluate`) that EXPR-TRANS injects to evaluate compile-time-knowable subtrees during translation.
@@ -29,6 +29,10 @@ EXPR adds no SQL semantics on its own. Methods here are *thin* -- argument valid
 - `IEntityInsertSpec<T>` / `IEntityUpdateSpec<T>` / `IUpsertSpec<T>` -- expression-tree-only fluent configuration interfaces for the entity-shaped `Insert`/`Update`/`Upsert` overloads (PR #5482, issue #2558). Declared in `LinqToDB.Linq` (`Source/LinqToDB/Linq/IEntityInsertSpec.cs`, `IEntityUpdateSpec.cs`, `IUpsertSpec.cs`), not `LinqExtensions/`. The configure lambda is parsed, never invoked; implementing these interfaces is not a supported extension point. `IEntityInsertSpec<TTarget,TBuilder>` / `IEntityUpdateSpec<TTarget,TBuilder>` are F-bounded bases shared with the Upsert INSERT/UPDATE branches (`IUpsertInsertSpec<T>` / `IUpsertUpdateSpec<T>`).
 - `AttributesExtensions` -- *the* attribute-lookup path for the entire codebase. Replaces banned native `GetCustomAttribute(s)` calls (RS0030 enforcement) with a process-wide `ConcurrentDictionary` cache keyed by `ICustomAttributeProvider`. Empty results are stored as `[]` to avoid per-lookup `Array.Empty<>` allocation noise. `GetAttributes<T>`/`GetAttribute<T>`/`HasAttribute<T>` are the public API.
 - `IQueryableWrapper<TEntity>` -- internal-contract interface (exposes `WrappedQuery`) now implemented by `LoadWithQueryableBase<TEntity>` (explicit implementation returning the wrapped `Query`), so generic code can unwrap the `LoadWith`/`ThenLoad` wrapper uniformly instead of type-testing `LoadWithQueryableBase<T>`.
+- `PivotBuilder<TSource,TFor>` -- sealed, private-ctor, in-query-only fluent builder returned by `LinqExtensions.Pivot(IGrouping<TKey,TSource>, Func<TSource,TFor> forColumn, IEnumerable<TFor> values)`. `Cell<TCell>(aggregate)` / `Cell<TCell>(aggregate, Func<TFor,string>? name)` add a per-value aggregate cell (two overloads rather than an optional arg, because C# before 14 rejects optional args in expression trees, CS0854); `Cells(IEnumerable<PivotCell<TSource,TFor>>)` adds a runtime-decided set; the chain ends with `AsDictionary()` (returns `PivotCells`), `AsDynamic()` (`dynamic`, really a `PivotCells`) or `Select<T>(Func<TFor,IEnumerable<TSource>,T>)` (one statically typed item per value, `IReadOnlyList<T>`, takes no cells). Every member throws `LinqToDBException` (`ErrorHelper.Error_QueryMarkerInvoked`) when invoked in memory -- it is a translation marker only.
+- `PivotCell<TSource,TFor>` -- cell template for `PivotBuilder.Cells`; factory-only (`Create<TCell>(Expression<Func<IEnumerable<TSource>,TCell>> aggregate[, Func<TFor,string>? name])`). Internal `Aggregate` (`LambdaExpression`), `LiftResult` (`!typeof(TCell).IsNullableOrReferenceType`, so an empty cell reads `null` not `default(TCell)`) and `Name` carry the template to the translator.
+- `PivotCells` -- sealed `DynamicObject` + `IReadOnlyDictionary<string,object?>` holding the cells of one group. `[DynamicColumnsStore] Store` is the backing dictionary; indexer (`[SqlQueryDependentValue] name`) returns `null` for a missing name, `Get<T>(name)` returns `default` when absent or of another type, `TryGetMember` backs `dynamic` access. The explicit `IReadOnlyDictionary` indexer throws `KeyNotFoundException`. In a query, `Get<T>("X")` / `(T)cells["X"]` translate to the cell column, converted to the named type (member typed `PivotCells` only).
+- `UnpivotNulls` -- enum `ExcludeNulls = 0` (SQL `UNPIVOT` default) / `IncludeNulls = 1`, the NULL-handling argument of the `Unpivot` overloads (`[SqlQueryDependent]`).
 
 ## Subsystems
 
@@ -43,7 +47,7 @@ The three files form a closed surface: `IExpressionEvaluator` declares the contr
 
 ### Public LINQ extensions (`Source/LinqToDB/LinqExtensions/`)
 
-All thirteen files are partials of one class, `LinqToDB.LinqExtensions`. The split is by feature area, not by visibility. Every extension method follows the same recipe:
+All thirteen files are partials of one class, `LinqToDB.LinqExtensions` (the later `LinqExtensions.Pivot.cs` / `LinqExtensions.Unpivot.cs` join them). The split is by feature area, not by visibility. Every extension method follows the same recipe:
 
 1. `ArgumentNullException.ThrowIfNull` for each non-default parameter.
 2. Call `source.GetLinqToDBSource()` (or `source.ProcessIQueryable()` for tunnel methods that compose into the tree).
@@ -63,7 +67,10 @@ The partials decompose as:
 - `LinqExtensions.Upsert.cs` -- fluent `Upsert<T>`/`UpsertAsync<T>` family: bare `Upsert(target, item)` (all columns, PK match, via cached `UpsertIdentity<T>.Instance` identity lambda), the `IUpsertSpec<T>`-configured overload (`.Match`/`.Set`/`.Ignore`/`.SkipInsert`/`.SkipUpdate`/`.Insert(...)`/`.Update(...)`), plus `IEnumerable<T>` bulk-source and `IQueryable<T>` server-side-source overloads. `UpsertBuilder` (`Source/LinqToDB/Internal/Linq/Builder/UpsertBuilder.cs`) emits a native single-statement upsert (`ON CONFLICT`), a synthesised `Merge` call chain, or an emulated multi-statement `SELECT`->`UPDATE`->`INSERT` fallback depending on provider capability and configuration; `LinqOptions.UpsertEmulationPolicy` can reject the emulated fallback. PR #5482 (issue #2558).
 - `LinqExtensions.LoadWith.cs` -- `LoadWithAsTable`, `LoadWith<TEntity,TProperty>` (4 overloads), `ThenLoad<TEntity,TPrev,TProperty>` (4 overloads). The `LoadWithQueryableBase<TEntity>` and `LoadWithQueryable<TEntity,TProperty>` private classes wrap an `IExpressionQuery<TEntity>`. `LoadWithQueryableBase<TEntity>` now also implements `IQueryableWrapper<TEntity>` (explicit `WrappedQuery` => `Query`), which is what lets `ToSqlQuery` and other callers drop their `LoadWithQueryableBase`-specific unwrap. Also hosts the eager-loading strategy marker methods `WithUnionLoadStrategy<T>`/`WithSeparateLoadStrategy<T>`/`WithKeyedLoadStrategy<T>` (translation-time markers only -- no runtime effect on the source query): CTE+UNION ALL, per-association separate query (`EagerLoadingStrategy.Default`), and buffered-parent-keys batch query respectively (PR #5450). An explicit per-query marker beats `LinqOptions.DefaultEagerLoadingStrategy`; when more than one marker is applied, the outermost-applied one wins. `LoadWithQueryableBase<TEntity>.NotLinqToDbSource` backs a documented passthrough: when the underlying query is not a linq2db query, `LoadWith`/`ThenLoad` return the source unchanged instead of throwing, mirroring EF Core `Include` (fix for an `InvalidCastException`, PR #5658).
 - `LinqExtensions.Hints.cs` -- `With`/`TableHint`/`TablesInScopeHint`/`IndexHint`/`JoinHint`/`SubQueryHint`/`QueryHint`. Each hint carries `[Sql.QueryExtension]` attributes that route per-provider extension builders.
-- `LinqExtensions.TableHelpers.cs` -- `TableID`/`TableName`/`DatabaseName`/`ServerName`/`SchemaName`/`WithTableExpression`. All except `WithTableExpression` go through `((ITableMutable<T>)table).Change*Name(name)`.
+- `LinqExtensions.TableHelpers.cs` -- `TableID`/`TableName`/`DatabaseName`/`ServerName`/`SchemaName`/`WithTableExpression`. All except `WithTableExpression` go through `((ITableMutable<T>)table).Change*Name(name)`. The `DatabaseName` XML doc now qualifies the Access entry as "Access (not the LibRed flavour)" (doc-only change).
+- `LinqExtensions.Pivot.cs` -- one method: `Pivot<TKey,TSource,TFor>(this IGrouping<TKey,TSource> source, Func<TSource,TFor> forColumn, IEnumerable<TFor> values)` returning `PivotBuilder<TSource,TFor>`. The method body only throws `LinqToDBException` (`ErrorHelper.Error_QueryMarkerInvoked`) -- it is never executed, only recognised by the translator inside a `GroupBy(...).Select(g => ...)` projection (`Internal/Linq/Builder/PivotExpander.cs`). `values` is read at query-build time: each execution reads the current set and a different set is a different query; it may not read the group or another query parameter, and in a compiled query must be an argument of the compiled delegate (a captured set is read once, at first build). Translates to one filtered aggregate per (cell, value) pair in the group `GROUP BY`. For a compile-time-known value set the XML doc points to a plain `GroupBy` + `g.Where(...).Sum(...)` projection.
+- `LinqExtensions.Unpivot.cs` -- `Unpivot` overload family on `IQueryable<TSource>`, all `[Pure, LinqTunnel]`, lowered to a `UNION ALL` derived table on every provider (`UnpivotBuilder`). Variants: (a) selector form `Unpivot(resultSelector(row,name,value), column, params columns)` with and without a leading `[SqlQueryDependent] UnpivotNulls nulls` (default `ExcludeNulls`); builds `Expression.Call(Unpivot, source, Constant(nulls), Quote(resultSelector), Quote(column), NewArrayInit(Quote(columns)))`; (b) name form `Unpivot(resultSelector, params string[] columnNames)` (+ `nulls`) -- synthesises one `Sql.Property<TValue>(row, name)` selector per name via cached `_sqlPropertyMethodInfo`, rejects an empty array (`ErrorHelper.Pivot.Error_UnpivotNeedsColumn`) or empty name (`Error_UnpivotEmptyColumnName`), then delegates to (a); names are `[SqlQueryDependent]` when written inline; (c) multi-value forms with two or three value columns per named group (`params (string name, Expression<Func<TSource,TValue>> column1, column2[, column3])[]`, resultSelector arity = group size + 2), routed through `BuildMultiValueUnpivot` to the internal `UnpivotMulti` marker (never executed, recognised by `UnpivotBuilder`); names go in as a `string[]` constant and columns as one flat, group-major array of quoted lambdas so the query cache compares them structurally (a constant array is compared by reference and would miss every execution); validation: `Error_UnpivotNeedsColumnGroup`, `Error_UnpivotEmptyGroupName`, `Error_UnpivotNullGroupColumn`. With multi-value, a group is dropped only when all its values are NULL (`ExcludeNulls`). Result-selector name argument: the mapped column name, else the member or cell name, else the member path (e.g. `Total.Y2000`) when another unpivoted column would read the same name.
+- `PivotBuilder.cs` / `PivotCell.cs` / `PivotCells.cs` / `UnpivotNulls.cs` -- the public types behind `Pivot`/`Unpivot` (see Key types): marker builder, cell template, dynamic cell bag, NULL-handling enum. Only `PivotCells` and `PivotCell` carry runtime state; `PivotBuilder` is a pure marker.
 - `CteBuilderExtensions.cs` -- extension methods on `ICteBuilder`. Currently only `IsMaterialized(bool)`; the doc-comment lists the supported provider matrix (PostgreSQL 12+, SQLite 3.35+, ClickHouse 26.3+).
 
 ### Attribute-cache layer (`Source/LinqToDB/Extensions/`)
@@ -88,10 +95,16 @@ The partials decompose as:
 | 2 | `Source/LinqToDB/LinqExtensions/LinqExtensions.Merge.cs` | `Merge`/`MergeInto`/`Using`/`On` partial |
 | 2 | `Source/LinqToDB/LinqExtensions/LinqExtensions.Update.cs` | `Update`/`UpdateWithOutput*`/`Set`/`AsUpdatable` partial; WithOutput docs list DuckDB/YDB (no old data) |
 | 2 | `Source/LinqToDB/LinqExtensions/LinqExtensions.LoadWith.cs` | `LoadWith`/`ThenLoad`/`LoadWithAsTable`/eager-loading strategy markers partial; wrapper implements `IQueryableWrapper<T>` |
-| 2 | `Source/LinqToDB/LinqExtensions/LinqExtensions.TableHelpers.cs` | `TableID`/`TableName`/`DatabaseName`/`ServerName`/`SchemaName`/`WithTableExpression` partial |
+| 2 | `Source/LinqToDB/LinqExtensions/LinqExtensions.TableHelpers.cs` | `TableID`/`TableName`/`DatabaseName`/`ServerName`/`SchemaName`/`WithTableExpression` partial; DatabaseName doc: Access (not LibRed) |
 | 2 | `Source/LinqToDB/LinqExtensions/LinqExtensions.EntityInsert.cs` | Entity-shaped `Insert`/`InsertAsync` via `IEntityInsertSpec<T>` fluent configure (PR #5482) |
 | 2 | `Source/LinqToDB/LinqExtensions/LinqExtensions.EntityUpdate.cs` | Entity-shaped `Update`/`UpdateAsync` via `IEntityUpdateSpec<T>`, PK-matched (PR #5482) |
 | 2 | `Source/LinqToDB/LinqExtensions/LinqExtensions.Upsert.cs` | Fluent `Upsert`/`UpsertAsync` family (item / IEnumerable / IQueryable sources) via `IUpsertSpec<T>` (PR #5482) |
+| 2 | `Source/LinqToDB/LinqExtensions/LinqExtensions.Pivot.cs` | `Pivot` marker extension on `IGrouping<TKey,TSource>` returning `PivotBuilder` |
+| 2 | `Source/LinqToDB/LinqExtensions/LinqExtensions.Unpivot.cs` | `Unpivot` overload family (selector / names / 2- and 3-value groups, `UnpivotNulls`) |
+| 2 | `Source/LinqToDB/LinqExtensions/PivotBuilder.cs` | In-query-only fluent pivot builder (`Cell`/`Cells`/`AsDictionary`/`AsDynamic`/`Select`) |
+| 2 | `Source/LinqToDB/LinqExtensions/PivotCell.cs` | Cell template (`Create<TCell>`) for `PivotBuilder.Cells` |
+| 2 | `Source/LinqToDB/LinqExtensions/PivotCells.cs` | `DynamicObject` + `IReadOnlyDictionary` cell bag with `[DynamicColumnsStore]` |
+| 2 | `Source/LinqToDB/LinqExtensions/UnpivotNulls.cs` | `ExcludeNulls` / `IncludeNulls` enum |
 
 - `LinqExtensions.cs` -- root partial: `Select`/`SelectAsync`/`Take`/`Skip`/`ElementAt`/`ElementAtOrDefault`/`Having`/`ThenOrBy`/`ThenOrByDescending`/`OrderBy(nulls)`/`OrderByDescending(nulls)`/`ThenBy(nulls)`/`ThenByDescending(nulls)`/`RemoveOrderBy`/`Join`/`InnerJoin`/`LeftJoin`/`RightJoin`/`FullJoin`/`CrossJoin`/`AsCte `/`AsCteInternal`/`AsQueryable`/`AsSubQuery`/`QueryName`/`InlineParameters`/`DisableGuard`/`HasUniqueKey`/`UnionAll`/`ExceptAll`/`IntersectAll`/`IgnoreFilters`/`GenerateTestString`/`TagQuery`/`ToSqlQuery`/`InsertOrUpdate`/`Drop`/`Truncate`/`AggregateExecute`/`AggregateExecuteAsync`. The `OrderBy`/`OrderByDescending`/`ThenBy`/`ThenByDescending` overloads that accept `Sql.NullsPosition` (:728, :758, :788, :818) emit `NULLS FIRST`/`NULLS LAST`; providers without native support emulate the position in generated SQL. `RemoveOrderBy` (:844) strips existing ORDER BY from a query. `DisableGuard` (:1432) suppresses the grouping guard for a specific `IGrouping<TKey,TElement>` query. `AggregateExecuteAsync` (:1775) is the async variant of `AggregateExecute` returning `Task<TResult>`. Also hosts the `ProcessSourceQueryable` and `ExtensionsAdapter` static properties. The `AsQueryable<TElement>(IEnumerable<TElement>, IDataContext)` two-parameter overload lives here (:1222).
 - `LinqExtensions.AsQueryable.cs` -- single overload: `AsQueryable<TElement>(IEnumerable<TElement>, IDataContext, Expression<Func<IAsQueryableBuilder<TElement>, IAsQueryableExceptBuilder<TElement>>>)` (`AsQueryable.cs:41`). Renders the source as a multi-row `VALUE` clause where each cell is a SQL parameter or inlined SQL literal according to the `configure` chain. The three-arg form always constructs a new `ExpressionQueryImpl<TElement>` (bypasses the `ProcessSourceQueryable` hook that the two-arg form applies). Introduced by PR #5495.
@@ -133,7 +146,7 @@ The partials decompose as:
 **Inbound** (who calls into EXPR):
 
 - **Every user of LINQ to DB** -- `LinqExtensions` is the user-facing API.
-- **[EXPR-TRANS](../EXPR-TRANS/INDEX.md)** -- every `MethodCallBuilder` in `Internal.Linq.Builder` matches calls produced by `LinqExtensions.*` via `Methods.LinqToDB.*.MakeGenericMethod` lookups.
+- **[EXPR-TRANS](../EXPR-TRANS/INDEX.md)** -- every `MethodCallBuilder` in `Internal.Linq.Builder` matches calls produced by `LinqExtensions.*` via `Methods.LinqToDB.*.MakeGenericMethod` lookups. `UnpivotBuilder` and `PivotExpander` consume the `Unpivot`/`UnpivotMulti` calls and the `Pivot` marker chain.
 - **[SQL-PROVIDER](../SQL-PROVIDER/INDEX.md)** -- `LinqExtensions.Hints` decorate methods with `[Sql.QueryExtension(provider, scope, builderType)]`.
 - **[MAPPING](../MAPPING/INDEX.md)** -- `AttributesExtensions.GetAttributes<T>` is *the* attribute lookup path.
 - **[CORE](../CORE/INDEX.md)** -- `Internals.GetDataContext(query)` is the bridge from a public `IQueryable<T>` to the underlying `IDataContext`.
@@ -146,6 +159,7 @@ The partials decompose as:
 - `LinqToDB.Internal.Expressions.ExpressionVisitors.*` -- visitor implementations.
 - `LinqToDB.Internal.Mapping.DynamicColumnInfo` -- dynamic-column shim.
 - `LinqToDB.Internal.Linq.Builder.IAnnotatableBuilderInternal`, `CteAnnotationNames`, `CteAnnotationsContainer`, `CteBuilderImpl` for the `AsCte`-builder path.
+- `LinqToDB.Internal.Common.ErrorHelper` (`Error_QueryMarkerInvoked`, `ErrorHelper.Pivot.*` messages) and `LinqToDB.Mapping` (`DynamicColumnsStoreAttribute`, `SqlQueryDependentAttribute`/`SqlQueryDependentValueAttribute`) for the pivot/unpivot surface.
 
 ## Known issues / debt
 
@@ -159,6 +173,8 @@ The partials decompose as:
 - **`IAsQueryableBuilder<TElement>` / `IAsQueryableExceptBuilder<TElement>` declaration location not in this area** -- the fluent configuration interfaces referenced by `LinqExtensions.AsQueryable.cs:44` are defined outside `LinqExtensions/`; the translator-side `MethodCallBuilder` for this overload (in EXPR-TRANS) is the primary consumer of the parameterization policy.
 - **`InsertOrUpdate` and the fluent `Upsert` (PR #5482) are parallel, non-deprecated APIs.** `InsertOrUpdate` predates the fluent builder and is unaffected by it. `IUpsertSpec<T>`/`IEntityInsertSpec<T>`/`IEntityUpdateSpec<T>` follow the same declaration-location pattern flagged above for `IAsQueryableBuilder<TElement>` -- declared in `LinqToDB.Linq`, not `LinqExtensions/`, and never implemented (expression-tree-only receivers).
 - **`IQueryableWrapper<TEntity>` is declared outside `LinqExtensions/`** (internal Linq namespace); the `LoadWith` wrapper's `WrappedQuery` is an explicit interface implementation, so unwrap logic in `ToSqlQuery` now depends on `GetLinqToDBSource()` honouring the interface rather than on a local type test.
+- **Pivot/Unpivot are marker APIs with no in-memory behaviour.** `Pivot`, every `PivotBuilder` member and `UnpivotMulti` throw when invoked directly; misuse outside a translated query surfaces only at runtime. The `Pivot` `values` and `Cells` sets are read at query-build time, so a captured (not delegate-argument) set in a compiled query is frozen at first build (documented in the XML doc, not enforced). `Unpivot` always lowers to `UNION ALL` (no native `UNPIVOT`), and the string-name overloads (`Sql.Property` selectors) need the result-selector parameter types written explicitly because `TValue` cannot be inferred.
+- **`PivotCells` dual null semantics.** The class indexer returns `null` for a missing name, while the explicit `IReadOnlyDictionary` indexer throws `KeyNotFoundException` and `dynamic` access throws the runtime binder exception; in-query reads translate only when the member is typed `PivotCells` (an `IReadOnlyDictionary`-typed member must be cast or read via `Sql.Property`).
 
 ## Pointers
 
@@ -171,6 +187,8 @@ The partials decompose as:
 - **`NullsPosition` ordering** -- `OrderBy`/`OrderByDescending`/`ThenBy`/`ThenByDescending` overloads with `Sql.NullsPosition` emit `NULLS FIRST`/`NULLS LAST`; providers without native support emulate the ordering in generated SQL via the per-provider SQL builder.
 - **Entity Insert/Update/Upsert translation flow** -- `Insert(target,item,configure)` / `Update(target,item,configure)` / `Upsert(target,item,configure)` capture `configure` as `Expression<Func<ISpec,ISpec>>` (never invoked) -> `EntityInsertBuilder` / `EntityUpdateBuilder` / `UpsertBuilder` (EXPR-TRANS) walk the tree and synthesise the underlying `Insert`/`Update`/`Merge` shape. PR #5482 (issue #2558).
 - **Eager-loading strategy markers** -- `WithUnionLoadStrategy`/`WithSeparateLoadStrategy`/`WithKeyedLoadStrategy` are runtime no-ops on `IQueryable<T>`; the outermost-applied marker wins over inner markers and over `LinqOptions.DefaultEagerLoadingStrategy`. PR #5450.
+- **Pivot flow** -- `g.Pivot(forColumn, values).Cell(...)/Cells(...).AsDictionary()/AsDynamic()/Select(...)` inside a `GroupBy(...).Select(g => ...)` projection -> `PivotExpander` (`Internal/Linq/Builder/PivotExpander.cs`, EXPR-TRANS) expands one filtered aggregate per (cell, value) pair, reading `values` and cell templates at build time.
+- **Unpivot flow** -- `Unpivot(...)` / `UnpivotMulti` marker -> `UnpivotBuilder` (`Internal/Linq/Builder/UnpivotBuilder.cs`) -> `UNION ALL` derived table, one branch per unpivoted column or column group, `UnpivotNulls` deciding the NULL filter.
 
 ## See also
 
@@ -189,7 +207,7 @@ The partials decompose as:
 - `Source/LinqToDB/LinqExtensions/LinqExtensions.cs` -- full read.
 - `Source/LinqToDB/LinqExtensions/ICteBuilder.cs` -- full read.
 
-**Tier 2 visited (13/13):**
+**Tier 2 visited (19/19):**
 - `Source/LinqToDB/Extensions/AttributesExtensions.cs` [prior run]
 - `Source/LinqToDB/LinqExtensions/CteBuilderExtensions.cs` [prior run]
 - `Source/LinqToDB/LinqExtensions/LinqExtensions.Hints.cs` [prior run]
@@ -203,6 +221,12 @@ The partials decompose as:
 - `Source/LinqToDB/LinqExtensions/LinqExtensions.EntityInsert.cs` -- full read (105 lines) [this run, delta sha 36ee4f82; PR #5482]
 - `Source/LinqToDB/LinqExtensions/LinqExtensions.EntityUpdate.cs` -- full read (105 lines) [this run, delta sha 36ee4f82; PR #5482]
 - `Source/LinqToDB/LinqExtensions/LinqExtensions.Upsert.cs` -- full read (325 lines) [this run, delta sha 36ee4f82; PR #5482]
+- `Source/LinqToDB/LinqExtensions/LinqExtensions.Pivot.cs` -- full read (53 lines) [delta sha 50e1a763]
+- `Source/LinqToDB/LinqExtensions/LinqExtensions.Unpivot.cs` -- full read (309 lines) [delta sha 50e1a763]
+- `Source/LinqToDB/LinqExtensions/PivotBuilder.cs` -- full read (105 lines) [delta sha 50e1a763]
+- `Source/LinqToDB/LinqExtensions/PivotCell.cs` -- full read (56 lines) [delta sha 50e1a763]
+- `Source/LinqToDB/LinqExtensions/PivotCells.cs` -- full read (109 lines) [delta sha 50e1a763]
+- `Source/LinqToDB/LinqExtensions/UnpivotNulls.cs` -- full read (15 lines) [delta sha 50e1a763]
 
 **Tier 3 (counted, not read):** none in scope.
 
@@ -215,11 +239,20 @@ The partials decompose as:
 - `Source/LinqToDB/LinqExtensions/LinqExtensions.EntityUpdate.cs` (new file, sha 36ee4f82) -- entity-shaped `Update`/`UpdateAsync` via `IEntityUpdateSpec<T>`, PK-matched; delegates to `EntityUpdateBuilder`. PR #5482.
 - `Source/LinqToDB/LinqExtensions/LinqExtensions.Upsert.cs` (new file, sha 36ee4f82) -- fluent `Upsert`/`UpsertAsync` family (`item` / `IEnumerable<T>` / `IQueryable<T>` sources) via `IUpsertSpec<T>`; delegates to `UpsertBuilder`; native single-statement upsert / synthesised `Merge` / emulated fallback per provider + `LinqOptions.UpsertEmulationPolicy`. PR #5482.
 - `Source/LinqToDB/LinqExtensions/LinqExtensions.LoadWith.cs` (sha 36ee4f82) -- added eager-loading strategy marker region: `WithUnionLoadStrategy`/`WithSeparateLoadStrategy`/`WithKeyedLoadStrategy<T>` (PR #5450); `LoadWith`/`ThenLoad` XML docs now document the non-linq2db-source passthrough (fix for `InvalidCastException`, PR #5658). Rest of file (LoadWithAsTable, LoadWith/ThenLoad overload matrix) unchanged from prior run.
-- `Source/LinqToDB/LinqExtensions/LinqExtensions.cs` (sha 36ee4f82) -- added named-filter overload `IgnoreFilters<TSource>(source, IEnumerable<string> filterKeys, params Type[] entityTypes)` mirroring EF Core 10's `IgnoreQueryFilters(IEnumerable<string>)`; an empty `filterKeys` list is a documented no-op that skips the `Expression.Call` injection (avoids query-cache/dedup churn). PR #5525. All other previously-documented members (SelectAsync, InsertOrUpdate, Drop, Truncate, Take/Skip/ElementAt, Having, NullsPosition ordering, Join family, CTE, AsQueryable two-arg, AsSubQuery, QueryName, InlineParameters, DisableGuard, HasUniqueKey, set operators, Tests/Tag/ToSqlQuery, AggregateExecute[Async]) unchanged at this sha.
+- `Source/LinqToDB/LinqExtensions/LinqExtensions.cs` (sha 36ee4f82) -- added named-filter overload `IgnoreFilters<TSource>(source, IEnumerable<string> filterKeys, params Type[] entityTypes)` mirroring EF Core 10 `IgnoreQueryFilters(IEnumerable<string>)`; an empty `filterKeys` list is a documented no-op that skips the `Expression.Call` injection (avoids query-cache/dedup churn). PR #5525. All other previously-documented members (SelectAsync, InsertOrUpdate, Drop, Truncate, Take/Skip/ElementAt, Having, NullsPosition ordering, Join family, CTE, AsQueryable two-arg, AsSubQuery, QueryName, InlineParameters, DisableGuard, HasUniqueKey, set operators, Tests/Tag/ToSqlQuery, AggregateExecute[Async]) unchanged at this sha.
 
 **Read (this run -- delta):**
 - `Source/LinqToDB/LinqExtensions/LinqExtensions.LoadWith.cs` (sha 05150894) -- `LoadWithQueryableBase<TEntity>` now also implements `IQueryableWrapper<TEntity>` with an explicit `WrappedQuery` => `Query` member.
 - `Source/LinqToDB/LinqExtensions/LinqExtensions.Update.cs` (sha 05150894) -- XML-doc only: DuckDB and YDB added to every `UpdateWithOutput`/`UpdateWithOutputAsync` provider list ("doesn't support old data; database limitation").
 - `Source/LinqToDB/LinqExtensions/LinqExtensions.cs` (sha 05150894) -- `ToSqlQuery<T>` drops the `LoadWithQueryableBase<T>` special-case unwrap (3 lines removed); relies on `GetLinqToDBSource()` / `IQueryableWrapper<T>` instead.
+
+**Read (this run -- delta, 1732302e..50e1a763, 7 files):**
+- `Source/LinqToDB/LinqExtensions/LinqExtensions.Pivot.cs` (added) -- new `Pivot<TKey,TSource,TFor>(IGrouping, forColumn, values)` marker extension returning `PivotBuilder`; throws if invoked in memory; build-time `values` semantics documented.
+- `Source/LinqToDB/LinqExtensions/LinqExtensions.Unpivot.cs` (added) -- `Unpivot` overload family: selector form, `params string[]` name form (via `Sql.Property`), 2- and 3-value group forms (`UnpivotMulti` marker, flat group-major quoted column array), each with an `UnpivotNulls` overload; UNION ALL lowering.
+- `Source/LinqToDB/LinqExtensions/PivotBuilder.cs` (added) -- sealed marker builder: `Cell` (2 overloads), `Cells`, `AsDictionary`, `AsDynamic`, `Select<T>`.
+- `Source/LinqToDB/LinqExtensions/PivotCell.cs` (added) -- cell template with `Create<TCell>` factories, `LiftResult` null-lifting flag.
+- `Source/LinqToDB/LinqExtensions/PivotCells.cs` (added) -- `DynamicObject` + `IReadOnlyDictionary<string,object?>` cell bag, `[DynamicColumnsStore]` `Store`, in-query `Get<T>`/indexer translation notes.
+- `Source/LinqToDB/LinqExtensions/UnpivotNulls.cs` (added) -- `ExcludeNulls`/`IncludeNulls` enum.
+- `Source/LinqToDB/LinqExtensions/LinqExtensions.TableHelpers.cs` (modified) -- XML-doc only: `DatabaseName` provider list now says Access (not the LibRed flavour).
 
 </details>

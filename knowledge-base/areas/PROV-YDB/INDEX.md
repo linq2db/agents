@@ -3,8 +3,8 @@ area: PROV-YDB
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 15/15
 coverage_tier_2: 8/8
 ---
@@ -141,7 +141,7 @@ The rewrite itself now lives in a dedicated visitor, `YdbScalarSubQueryToCteVisi
 - **Interval-difference and temporal-shift lowering (PR #5987).** `CanLowerIntervalDifference => true` with an `ElapsedTicks(SqlIntervalDifferenceExpression)` override: the two temporals are subtracted into a typed `Interval`, cast to `Int64` (microseconds, YDB's finest resolution) and multiplied up to ticks. The subtraction must carry the `Interval` type or the cast reads as an `Int64`->`Int64` no-op and is pruned.
 - `CanLowerIntervalShift => true` with a `LowerTemporalArithmetic(SqlTemporalArithmeticExpression)` override: the tick count (negated when `IsSubtract`) is divided to microseconds, wrapped in `DateTime::IntervalFromMicroseconds`, and added natively to the temporal. A `DateTime`-typed operand is first cast to `Timestamp` (`DataType.DateTime2`), or `Timestamp64` when `IsWide` / `IsWideDateType` detects `Date32`/`DateTime64`/`Timestamp64` (including a `DbType` string starting with those names, and chained shifts via recursion into the inner `SqlTemporalArithmeticExpression`). The sum is cast back to its own type because YQL's `+` result is optional; the builder unwraps that cast where the value cannot be null. This bypasses the `FinestDateUnit` path and the `DateTime::ShiftYears/ShiftMonths` member-translator route for these engine-lowered shifts.
 
-- **Default-date lowering (ConvertDefaultValue).** Override of ConvertDefaultValue(SqlDefaultValueExpression): a default date is lowered narrow (from 1970-01-01, via RaiseDefaultDate) for every mapped type except the wide Date32 and, for a DateTime/DateTimeOffset value only, DateTime64/Timestamp64 (these hold 0001-01-01) -- those fall through to ase.ConvertDefaultValue. For DataType.DateTz a resulting DateTimeOffset constant is re-typed to DateTime and emitted as its .DateTime, because the mapping schema writes a DateTimeOffset for DateTz through LocalDateTime, which would move with the time zone.
+- **Default-date lowering (ConvertDefaultValue).** Override of ConvertDefaultValue(SqlDefaultValueExpression): a default date is lowered narrow (from 1970-01-01, via RaiseDefaultDate) for every mapped type except the wide Date32 and, for a DateTime/DateTimeOffset value only, DateTime64/Timestamp64 (these hold 0001-01-01) -- those fall through to ase.ConvertDefaultValue. For DataType.DateTz a resulting DateTimeOffset constant is re-typed to DateTime and emitted as its .DateTime, because the mapping schema writes a DateTimeOffset for DateTz through LocalDateTime, which would move with the time zone.
 
 ### Member translator (`YdbMemberTranslator`)
 
@@ -233,7 +233,7 @@ Type literal formats:
 
 The provider-specific decimal wire encoding in `YdbProviderAdapter.MakeDecimalFromString` constructs a `YdbValue` from a 128-bit integer (via `Int128` on net8+ or `BigInteger` on earlier targets) built from `Ydb.DecimalType` + `Ydb.Value` protos.
 
-Float/Double infinity literals (BuildFloatLiteral/BuildDoubleLiteral) now test via FloatingPointHelper.IsPositiveInfinity/IsNegativeInfinity instead of the BCL loat./double. methods -- behaviour unchanged (Float('inf'), Float('-inf'), Double('inf'), Double('-inf')).
+Float/Double infinity literals (BuildFloatLiteral/BuildDoubleLiteral) now test via FloatingPointHelper.IsPositiveInfinity/IsNegativeInfinity instead of the BCL loat./double. methods -- behaviour unchanged (Float('inf'), Float('-inf'), Double('inf'), Double('-inf')).
 
 ### Options
 
@@ -245,7 +245,7 @@ Float/Double infinity literals (BuildFloatLiteral/BuildDoubleLiteral) now test v
 
 `YdbTools` (`DataProvider/Ydb/YdbTools.cs:19`) is the static public-API class: `GetDataProvider()`, `CreateDataConnection(string/DbConnection/DbTransaction)`, `ResolveYdb(string/Assembly)`, `ClearAllPools()`, `ClearPool(DbConnection)`. Provider detection uses `ProviderDetectorBase<Fake>.CreateDataProvider<YdbDataProvider>()` (no version enum; single provider instance).
 
-`IYdbSpecificQueryable<T>` and `IYdbSpecificTable<T>` mark provider-specific query chains. `YdbSpecificExtensions.AsYdb<T>` wraps any `ITable<T>` or `IQueryable<T>` into the YDB-specific variant. `YdbHints` exposes `QueryHint`, `UniqueHint`, `DistinctHint` extension methods emitting `--+ hint(...)` YQL comment directives.
+`IYdbSpecificQueryable<T>` and `IYdbSpecificTable<T>` mark provider-specific query chains. Both are now declared with a semicolon body (`public interface IYdbSpecificQueryable<out TSource> : IQueryable<TSource>;`, and `IYdbSpecificTable<out TSource> : ITable<TSource> where TSource : notnull;`) instead of an empty `{ }` block -- no behavioural or API change. `YdbSpecificExtensions.AsYdb<T>` wraps any `ITable<T>` or `IQueryable<T>` into the YDB-specific variant. `YdbHints` exposes `QueryHint`, `UniqueHint`, `DistinctHint` extension methods emitting `--+ hint(...)` YQL comment directives.
 
 ## Key types
 
@@ -267,8 +267,8 @@ Float/Double infinity literals (BuildFloatLiteral/BuildDoubleLiteral) now test v
 | `YdbOptions` | `DataProvider/Ydb/YdbOptions.cs` | Provider options: bulk copy type, decimal notation |
 | `YdbTools` | `DataProvider/Ydb/YdbTools.cs` | Public-surface static factory + pool management |
 | `YdbHints` | `DataProvider/Ydb/YdbHints.cs` | YQL query hints |
-| `IYdbSpecificQueryable<T>` | `DataProvider/Ydb/IYdbSpecificQueryable.cs` | Provider-specific query marker interface |
-| `IYdbSpecificTable<T>` | `DataProvider/Ydb/IYdbSpecificTable.cs` | Provider-specific table marker interface |
+| `IYdbSpecificQueryable<T>` | `DataProvider/Ydb/IYdbSpecificQueryable.cs` | Provider-specific query marker interface (semicolon-body declaration) |
+| `IYdbSpecificTable<T>` | `DataProvider/Ydb/IYdbSpecificTable.cs` | Provider-specific table marker interface (semicolon-body declaration) |
 
 ## Files (Tier 1 / Tier 2)
 
@@ -297,8 +297,8 @@ Float/Double infinity literals (BuildFloatLiteral/BuildDoubleLiteral) now test v
 | File | Notes |
 |---|---|
 | `DataProvider/Ydb/YdbHints.generated.cs` | T4-generated `UniqueHint`/`DistinctHint` overloads |
-| `DataProvider/Ydb/IYdbSpecificQueryable.cs` | Marker interface |
-| `DataProvider/Ydb/IYdbSpecificTable.cs` | Marker interface |
+| `DataProvider/Ydb/IYdbSpecificQueryable.cs` | Marker interface (now semicolon-body) |
+| `DataProvider/Ydb/IYdbSpecificTable.cs` | Marker interface (now semicolon-body) |
 | `DataProvider/Ydb/YdbSpecificExtensions.cs` | `AsYdb<T>` extension methods |
 | `Internal/DataProvider/Ydb/YdbSpecificQueryable.cs` | Internal `DatabaseSpecificQueryable<T>` impl |
 | `Internal/DataProvider/Ydb/YdbSpecificTable.cs` | Internal `DatabaseSpecificTable<T>` impl |
@@ -426,4 +426,8 @@ Float/Double infinity literals (BuildFloatLiteral/BuildDoubleLiteral) now test v
 - `Internal/DataProvider/Ydb/YdbProviderAdapter.cs` -- `GetPrimaryKeys` skips a table dropped between listing and describe (`SchemeError` via `IsSchemeError`).
 - `Internal/DataProvider/Ydb/YdbRetryPolicy.cs` -- `ClientTransportCancelled` added to the Equal Jitter (fast) bucket.
 - `Internal/DataProvider/Ydb/YdbTransientExceptionDetector.cs` -- `ClientTransportCancelled` added to the idempotent-retry code list.
+
+**Read (this run -- delta sha 50e1a763f):**
+- `DataProvider/Ydb/IYdbSpecificQueryable.cs` -- cosmetic only: empty body block replaced by a semicolon-body declaration (`IYdbSpecificQueryable<out TSource> : IQueryable<TSource>;`). No API or behavioural change.
+- `DataProvider/Ydb/IYdbSpecificTable.cs` -- cosmetic only: empty body block replaced by a semicolon-body declaration (`... where TSource : notnull;`). No API or behavioural change.
 </details>

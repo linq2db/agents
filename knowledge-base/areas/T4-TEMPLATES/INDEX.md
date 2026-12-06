@@ -3,8 +3,8 @@ area: T4-TEMPLATES
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 4/4
 coverage_tier_2: 11/11
 ---
@@ -109,7 +109,7 @@ The `T4Model.ttinclude`'s concrete partial classes (`Table`, `Column`, `ForeignK
 | `Source/LinqToDB.Templates/MultipleFiles.ttinclude` | Yes | VS EnvDTE multi-file split |
 | `Source/LinqToDB.Templates/Humanizer.ttinclude` | Yes | Humanizer pluralization delegate swap |
 | `Source/LinqToDB.Templates/PluralizationService.ttinclude` | Yes | EF5-era pluralization alternative |
-| `Source/LinqToDB.Templates/README.md` | Yes | Consumer-facing usage doc; docs link now `articles/t4.html` |
+| `Source/LinqToDB.Templates/README.md` | Yes | Consumer-facing usage doc; docs link now `documentation/t4.html` |
 | `Source/LinqToDB.Templates/EditableObject.ttinclude` | Yes | IEditableObject via `EditableObjectImplementation`; `EditableProperty` subclass; `SetPropertyValueAction` wiring |
 | `Source/LinqToDB.Templates/Equatable.ttinclude` | Yes | IEquatable<T> via `ComparerBuilder`; default filter: PK columns; configurable via `EqualityPropertiesFilter` |
 | `Source/LinqToDB.Templates/NotifyDataErrorInfo.ttinclude` | Yes | Thin shim over `NotifyDataErrorInfoImplementation`; depends on `Validation.ttinclude` |
@@ -153,7 +153,7 @@ Folders populated only while `NuGet/NuGet.csproj` builds (after a packaging proj
 - `NuGet/t4models/linq2db.t4models.csproj` — packaging definition.
 - `NuGet/NuGet.csproj` -- build-support project that stages provider DLLs for the T4 tools folder.
 - `Tests/Tests.T4.Nugets/` — integration tests for the NuGet content layout.
-- [linq2db T4 Models docs](https://linq2db.github.io/articles/t4.html) — external consumer reference (mirrored in `README.md`).
+- [linq2db T4 Models docs](https://linq2db.github.io/documentation/t4.html) — external consumer reference (mirrored in `README.md`).
 
 <details><summary>Coverage</summary>
 
@@ -184,4 +184,8 @@ Read (this run -- delta, 2026-11-11, f90c5bcfb):
 - `NuGet/SapHana/CopyMe.SapHana.tt.txt`: comment notes the native ADO.NET provider needs the SAP HANA client installed.
 - `NuGet/README.md`: `LinqToDBT4SapHanaClientPath` now documented as the `System.Data.Odbc` client folder, native HANA client not bundled.
 - `NuGet/README.T4.md`, `NuGet/README.T4.model.md`, `NuGet/readme.T4.txt`, `Source/LinqToDB.Templates/README.md`: docs links lowercased to `articles/t4.html` and `articles/general/video.html` (and `T4.htm` fixed to `t4.html`).
+
+Read (this run -- delta, 2026-12-06, 50e1a763f):
+- `NuGet/README.T4.md`, `NuGet/README.T4.model.md`, `NuGet/readme.T4.txt`, `Source/LinqToDB.Templates/README.md`: docs links moved from `linq2db.github.io/articles/t4.html` (and `articles/general/video.html`) to `linq2db.github.io/documentation/t4.html` (and `documentation/general/video.html`); doc-site reorganization only, no template change. Tier-2 row and See-also link updated in place.
+- `NuGet/omnisharp.json`: script `defaultTargetFramework` raised from `net8.0` to `net10.0`.
 </details>

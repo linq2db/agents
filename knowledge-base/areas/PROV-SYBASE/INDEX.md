@@ -3,8 +3,8 @@ area: PROV-SYBASE
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 11/11
 coverage_tier_2: 6/6
 ---
@@ -91,7 +91,7 @@ Singletons protected by  (one per driver variant): , .
  checks  string, then  for Managed/Native substrings, then falls back to probing the assembly directory for . If the file exists -> ; otherwise ->  (managed).
 
 
- always re-invokes  -- the  parameter is ignored for .
+`GetDataProvider(options, provider, version)` re-invokes `DetectProvider` but now forwards the caller-supplied `provider` (`Source/LinqToDB/Internal/DataProvider/Sybase/SybaseProviderDetector.cs:45`). `DetectProvider` returns an explicit `SybaseProvider.DataAction` or `Unmanaged` unchanged and only auto-detects (provider name, then configuration-string `Managed` / `Native` substrings, then native-assembly presence) for `AutoDetect`. Previously the parameter was ignored (hard-coded `AutoDetect`), so an explicit client choice could be overridden by detection.
 
 ### SQL builder ()
 
@@ -460,6 +460,9 @@ Tier 3: none identified.
 - Source/LinqToDB/Internal/DataProvider/Sybase/SybaseDataProvider.cs -- new `CreateDmlService()` override returning `SybaseDmlService` (lines 121-124); flags otherwise unchanged.
 - Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlBuilder.cs -- builder-level `CommandCount` / `BuildCommand` truncate-identity logic removed; `BuildTruncateTable` now emits only `TRUNCATE TABLE `; `BuildInsertOrUpdateQuery` still `BuildInsertOrUpdateQueryAsUpdateInsert`; `BuildGetIdentity` still emits `SELECT @@IDENTITY`.
 - Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlExpressionConvertVisitor.cs -- new `ConvertExprExprPredicate` and `VisitInListPredicate` overrides plus `IsTimestamp` helper: `date` operands cast to `datetime` against timestamps. Earlier date shift / default-value logic unchanged (line numbers moved by +52).
+
+**Read (this run -- delta, sha 50e1a763fdf3a4d90d0a3226c225a12e4ed32545):**
+- Source/LinqToDB/Internal/DataProvider/Sybase/SybaseProviderDetector.cs -- `GetDataProvider(options, provider, version)` now calls `DetectProvider(options, provider)` instead of `DetectProvider(options, SybaseProvider.AutoDetect)`, so an explicit `DataAction` or `Unmanaged` client choice is honored. Prior "parameter is ignored" claim corrected in place.
 
 **Tier 3:** none.
 </details>

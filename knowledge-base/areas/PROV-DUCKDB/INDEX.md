@@ -3,8 +3,8 @@ area: PROV-DUCKDB
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 13/13
 coverage_tier_2: 4/4
 ---
@@ -85,6 +85,7 @@ Singleton that loads DuckDB.NET dynamically (Source/LinqToDB/Internal/DataProvid
 - DuckDB-native types: `DuckDBDateOnly`, `DuckDBTimeOnly`, `DuckDBTimestamp`, `DuckDBInterval` -- exposed as Type? properties (DuckDBProviderAdapter.cs:50-53), registered via `SetGetFieldValueReader` in `DuckDBDataProvider` ctor.
 - `CreateAppender(connection, table)`: creates a DuckDB native Appender object used by `DuckDBBulkCopy` for the Appender path.
 - `AppendRow` / `EndRow` / `Flush`: Appender write cycle wrappers.
+- `BuildIntervalLiteral(sb, months, days, microSeconds)` (DuckDBProviderAdapter.cs:~196-232): builds the quoted INTERVAL literal text (cast suffix `::INTERVAL`) for a `DuckDBInterval`. Sign-handling fix: months and days are emitted when non-zero (`!= 0`, previously `> 0`, which dropped negative parts), and the driver exposes microseconds as a `ulong` holding signed two-complement, so it is reinterpreted via `unchecked((long)microSeconds)` before formatting (singular `microsecond` for 1 or -1). All-zero still yields `0 microseconds`. Negative intervals now round-trip into literals instead of being silently dropped.
 
 ### Mapping schema (`DuckDBMappingSchema`)
 
@@ -94,13 +95,14 @@ Singleton that loads DuckDB.NET dynamically (Source/LinqToDB/Internal/DataProvid
 - DuckDB-specific column type annotations (e.g. TIMESTAMP_NS, HUGEINT, UHUGEINT) via `SetDataType`.
 - Scalar string -> BitArray converter using the BitArray(bool[]) ctor.
 - Literal builders (`SetValueToSqlConverter`) for float/double (`BuildFloat` / `BuildDouble`): NaN is emitted as a quoted `NaN` cast, infinities via `FloatingPointHelper.IsPositiveInfinity` / `IsNegativeInfinity` (`LinqToDB.Internal.Common`, replacing the direct `double.` / `float.` BCL calls) as quoted `Infinity` / `-Infinity` casts (DuckDBMappingSchema.cs:60-88). Finite floats are cast to FLOAT explicitly (G9) since DuckDB parses numeric literals as DOUBLE.
+- Time literal builders: `BuildTimeOnly` (DuckDBMappingSchema.cs:~143-160) now derives the fractional second from `value.Ticks % TimeSpan.TicksPerSecond` rather than `value.Microsecond`. Precision above 6 emits the 7-digit tick fraction (previously TimeTZ also forced 7 digits regardless of precision), otherwise the fraction divided by 10 as 6 digits (microseconds). `BuildTimeSpan` (~line 200) INTERVAL fallback for values outside the TIME range: the days part uses `value.Days` (only when non-zero) and a negative value now emits an explicit leading minus before the negated hh:mm:ss (previously the sign was lost on the time part).
 - `Instance` is now lazily created: `static readonly Lazy<MappingSchema> _instance` with `internal static MappingSchema Instance => _instance.Value` (DuckDBMappingSchema.cs:314-316), instead of an eager static initializer, so the schema (which reads `DuckDBProviderAdapter.Instance.MappingSchema`) is built on first use.
 
 ### Bulk copy (`DuckDBBulkCopy`)
 
 `DuckDBBulkCopy` (Source/LinqToDB/Internal/DataProvider/DuckDB/DuckDBBulkCopy.cs) handles two paths dispatched by `DuckDBOptions.BulkCopyType`:
 
-- `BulkCopyType.ProviderSpecific` (= Appender path): uses DuckDB native Appender API for best performance. Auto-falls back to MultipleRows when the table has unmapped columns or identity columns with nextval() defaults (as documented by the XML doc on `DuckDBOptions.BulkCopyType`).
+- `BulkCopyType.ProviderSpecific` (= Appender path): uses DuckDB native Appender API for best performance. Auto-falls back to MultipleRows when the table has unmapped columns or identity columns with nextval() defaults (as documented by the XML doc on `DuckDBOptions.BulkCopyType`). In the Appender value-normalization step (`Append`, DuckDBBulkCopy.cs:~309-315, `SUPPORTS_DATEONLY` only), a `TimeOnly` value for a `DataType.TimeTZ` column is converted to `DateTimeOffset.MinValue + timeOfDay`, since the Appender expects a `DateTimeOffset` for TIMETZ. This sits beside the existing `DateTimeOffset` -> `DateTime` unwrap for `DataType.DateTime`.
 - `BulkCopyType.MultipleRows`: standard parametrized multi-row INSERT.
 - Default `BulkCopyType` is ProviderSpecific (DuckDBOptions.cs).
 ### Schema provider (`DuckDBSchemaProvider`)
@@ -138,8 +140,8 @@ Singleton that loads DuckDB.NET dynamically (Source/LinqToDB/Internal/DataProvid
 | `DuckDBSqlBuilder` | Internal/.../DuckDB/DuckDBSqlBuilder.cs | SQL emitter (incl. parameter debug type names) |
 | `DuckDBSqlOptimizer` | Internal/.../DuckDB/DuckDBSqlOptimizer.cs | Query optimizer |
 | `DuckDBSqlExpressionConvertVisitor` | Internal/.../DuckDB/DuckDBSqlExpressionConvertVisitor.cs | Expression converter: integer divide, interval-difference / interval-shift lowering, window ORDER BY constant policy |
-| `DuckDBProviderAdapter` | Internal/.../DuckDB/DuckDBProviderAdapter.cs | Dynamic-load adapter for DuckDB.NET |
-| `DuckDBMappingSchema` | Internal/.../DuckDB/DuckDBMappingSchema.cs | Type mappings + converters |
+| `DuckDBProviderAdapter` | Internal/.../DuckDB/DuckDBProviderAdapter.cs | Dynamic-load adapter for DuckDB.NET (incl. INTERVAL literal builder) |
+| `DuckDBMappingSchema` | Internal/.../DuckDB/DuckDBMappingSchema.cs | Type mappings + converters + float/time literal builders |
 | `DuckDBBulkCopy` | Internal/.../DuckDB/DuckDBBulkCopy.cs | Appender + multi-row bulk-copy |
 | `DuckDBSchemaProvider` | Internal/.../DuckDB/DuckDBSchemaProvider.cs | Schema introspection |
 | `DuckDBMemberTranslator` | Internal/.../DuckDB/Translation/DuckDBMemberTranslator.cs | LINQ -> SQL date/string/type translation |
@@ -194,6 +196,7 @@ Singleton that loads DuckDB.NET dynamically (Source/LinqToDB/Internal/DataProvid
 - **T4/NuGet DuckDB package skips netfx TFM** (from MEMORY.md): DuckDB.NET has no net462 TFM, so the T4 NuGet package and LINQPad NuGet driver are unsupported. CLI scaffold and LINQPad driver are supported via netstandard2.0.
 - **DuckDB has no version-dialect split in linq2db**: `TranslateNewGuid7Method` emits uuidv7() unconditionally even though it requires DuckDB 1.3.0+; there is no mechanism to gate it on an older DuckDB instance.
 - **Untyped parameters need explicit casts**: DuckDB.NET parameters reach DuckDB untyped, so operator/function overload resolution fails or mis-binds (text parse of culture-formatted DateTime in `date_diff`, plus/minus with interval, DECIMAL arithmetic). The provider patches this per site (`TuneParameters` operand casts, `GetParameterCastType`, `TypeParameter`, the DateTime2 cast in `LowerTemporalArithmetic`) rather than typing parameters centrally; a new function or operator taking a parameter operand may need the same treatment.
+- **Time and interval literal edge cases were sign/precision-fragile**: the 2026-12 delta fixed negative INTERVAL literals (adapter `BuildIntervalLiteral`, mapping-schema `BuildTimeSpan`), sub-second TIME fractions (`BuildTimeOnly` via ticks) and Appender TimeOnly -> TIMETZ. New temporal literal or bulk-copy paths should be checked for negative values and 7-digit tick precision.
 
 ## See also
 
@@ -225,9 +228,9 @@ Singleton that loads DuckDB.NET dynamically (Source/LinqToDB/Internal/DataProvid
 - Source/LinqToDB/Internal/DataProvider/DuckDB/Translation/DuckDBMemberTranslator.cs -- No structural changes; withoutSeparator path and AggregateFunctionBuilder pattern confirmed accurate per prior delta.
 
 **Read (prior delta run, 2026-07-05):**
-- Source/LinqToDB/Internal/DataProvider/DuckDB/DuckDBDataProvider.cs -- Added `SqlProviderFlags.IsDistinctOnSupported = true` (line 40), pairing with the SQL builder's new `BuildDistinctModifier` for DISTINCT ON support.
+- Source/LinqToDB/Internal/DataProvider/DuckDB/DuckDBDataProvider.cs -- Added `SqlProviderFlags.IsDistinctOnSupported = true` (line 40), pairing with the SQL builder new `BuildDistinctModifier` for DISTINCT ON support.
 - Source/LinqToDB/Internal/DataProvider/DuckDB/DuckDBSqlBuilder.cs -- Added `GetWindowNullsPlacement` override (AfterLastArgument, lines 40-43) for IGNORE NULLS placement on LAG/NTH_VALUE etc.; added `BuildDistinctModifier` override (lines 45-49) emitting DISTINCT plus `BuildDistinctOnExpressions` for DISTINCT ON support.
-- Source/LinqToDB/Internal/DataProvider/DuckDB/Translation/DuckDBMemberTranslator.cs -- Added `DuckDBWindowFunctionsMemberTranslator` nested class (lines 21-40) enabling the full window-function capability set (IGNORE NULLS treatment, window FILTER, aggregate DISTINCT, ordered-set FILTER, variance/correlation/regression/median); added `TranslateNewGuid7Method` -> uuidv7() (lines 48-54); changed `TranslateServerNow`/`TranslateNow`/`TranslateZonedNow`/`TranslateZonedUtcNow` from bare-keyword forms to function-call forms (now(), current_localtimestamp()) to fix ON CONFLICT DO UPDATE SET binder misparsing the bare keyword as a column reference; `TranslateStringJoin`'s `BuildAggregateNullsOrderBy` call now sources NullsDefaultOrdering from `translationContext.ProviderFlags.DefaultNullsOrdering` instead of a hardcoded literal.
+- Source/LinqToDB/Internal/DataProvider/DuckDB/Translation/DuckDBMemberTranslator.cs -- Added `DuckDBWindowFunctionsMemberTranslator` nested class (lines 21-40) enabling the full window-function capability set (IGNORE NULLS treatment, window FILTER, aggregate DISTINCT, ordered-set FILTER, variance/correlation/regression/median); added `TranslateNewGuid7Method` -> uuidv7() (lines 48-54); changed `TranslateServerNow`/`TranslateNow`/`TranslateZonedNow`/`TranslateZonedUtcNow` from bare-keyword forms to function-call forms (now(), current_localtimestamp()) to fix ON CONFLICT DO UPDATE SET binder misparsing the bare keyword as a column reference; `TranslateStringJoin` `BuildAggregateNullsOrderBy` call now sources NullsDefaultOrdering from `translationContext.ProviderFlags.DefaultNullsOrdering` instead of a hardcoded literal.
 
 **Read (prior delta run, 2026-10-09):**
 - Source/LinqToDB/Internal/DataProvider/DuckDB/DuckDBDataProvider.cs -- Added `SqlProviderFlags.IsUpdateOutputRowsSupported = true` (line 42, RETURNING).
@@ -239,7 +242,12 @@ Singleton that loads DuckDB.NET dynamically (Source/LinqToDB/Internal/DataProvid
 **Read (prior delta run, 2026-11-11, earlier pass):**
 - Source/LinqToDB/Internal/DataProvider/DuckDB/DuckDBMappingSchema.cs -- float/double infinity checks routed through `FloatingPointHelper` (new `using LinqToDB.Internal.Common`), `Instance` made lazy (`Lazy<MappingSchema>`); no change to emitted SQL literals.
 
-**Read (this run -- delta):**
+**Read (prior delta run, 2026-11-11, later pass):**
 - Source/LinqToDB/Internal/DataProvider/DuckDB/DuckDBSqlBuilder.cs -- re-read in full. New `GetProviderTypeName` override (lines 351-377) mapping `DbType` to DuckDB type names for the parameter debug/DECLARE output (#6198), `PrintParameterName` (lines 344-349) documented; all line citations in the SQL-builder subsystem and Known issues shifted by roughly +14 (class decl now line 20, `ConcatStyle` 36, `BuildDataTypeFromDataType` 63-125, `Convert` 132-174, create-table 203-235, `BuildTruncateTableStatement` 387-430, `GetParameterCastType` 440-443, `GetIdentitySequenceName` 449) and updated in place. No behavioral change to existing overrides.
+
+**Read (this run -- delta):**
+- Source/LinqToDB/Internal/DataProvider/DuckDB/DuckDBBulkCopy.cs -- `Append` (under `SUPPORTS_DATEONLY`): new branch converting a `TimeOnly` value to `DateTimeOffset.MinValue + to.ToTimeSpan()` when the column type is `DataType.TimeTZ`.
+- Source/LinqToDB/Internal/DataProvider/DuckDB/DuckDBMappingSchema.cs -- `BuildTimeOnly` fraction now computed from ticks (7-digit when precision above 6, else microsecond 6-digit, TimeTZ no longer forces 7 digits); `BuildTimeSpan` INTERVAL fallback uses `value.Days` and emits an explicit leading minus for negative time parts.
+- Source/LinqToDB/Internal/DataProvider/DuckDB/DuckDBProviderAdapter.cs -- `BuildIntervalLiteral`: months/days emitted when `!= 0` (was `> 0`), microseconds reinterpreted as signed long (`unchecked((long)microSeconds)`), singular unit for 1 or -1.
 
 </details>

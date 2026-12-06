@@ -3,8 +3,8 @@ area: METADATA
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-05-03
-last_verified_sha: d8650bb481e953a6c8a2238016bbc1994f3e0d9e
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 9/9
 coverage_tier_2: 11/11
 ---
@@ -169,4 +169,7 @@ These two sub-systems share a namespace root but have no runtime dependency on e
   - Source/LinqToDB/SchemaProvider/ProcedureSchema.cs
   - Source/LinqToDB/SchemaProvider/TableInfo.cs
 - Tier 3 (skipped, logged): 0
+
+Read (this run -- delta):
+  - Source/LinqToDB/SchemaProvider/GetSchemaOptions.cs -- XML doc-comment only (`<c>false</c>` -> `<see langword="false"/>` on `GenerateChar1AsString` and `LoadTable`), no API or behavior change
 </details>

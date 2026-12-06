@@ -3,8 +3,8 @@ area: PROV-MYSQL
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 11/11
 coverage_tier_2: 22/22
 ---
@@ -162,7 +162,7 @@ MySqlSqlOptimizer (Source/LinqToDB/Internal/DataProvider/MySql/MySqlSqlOptimizer
 - RequiresCastingNullValueForSetOperations = true
 - CreateConvertVisitor returns MySqlSqlExpressionConvertVisitor
 - TransformStatement applies two post-base transforms:
-  - CorrectMySqlUpdate -- MySQL forbids referencing the UPDATE target table in a subquery within the same statement. Any non-target SqlTable node that refers to the same table is wrapped in a sub-select (new SelectQuery { DoNotRemove = true }). Also calls SqlQueryColumnNestingCorrector if changes were made. SKIP in UPDATE throws LinqToDBException with ErrorHelper.MySql.Error_SkipInUpdate.
+  - CorrectMySqlUpdate -- MySQL forbids referencing the UPDATE target table in a subquery within the same statement. Any non-target SqlTable node that refers to the same table is wrapped in a sub-select (new SelectQuery { DoNotRemove = true }). Also calls SqlQueryColumnNestingCorrector if changes were made. SKIP in UPDATE throws LinqToDBException with ErrorHelper.MySql.Error_SkipInUpdate. (delta 50e1a763f: the only change in MySqlSqlOptimizer.cs is a code comment -- the cross-reference test name moved from UpdateIssue319Regression to UpdateWithCountSubqueryAndLazyValue. No behavior change.)
   - PrepareDelete -- when the DELETE has a single unjoined table and no SKIP/TAKE, sets Alias = '$' to produce a table alias; MySQL DELETE syntax requires the alias form in multi-table cases.
 
 MariaDBSqlOptimizer (Source/LinqToDB/Internal/DataProvider/MySql/MariaDBSqlOptimizer.cs, delta 05150894e -- new file) extends MySqlSqlOptimizer. Its sole override, CreateConvertVisitor, returns MariaDBSqlExpressionConvertVisitor. Chosen by MySqlDataProvider only for MySqlVersion.MariaDB10 (see Product/version matrix). It is a subclass rather than a version argument to MySqlSqlOptimizer because a remote data context builds its optimizer reflectively and accepts only a (SqlProviderFlags) or (SqlProviderFlags, DataOptions) constructor, so a version parameter would make the type unconstructible over a LinqService connection (code remark on the class).
@@ -280,7 +280,7 @@ MariaDBMemberTranslator (Source/LinqToDB/Internal/DataProvider/MySql/Translation
 
 **MySqlSpecificExtensions**: AsMySql<T>() wrapping ITable<T> / IQueryable<T> to IMySqlSpecificTable<T> / IMySqlSpecificQueryable<T>.
 
-**IMySqlSpecificTable<T>, IMySqlSpecificQueryable<T>, IMySqlExtensions**: marker interfaces enabling MySQL-specific extension method dispatch.
+**IMySqlSpecificTable<T>, IMySqlSpecificQueryable<T>, IMySqlExtensions**: marker interfaces enabling MySQL-specific extension method dispatch. (delta 50e1a763f: all three are now declared body-less -- `public interface IMySqlExtensions;`, `IMySqlSpecificQueryable<out TSource> : IQueryable<TSource>;`, `IMySqlSpecificTable<out TSource> : ITable<TSource> where TSource : notnull;` -- instead of an empty `{ }` body. Syntactic only, public surface unchanged.)
 
 ### Parameter and type mapping quirks
 
@@ -365,9 +365,9 @@ SetParameterType (MySqlDataProvider.cs:194--227):
 | DataProvider/MySql/MySqlHints.generated.cs | Generated per-hint typed methods |
 | DataProvider/MySql/MySqlExtensions.cs | Full-text search extensions |
 | DataProvider/MySql/MySqlSpecificExtensions.cs | AsMySql() adapter |
-| DataProvider/MySql/IMySqlExtensions.cs | Marker interface |
-| DataProvider/MySql/IMySqlSpecificQueryable.cs | Marker interface |
-| DataProvider/MySql/IMySqlSpecificTable.cs | Marker interface |
+| DataProvider/MySql/IMySqlExtensions.cs | Marker interface (body-less declaration, delta 50e1a763f) |
+| DataProvider/MySql/IMySqlSpecificQueryable.cs | Marker interface (body-less declaration, delta 50e1a763f) |
+| DataProvider/MySql/IMySqlSpecificTable.cs | Marker interface (body-less declaration, delta 50e1a763f) |
 | DataProvider/MySql/MySqlFactory.cs | XML-config factory |
 
 ### Tier 3
@@ -461,5 +461,13 @@ Read (this run -- delta):
 - Internal/DataProvider/MySql/MySqlDataProvider.cs (M): added IsMultiStatementBatchSupported/IsMultipleResultSetsSupported = true and MaxCombinedCommandLength = 1_000_000. Added CreateDmlService override returning MySqlDmlService.
 - Internal/DataProvider/MySql/MySqlProviderAdapter.cs (M): reader-method probes switched from GetMethod to GetPublicInstanceMethodEx. No flag change.
 - Internal/DataProvider/MySql/MySqlSqlBuilder.cs (M): removed CommandCount and BuildCommand (identity now in MySqlDmlService). BuildOffsetLimit reads Select.TakeValue/SkipValue instead of SqlOptimizer.ConvertSkipTake. BuildInsertOrUpdateQuery drops ConvertElement on update expressions. Upsert emission itself remains in the builder.
+
+Delta run 2026-12-06 (SHA 50e1a763f): four modified files, all syntactic or comment-only (diff taken against prior last_verified_sha 1732302e2). Tier-1 11/11 and Tier-2 22/22 unchanged -- no files added or removed.
+
+Read (this run -- delta):
+- DataProvider/MySql/IMySqlExtensions.cs (M): empty marker interface body `{ }` replaced by body-less `public interface IMySqlExtensions;`. No API change.
+- DataProvider/MySql/IMySqlSpecificQueryable.cs (M): `IMySqlSpecificQueryable<out TSource> : IQueryable<TSource>` now body-less. No API change.
+- DataProvider/MySql/IMySqlSpecificTable.cs (M): `IMySqlSpecificTable<out TSource> : ITable<TSource> where TSource : notnull` now body-less. No API change.
+- Internal/DataProvider/MySql/MySqlSqlOptimizer.cs (M): comment-only change in CorrectMySqlUpdate -- the referenced regression test name changed from UpdateIssue319Regression to UpdateWithCountSubqueryAndLazyValue. No logic change.
 
 </details>

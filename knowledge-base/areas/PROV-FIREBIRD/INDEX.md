@@ -3,8 +3,8 @@ area: PROV-FIREBIRD
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 11/11
 coverage_tier_2: 14/14
 ---
@@ -29,7 +29,7 @@ Options record: `FirebirdOptions` (`Source/LinqToDB/DataProvider/Firebird/Firebi
 - `IdentifierQuoteMode` (default `Auto`) -- drives identifier quoting throughout `FirebirdSqlBuilder`.
 - `IsLiteralEncodingSupported` (default `true`) -- enables UTF-8 hex-escape literals for non-ASCII strings.
 
-Extension surface: `FirebirdExtensions` / `IFirebirdExtensions` (`Source/LinqToDB/DataProvider/Firebird/FirebirdExtensions.cs`, `IFirebirdExtensions.cs`) -- marker interface + one SQL extension method `UuidToChar` mapping to `UUID_TO_CHAR({guid})`.
+Extension surface: `FirebirdExtensions` / `IFirebirdExtensions` (`Source/LinqToDB/DataProvider/Firebird/FirebirdExtensions.cs`, `IFirebirdExtensions.cs`) -- marker interface (now declared with a semicolon body, `public interface IFirebirdExtensions;`, no members) + one SQL extension method `UuidToChar` mapping to `UUID_TO_CHAR({guid})`.
 
 Factory: `FirebirdFactory` (`Source/LinqToDB/DataProvider/Firebird/FirebirdFactory.cs`) -- `DataProviderFactoryBase` impl; reads `"version"` attribute from config and dispatches to `FirebirdTools.GetDataProvider`.
 
@@ -177,7 +177,7 @@ BasicSqlOptimizer
 
 `FirebirdSqlOptimizer` (`Source/LinqToDB/Internal/DataProvider/Firebird/FirebirdSqlOptimizer.cs`):
 - `TransformStatement`: rewrites DELETE/UPDATE via `GetAlternativeDelete` / `GetAlternativeUpdate` (Firebird does not support `DELETE/UPDATE ... FROM`; uses subquery form).
-- `FinalizeStatement`: calls `WrapParameters` -- wraps parameters in `CAST()` across select columns, UPDATE sets, INSERT/UPDATE merge, output, function parameters, and binary expressions. This is required because Firebird does not infer parameter types from context reliably (`FirebirdSqlOptimizer.cs:81-109`).
+- `FinalizeStatement`: calls `WrapParameters` -- wraps parameters in `CAST()` across select columns, UPDATE sets, INSERT/UPDATE merge, output, function parameters, and binary expressions. This is required because Firebird does not infer parameter types from context reliably (`FirebirdSqlOptimizer.cs:81-109`). The in-code comments now name the regression tests by descriptive name: `ParameterTests.UpdateByteColumnWithNegativeVariableOffset` (binary-expression CAST case, formerly `Issue4963`) -- comment-only change, no behavior change.
 - `IsParameterDependedElement`: LIKE predicates with non-literal operands are parameter-depended; SearchString predicates are not (they use Firebird-specific functions).
 - `CreateConvertVisitor` (v25): `FirebirdSqlExpressionConvertVisitor`.
 
@@ -367,7 +367,7 @@ LockedMappingSchema("Firebird") -- FirebirdMappingSchema (base, shared)
 
 ## Known issues / debt
 
-1. `FirebirdSqlOptimizer.cs:8-9` -- TODO: implement recursive CTE outer-join optimization. Firebird disallows a recursive CTE reference in an outer join (`A recursive reference cannot participate in an outer join`); the optimizer falls back to CROSS JOIN which fails for some test cases (`Issue3360_TypeByOtherQuery_AllProviders`).
+1. `FirebirdSqlOptimizer.cs:8-9` -- TODO: implement recursive CTE outer-join optimization. Firebird disallows a recursive CTE reference in an outer join (`A recursive reference cannot participate in an outer join`); the optimizer falls back to CROSS JOIN which fails for some test cases (the in-code comment now names `CteTests.RecursiveCteLiteralTypedByAnchorColumnAllProviders`, formerly `Issue3360_TypeByOtherQuery_AllProviders`).
 2. ~~`FirebirdSqlExpressionConvertVisitor.cs` -- code duplication: `GuidMemberTranslator.TranslateGuildToString` logic duplicated in `ConvertConversion`.~~ **RESOLVED** -- `ConvertConversion` now calls `FirebirdMemberTranslator.TranslateGuidToString` (public static helper); duplication eliminated.
 3. ~~`FirebirdSqlBuilder.cs` -- TODO: "We should avoid such tricks, proper TypeMapping required" in `BuildParameter` where `DataType.Undefined` is resolved via `MappingSchema.GetDataType`.~~ **RESOLVED** -- the `BuildParameter` override was replaced by `GetParameterCastType` => `GetValueBasedParameterCastType(parameter)` (shared base helper); the in-class trick no longer exists in `FirebirdSqlBuilder`.
 4. ~~`FirebirdSqlBuilder.cs` -- TODO: "temporary guard against cast to unknown type (Variant)" in `BuildParameter`.~~ **RESOLVED** -- removed together with the `BuildParameter` override (see #3); any equivalent guard now lives in the shared base helper.
@@ -387,7 +387,7 @@ LockedMappingSchema("Firebird") -- FirebirdMappingSchema (base, shared)
 |---|---|
 | `Internal/DataProvider/Firebird/FirebirdDataProvider.cs` | Abstract base + 4 concrete version providers; `SqlProviderFlags` (incl. `IsInsertOrUpdateWithPredicateSupported`/`IsUpsertMergeWithPredicateSupported`, and new `IsUpdateOutputRowsSupported` = v5+), BulkCopy dispatch, parameter type mapping, 4-way `CreateMemberTranslator` dispatch |
 | `Internal/DataProvider/Firebird/FirebirdSqlBuilder.cs` | v25 SQL builder base; pagination, DDL, identifier quoting, type mapping, CAST wrapping (now via `GetParameterCastType` => `GetValueBasedParameterCastType`); `ConcatStyle=Pipes` (PR #5504) |
-| `Internal/DataProvider/Firebird/FirebirdSqlOptimizer.cs` | Statement rewriter; WrapParameters; DELETE/UPDATE alternative form |
+| `Internal/DataProvider/Firebird/FirebirdSqlOptimizer.cs` | Statement rewriter; WrapParameters; DELETE/UPDATE alternative form; in-code comments reference regression tests by descriptive name (comment-only change) |
 | `DataProvider/Firebird/FirebirdTools.cs` | Public registration / factory entry point; XML-documented; new scoped `ClearPool(DbConnection)` / `ClearPool(string)` |
 | `DataProvider/Firebird/FirebirdVersion.cs` | Version enum (AutoDetect, v25, v3, v4, v5) |
 | `DataProvider/Firebird/FirebirdOptions.cs` | Provider options record (BulkCopyType, IdentifierQuoteMode, IsLiteralEncodingSupported) |
@@ -409,13 +409,13 @@ LockedMappingSchema("Firebird") -- FirebirdMappingSchema (base, shared)
 | `Internal/DataProvider/Firebird/FirebirdSqlExpressionConvertVisitor.cs` | Bitwise ops, string ops, CONTAINING/STARTING WITH, Guid conversions delegated to `FirebirdMemberTranslator.TranslateGuidToString`, CAST normalization; `ConcatRequiresExplicitStringCast=false` (PR #5504); interval difference/shift lowering via `DateDiff`/`DateAdd` (`ElapsedTicks`, `LowerTemporalArithmetic`, `IntervalResolution=Millisecond`) |
 | `Internal/DataProvider/Firebird/Firebird3SqlExpressionConvertVisitor.cs` | v3 BOOLEAN-aware bool predicate handling; `IntervalResolution=Tick` |
 | `Internal/DataProvider/Firebird/Translation/FirebirdMemberTranslator.cs` | Date/string/Guid member translations; `LIST` aggregate; `Gen_Uuid`; `DateAdd` non-parameter constraint; `TranslateNow` returns null; `TrimStart`/`TrimEnd` (PR #5515); `TranslateStringJoin` withoutSeparator (PR #5504); `TranslateGuidToString` public static (Guid->string deduplication); nested `FirebirdWindowFunctionsMemberTranslator` / `Firebird25WindowFunctionsMemberTranslator` window-capability classes |
-| `Internal/DataProvider/Firebird/Translation/Firebird25MemberTranslator.cs` | v25 member translator; overrides `CreateWindowFunctionsMemberTranslator` -> `Firebird25WindowFunctionsMemberTranslator` (disables window functions, matching v25's `SqlProviderFlags`) |
-| `Internal/DataProvider/Firebird/Translation/Firebird4MemberTranslator.cs` | v4 Now/UtcNow/ZonedUtcNow translations via `CURRENT_TIMESTAMP AT TIME ZONE 'UTC'` [added PR #5467]; nested `Firebird4WindowFunctionsMemberTranslator` adds FrameRows/FrameRange/PercentRank/CumeDist/NTile |
+| `Internal/DataProvider/Firebird/Translation/Firebird25MemberTranslator.cs` | v25 member translator; overrides `CreateWindowFunctionsMemberTranslator` -> `Firebird25WindowFunctionsMemberTranslator` (disables window functions, matching the v25 `SqlProviderFlags`) |
+| `Internal/DataProvider/Firebird/Translation/Firebird4MemberTranslator.cs` | v4 Now/UtcNow/ZonedUtcNow translations via `CURRENT_TIMESTAMP AT TIME ZONE` UTC [added PR #5467]; nested `Firebird4WindowFunctionsMemberTranslator` adds FrameRows/FrameRange/PercentRank/CumeDist/NTile |
 | `Internal/DataProvider/Firebird/Translation/Firebird5MemberTranslator.cs` | Native `QUARTER` extract; `LIST DISTINCT` support; extends `Firebird4MemberTranslator`; nested `Firebird5WindowFunctionsMemberTranslator` inherits v4 window set unchanged |
 | `Internal/DataProvider/Firebird/FirebirdSchemaProvider.cs` | Schema via ADO.NET GetSchema + direct RDB$ queries; `CreateTypeName` type-code mapping |
 | `DataProvider/Firebird/FirebirdExtensions.cs` | `UuidToChar` SQL extension method |
 | `DataProvider/Firebird/FirebirdFactory.cs` | Config-based factory (reads `version` attribute) |
-| `DataProvider/Firebird/IFirebirdExtensions.cs` | Marker interface for Firebird SQL extensions |
+| `DataProvider/Firebird/IFirebirdExtensions.cs` | Marker interface for Firebird SQL extensions (semicolon-bodied empty interface declaration) |
 
 ## Inbound / outbound dependencies
 
@@ -488,5 +488,9 @@ Read (this run -- delta, f90c5bcfb):
 
 Read (this run -- citation repair):
 - Citation repair (2026-11-11): re-checked every `Source/...` path:line citation in the body and the prior Coverage bullets against the working tree at f90c5bcfb. Re-anchored after line drift in `FirebirdSqlBuilder.cs` (`CteFirst => false` at :24, identifier upper-casing at :318-321 and :455-458 replacing the stale :359-362, `IsValidIdentifier` :215-226, select/pagination :46-105, identity :116-134, `BuildDataTypeFromDataType` :136-205, DDL :279-575, `BuildObjectName` :351-367, `NullCharSize` :607-608, which replaces the stale :658-662), `FirebirdDataProvider.cs` (:20-23, :33-67, :59-65, :105-114, :123-138, :162-191), `FirebirdSqlOptimizer.cs` (:81-109), `FirebirdSqlExpressionConvertVisitor.cs` (:17, :270), `FirebirdMemberTranslator.cs` (:237-244, :272-281, :283-362), `FirebirdMappingSchema.cs` (:55-83, :102-141, :151-167), `FirebirdProviderDetector.cs` (:82-101), `FirebirdSchemaProvider.cs` (:327-355, :423). Struck-through resolved items 2-4 lost their line numbers because the code no longer exists. Unchanged and re-verified: `FirebirdSqlBuilder.cs:26`, `FirebirdSqlOptimizer.cs:8-9`, `FirebirdBulkCopy.cs:55`, `FirebirdMemberTranslator.cs:246-249`/`:252`/`:261-270`/`:396-407`/`:417-442`, `Firebird25MemberTranslator.cs:8-11`, `Firebird4MemberTranslator.cs:16-19`/`:44-52`, `Firebird5MemberTranslator.cs:89-97`. No behavioural claim changed.
+
+Read (this run -- delta, 50e1a763f):
+- `Source/LinqToDB/DataProvider/Firebird/IFirebirdExtensions.cs` -- empty marker interface rewritten from `{ }` body to a semicolon-bodied declaration (`public interface IFirebirdExtensions;`); no API change
+- `Source/LinqToDB/Internal/DataProvider/Firebird/FirebirdSqlOptimizer.cs` -- comment-only: two in-code test references renamed (`Issue3360_TypeByOtherQuery_AllProviders` -> `CteTests.RecursiveCteLiteralTypedByAnchorColumnAllProviders` in the recursive-CTE outer-join TODO; `Issue4963` -> `ParameterTests.UpdateByteColumnWithNegativeVariableOffset` in the `WrapParameters` binary-expression note); no behavior change, line numbers unchanged
 
 </details>

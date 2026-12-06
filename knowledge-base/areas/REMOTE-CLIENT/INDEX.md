@@ -3,8 +3,8 @@ area: REMOTE-CLIENT
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 9/9
 coverage_tier_2: 4/4
 ---
@@ -29,7 +29,7 @@ In-tree contracts and base implementations for the linq2db remote-execution faci
 
 `RemoteClientTag` (`string?`) passes an arbitrary tag from the client through `DataConnection.Tag` on the server for diagnostics.
 
-`ILinqService<T>` (`Source/LinqToDB/Remote/ILinqService{T}.cs`) is a typed marker -- extends `ILinqService` with a `where T : IDataContext` constraint and no additional members.
+`ILinqService<T>` (`Source/LinqToDB/Remote/ILinqService{T}.cs`) is a typed marker -- extends `ILinqService` with a `where T : IDataContext` constraint and no additional members (declared with a semicolon body, no braces).
 
 ### Default server implementations
 
@@ -37,10 +37,11 @@ In-tree contracts and base implementations for the linq2db remote-execution faci
 
 - **Context creation.** `CreateDataContext(string? configuration)` (virtual, `:64`) constructs a `DataConnection`, applies `RemoteClientTag`, optionally overlays `MappingSchema`.
 - **Policy guard.** `ValidateQuery(LinqServiceQuery query)` (virtual, `:73`) throws `LinqToDBException` if `AllowUpdates == false` and the statement is not a `SELECT`.
-- **Deserialization.** Each handler deserializes the wire payload via `LinqServiceSerializer.Deserialize` (see [INTERNAL-API](../INTERNAL-API/INDEX.md)) into a `LinqServiceQuery`, executes against a fresh `DataConnection`, re-serializes. The mapping schema passed to the deserializer is the created context's own `db.MappingSchema` (`:114`, `:146`, `:209`, `:244--245`), no longer the service-level `MappingSchema ?? SerializationMappingSchema` fallback -- so a schema supplied by a `CreateDataContext` override (e.g. via `IDataContextFactory<T>`) is honoured when resolving types on the wire.
-- **Batch execution.** `ExecuteBatchAsync` deserializes a string array (`LinqServiceSerializer.DeserializeStringArray`), validates each, runs them in a single transaction, returns the byte-count of the raw input string as a sentinel (`:266`).
+- **Deserialization.** Each handler deserializes the wire payload via `LinqServiceSerializer.Deserialize` (see [INTERNAL-API](../INTERNAL-API/INDEX.md)) into a `LinqServiceQuery`, executes against a fresh `DataConnection`, re-serializes. The mapping schema passed to the deserializer is the created context's own `db.MappingSchema` (`:114`, `:146`, `:209`, `:263--264`), no longer the service-level `MappingSchema ?? SerializationMappingSchema` fallback -- so a schema supplied by a `CreateDataContext` override (e.g. via `IDataContextFactory<T>`) is honoured when resolving types on the wire.
+- **Batch execution.** `ExecuteBatchAsync` deserializes a string array (`LinqServiceSerializer.DeserializeStringArray`), validates each, runs them in a single transaction, returns the byte-count of the raw input string as a sentinel (`:285`).
 - **Scalar serialization.** `ProcessScalar` wraps a raw scalar in a single-row `LinqServiceResult` (`:172--197`).
-- **Data reader materialization.** `ProcessDataReaderWrapper` handles column-type inference for enums/value converters from `SelectQuery.Columns` or DML `Output.OutputColumns` (`:277--388`).
+- **Data reader materialization.** `ProcessDataReaderWrapper` (`:317`) handles column-type inference for enums/value converters from `SelectQuery.Columns` or DML `Output.OutputColumns`. It now takes the call's `CancellationToken` and calls `cancellationToken.ThrowIfCancellationRequested()` once per row in its synchronous `Read()` loop -- the only point where a cancelled call stops reading a large result.
+- **Cancellation handling in `ExecuteReaderAsync`.** If `ProcessDataReaderWrapper` throws and the token is cancelled (`IsCancelled`, `:297`, a wrapper over `IsCancellationRequested` with an `RS0030` suppression), `CancelCommand(rd)` (`:304`) calls `rd.Command?.Cancel()` (best effort, exceptions swallowed) before rethrowing, so providers that otherwise drain the remaining rows on reader dispose stop first. In the outer `catch`, after `HandleException`, any non-`OperationCanceledException` raised while the token is cancelled is rewrapped as `OperationCanceledException(message, inner, token)` -- e.g. MySqlConnector kills the query and the next `Read` fails with "Query execution was interrupted", which must surface as a cancellation.
 
 `LinqService<T>` (`Source/LinqToDB/Remote/LinqService{T}.cs`) extends `LinqService` with a typed factory: `CreateDataContext` delegates to an injected `IDataContextFactory<T>`, throwing `LinqToDBException` if the context is not a `DataConnection`.
 
@@ -62,6 +63,8 @@ In-tree contracts and base implementations for the linq2db remote-execution faci
 
 **Client ownership.** `protected virtual bool OwnsClient => true` (`RemoteDataContextBase.cs:314`) tells the base whether the `ILinqService` returned by the abstract `GetClient()` belongs to the caller. When `true` (default), the client is disposed after bootstrap (`:291`), after `CommitBatchAsync` (`:591`) and when a `QueryRunner` is disposed. A transport that hands out one shared client overrides it to `false` so a single query cannot dispose the client shared by every other query.
 
+**Configuration ID.** `IConfigurationID.ConfigurationID` (`:332--336`) is built from the mapping-schema ID, `Options`, the context `GetType()` and, now, `.AddTranslationInterceptors(this)` (`:335`), so translation interceptors are part of the ID. `AddInterceptor` / `RemoveInterceptor` in `RemoteDataContextBase.Interceptors.cs` reset `_configurationID = null` when `interceptor.IsTranslationInterceptor()` (`RemoteDataContextBase.Interceptors.cs`, see the Interceptors section). `UseOptions` / `UseMappingSchema` scopes no longer restore the previously captured ID on disposal -- they reset it to `null` (`:790`, via `SetMappingSchema` for the schema scope) because an interceptor added or removed inside the scope changes it.
+
 **Service provider.** Implements `IInfrastructure<IServiceProvider>` (`:83--104`) via double-checked lock (`Lock _guard`, `:81`, `System.Threading.Lock`). The backing field is lazily initialized via `InitServiceProvider` (`:69--79`), populating a `SimpleServiceProvider` with the `IMemberTranslator`, `IMemberConverter`, and (if present) `IDmlService` from the resolved `ConfigurationInfo`. The `QueryRunner` reads this provider back (`GetSqlTextImpl`) to obtain `IDmlService`.
 
 **Remote wrapper types.** Three nested sealed classes wrap server-resolved service types with per-type `MemoryCache`-based caches, each keyed by the resolved `Type` and bound to `Common.Configuration.Linq.CacheSlidingExpiration`:
@@ -78,11 +81,11 @@ All three are instantiated via `ActivatorExt.CreateInstance<T>(resolvedType)` an
 
 **Batch mode.** `BeginBatch()` / `CommitBatchAsync()` (`:550--586`) accumulate serialized query strings in `_queryBatch` and flush via `ExecuteBatchAsync`. `QueryRunner.ExecuteNonQueryAsync` short-circuits into the batch queue (`.QueryRunner.cs:277`). The flush disposes the client only when `OwnsClient` is true (`:591`).
 
-**Scoped options / schema override.** `UseOptions(Func<DataOptions,DataOptions>)` (`:761`) and `UseMappingSchema(MappingSchema)` (`:786`) return `IDisposable?` tokens restoring prior state on disposal.
+**Scoped options / schema override.** `UseOptions(Func<DataOptions,DataOptions>)` (`:773`) and `UseMappingSchema(MappingSchema)` (`:797`) return `IDisposable?` tokens restoring prior state on disposal (the cached configuration ID is not part of the restored state -- it is reset to `null`).
 
 **Disposal.** `Dispose` / `DisposeAsync` fire `IDataContextInterceptor.OnClosing/OnClosed` (`:638--650`) then set `Disposed = true`. `ThrowOnDisposed()` guards every public member. `DisposeClient` / `DisposeClientAsync` (`:588--602`) prefer `IAsyncDisposable` in the async path, the reverse in sync.
 
-**Obsolete API.** `ConfigurationString` setter (`:51`) and `MappingSchema` setter (`:346`) are `[Obsolete("...v7")]`, wired through `ConfigurationApplier` (`:653`).
+**Obsolete API.** `ConfigurationString` setter (`:51`) and `MappingSchema` setter (`:346`) are `[Obsolete("...v7")]`, wired through `ConfigurationApplier` (`:653`). The `ConnectionOptions` reapply guard in `ConfigurationApplier.Apply` throws `LinqToDBException` for changed non-reapplyable options (`ConfigurationString`, `ConnectionString`, `ProviderName`, `DbConnection`, `DbTransaction`, `DisposeConnection`, `DataProvider`, `ConnectionFactory`, `DataProviderFactory`, `OnEntityDescriptorCreated`); the messages now close the quote around the option name (`Option 'X' cannot be changed ...`).
 
 ### QueryRunner (partial)
 
@@ -107,7 +110,7 @@ The old `isAlreadyOptimizedAndConverted : true` argument and the per-`CommandCou
 
 ### Interceptors (partial)
 
-`RemoteDataContextBase.Interceptors.cs` declares six `IInterceptable<T>` slots (`:7--22`). The inline comment (`:15`) notes remote support is limited: only `IDataContextInterceptor` is actively invoked (on Close/CloseAsync); other slots exist for API compatibility but are not dispatched.
+`RemoteDataContextBase.Interceptors.cs` declares six `IInterceptable<T>` slots (`:7--22`). The inline comment (`:15`) notes remote support is limited: only `IDataContextInterceptor` is actively invoked (on Close/CloseAsync); other slots exist for API compatibility but are not dispatched. `AddInterceptor` / `RemoveInterceptor` (`:27--44`) additionally reset the cached `_configurationID` to `null` when `interceptor.IsTranslationInterceptor()` is true, because translation interceptors feed `ConfigurationID` (`.AddTranslationInterceptors(this)` in `RemoteDataContextBase.cs:335`) -- so adding or removing one changes the context's cache identity even though it is never dispatched remotely.
 
 ### Wire DTOs
 
@@ -129,7 +132,7 @@ The old `isAlreadyOptimizedAndConverted : true` argument and the per-`CommandCou
 |---|---|---|
 | `ILinqService` | interface | `ILinqService.cs` |
 | `ILinqService<T>` | interface | `ILinqService{T}.cs` |
-| `LinqService` | class | `LinqService.cs` |
+| `LinqService` | class (cancellation-aware `ExecuteReaderAsync`, `IsCancelled` / `CancelCommand` helpers, `:297`, `:304`) | `LinqService.cs` |
 | `LinqService<T>` | class | `LinqService{T}.cs` |
 | `IDataContextFactory<TContext>` | interface | `IDataContextFactory.cs` |
 | `DataContextFactory<TContext>` | class | `DataContextFactory.cs` |
@@ -154,13 +157,13 @@ The old `isAlreadyOptimizedAndConverted : true` argument and the per-`CommandCou
 
 **Outbound (this area depends on):**
 
-- [INTERNAL-API](../INTERNAL-API/INDEX.md) -- `LinqServiceSerializer`, `SerializationMappingSchema`, `SerializationConverter`, `RemoteDataReader`, `QueryRunnerBase`, `SafeAwaiter`, `SimpleServiceProvider`, `IdentifierBuilder`, `MemoryCache<K,V>`, `ScenarioCommandRenderer`, `NoopQueryParametersNormalizer`, `GetConstructorEx`.
-- [INTERCEPTORS](../INTERCEPTORS/INDEX.md) -- `IInterceptable<T>` slot pattern, `AddInterceptorImpl` / `RemoveInterceptorImpl`; all six `I*Interceptor` interfaces.
+- [INTERNAL-API](../INTERNAL-API/INDEX.md) -- `LinqServiceSerializer`, `SerializationMappingSchema`, `SerializationConverter`, `RemoteDataReader`, `QueryRunnerBase`, `SafeAwaiter`, `SimpleServiceProvider`, `IdentifierBuilder`, `MemoryCache<K,V>`, `ScenarioCommandRenderer`, `NoopQueryParametersNormalizer`, `GetConstructorEx`, configuration-ID builder `AddTranslationInterceptors` / `IsTranslationInterceptor`.
+- [INTERCEPTORS](../INTERCEPTORS/INDEX.md) -- `IInterceptable<T>` slot pattern, `AddInterceptorImpl` / `RemoveInterceptorImpl`; all six `I*Interceptor` interfaces, translation-interceptor classification.
 - [LINQ](../LINQ/INDEX.md) -- `QueryRunnerBase`, `IQueryRunner`, `IQueryExpressions`, `Query.QueryInfo`.
 - [SQL-AST](../SQL-AST/INDEX.md) -- `SqlStatement`, `SqlInsertStatement`, `SqlDeleteStatement`, `SqlUpdateStatement`, `SqlMergeStatement`, `QueryType`, `AliasesHelper`.
 - [SQL-PROVIDER](../SQL-PROVIDER/INDEX.md) -- `ISqlBuilder`, `ISqlOptimizer`, `SqlProviderFlags`, `OptimizationContext`, `SqlCommandScenario`, `SqlCommandGroupPlan`, `IDmlService`.
 - [MAPPING](../MAPPING/INDEX.md) -- `MappingSchema`, `EntityDescriptor`.
-- [DATA](../DATA/INDEX.md) -- `DataConnection`, `DataOptions`.
+- [DATA](../DATA/INDEX.md) -- `DataConnection`, `DataOptions`, `DataReaderWrapper.Command` (cancelled on abandoned reads).
 
 **Inbound (depends on this area):**
 
@@ -170,12 +173,13 @@ The old `isAlreadyOptimizedAndConverted : true` argument and the per-`CommandCou
 
 - `ConfigurationString` setter and `MappingSchema` setter on `RemoteDataContextBase` are `[Obsolete("...v7")]` but still used internally (`:50`, `:343`). Plan is to make them private in v7.
 - `DataService<T>` is `#if NETFRAMEWORK` only with several `throw new NotSupportedException()` stubs. Effectively frozen.
-- `ExecuteBatchAsync` returns `queryData.Length` (raw byte-count of the concatenated serialized string, `LinqService.cs:266`) -- a surprising sentinel carrying no meaningful per-statement count.
-- Only `IDataContextInterceptor` is actively dispatched on the client (Close/CloseAsync). The other five interceptor slots exist for API compatibility but are never invoked -- `IQueryExpressionInterceptor` / `IExceptionInterceptor` registered on a remote context are silently ignored.
+- `ExecuteBatchAsync` returns `queryData.Length` (raw byte-count of the concatenated serialized string, `LinqService.cs:285`) -- a surprising sentinel carrying no meaningful per-statement count.
+- Only `IDataContextInterceptor` is actively dispatched on the client (Close/CloseAsync). The other five interceptor slots exist for API compatibility but are never invoked -- `IQueryExpressionInterceptor` / `IExceptionInterceptor` registered on a remote context are silently ignored. Translation interceptors only matter through `ConfigurationID`.
 - DI-0241 / DI-0242: the `[Obsolete]`-setter TODOs on `RemoteDataContextBase.cs:50` and `:343` (tracked detected-issues).
 - DI-0733: six public members on `RemoteDataContextBase` (`AddMappingSchema`, `BeginBatch`, `CommitBatch`, `CommitBatchAsync`, `Dispose`, `DisposeAsync`) lack `<summary>` XML docs.
 - `OwnsClient` defaults to `true`; a transport whose `GetClient()` returns a shared instance and forgets the override will have it disposed by the first query runner.
 - Remote `GetSqlText` duplicates the direct-runner scenario pipeline (build, finalize, plan, render) in `GetSqlTextImpl`; the combined-commands and query-hints gates must be kept in sync with the direct runner by hand.
+- Server-side reader cancellation: the per-row token check covers only the synchronous read loop, and the rewrap in `LinqService.ExecuteReaderAsync` keys purely on `IsCancellationRequested`, so any failure racing a cancel is reported as cancelled.
 
 ## See also
 
@@ -198,7 +202,7 @@ Read (this run -- delta):
   - `Source/LinqToDB/Remote/RemoteDataContextBase.cs` -- `RemoteMemberConverter.Convert` (`:199--200`) gained a new `IConvertContext context` parameter, matching the updated `IMemberConverter.Convert(Expression, IConvertContext, out bool)` signature (`Source/LinqToDB/Internal/DataProvider/Translation/IMemberConverter.cs:15`); the wrapper forwards `context` unchanged. `IConvertContext` (`Source/LinqToDB/Internal/DataProvider/Translation/IConvertContext.cs:8`) exposes `DataOptions` for options that affect a conversion (e.g. legacy-analytic `ORDER BY` NULLS-ordering defaults). Confirmed via `git diff` against the prior `last_verified_sha` that this 2-line replacement is the only change in the file -- no other line number shifted, all other citations in this INDEX re-verified unchanged at the new sha.
 
 Read (this run -- delta):
-  - `Source/LinqToDB/Remote/DataService.cs` -- cosmetic: `ResourceAction.Create/Delete/Reset` nested classes switched from braces to `;` bodies.
+  - `Source/LinqToDB/Remote/DataService.cs` -- cosmetic: `ResourceAction.Create/Delete/Reset` nested classes switched from braces to empty-body (semicolon) syntax.
   - `Source/LinqToDB/Remote/LinqService.cs` -- all four handlers (`ExecuteNonQueryAsync`, `ExecuteScalarAsync`, `ExecuteReaderAsync`, `ExecuteBatchAsync`) now deserialize with `db.MappingSchema` instead of `MappingSchema ?? SerializationMappingSchema`.
   - `Source/LinqToDB/Remote/RemoteDataContextBase.QueryRunner.cs` -- `GetSqlTextImpl` aliases the prepared statement (after `PrepareStatementForSql`); `Dispose`/`DisposeAsync` null `_client` and honour `OwnsClient`; `_client ??=` in reader/scalar/non-query paths.
   - `Source/LinqToDB/Remote/RemoteDataContextBase.cs` -- new `protected virtual bool OwnsClient => true` (`:308`); client disposal after bootstrap (`:285`) and `CommitBatchAsync` (`:585`) made conditional on it.
@@ -206,4 +210,10 @@ Read (this run -- delta):
 Read (this run -- delta):
   - `Source/LinqToDB/Remote/RemoteDataContextBase.cs` (sha f90c5bcfb) -- `RemoteDmlService` gained `BuildCommandScenario` / `PlanScenario` forwarders (`:228`, `:231`); `GetConstructorEx` replaces `GetConstructor` in the `ISqlBuilder` / `ISqlOptimizer` factory expressions (`:494`, `:530`, `:543`); all citations after `:232` in this INDEX shifted by +6 (e.g. `OwnsClient` now `:314`).
   - `Source/LinqToDB/Remote/RemoteDataContextBase.QueryRunner.cs` (sha f90c5bcfb) -- `Query.Queries[QueryNumber]` replaced by `Query.QueryInfo`; `GetSqlTextImpl` rewritten to build, finalize, plan and render a `SqlCommandScenario` through `IDmlService` and `ScenarioCommandRenderer` (one `QuerySql` per rendered command group); new `using LinqToDB.Internal.Infrastructure`; citations after `GetSqlTextImpl` shifted by +5.
+
+Read (this run -- delta):
+  - `Source/LinqToDB/Remote/ILinqService{T}.cs` (sha 50e1a763f) -- cosmetic: empty braces replaced with a semicolon body after the `where T : IDataContext` constraint.
+  - `Source/LinqToDB/Remote/LinqService.cs` (sha 50e1a763f) -- `ProcessDataReaderWrapper` gained a `CancellationToken` parameter and a per-row `ThrowIfCancellationRequested`; new `IsCancelled` / `CancelCommand` helpers (`:297`, `:304`); `ExecuteReaderAsync` cancels the command before reader disposal when a failure follows cancellation and rewraps post-cancel provider errors as `OperationCanceledException`; citations after `:223` shifted (deserialize `:263--264`, batch sentinel `:285`).
+  - `Source/LinqToDB/Remote/RemoteDataContextBase.Interceptors.cs` (sha 50e1a763f) -- `AddInterceptor` / `RemoveInterceptor` reset `_configurationID` for translation interceptors.
+  - `Source/LinqToDB/Remote/RemoteDataContextBase.cs` (sha 50e1a763f) -- `ConfigurationID` adds `.AddTranslationInterceptors(this)` (`:335`); `UseOptions` / `UseMappingSchema` dispose paths reset `_configurationID` to `null` instead of restoring the captured value (`:790`, `:806`); `ConfigurationApplier.Apply` error messages now close the quote around the option name; `UseOptions` / `UseMappingSchema` now at `:773` / `:797`. Other citations after `:335` were not re-measured and may be off by about one line.
 </details>

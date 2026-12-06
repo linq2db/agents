@@ -3,8 +3,8 @@ area: PROV-SQLITE
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 11/11
 coverage_tier_2: 10/10
 ---
@@ -346,5 +346,9 @@ Read (this run -- delta sha f90c5bcfb):
 - `SQLiteProviderAdapter.cs` -- Wrapped `SqliteParameter` / `SqliteType` for Microsoft.Data.Sqlite, new internal `GetSqliteType` getter.
 - `SQLiteSqlBuilder.cs` -- Removed `CommandCount` / `BuildCommand` (moved to DML service), added `GetPrecedence` for `SqlConcatExpression`, added `GetProviderTypeName` with storage-class helpers, `BuildSqlValuesTable` uses `RenderContext.EvaluationContext`.
 - `SQLiteSqlExpressionConvertVisitor.cs` -- Date-vs-timestamp comparison keeps the timestamp type and time part, new `ToTimestamp` helper, new `VisitInListPredicate` override normalising Date values to timestamp text.
+
+Read (this run -- delta sha 50e1a763f):
+- `ISQLiteExtensions.cs` -- Syntax-only: empty-body interface converted to semicolon-bodied declaration (`public interface ISQLiteExtensions;`). No behavioural or API change.
+- `ISQLiteSpecificTable.cs` -- Syntax-only: empty-body interface converted to semicolon-bodied declaration (`ISQLiteSpecificTable<out TSource> : ITable<TSource> where TSource : notnull;`). No behavioural or API change.
 
 </details>

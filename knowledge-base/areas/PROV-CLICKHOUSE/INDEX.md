@@ -3,8 +3,8 @@ area: PROV-CLICKHOUSE
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 10/10
 coverage_tier_2: 14/14
 ---
@@ -385,5 +385,9 @@ Read (this run -- delta, sha f90c5bcfb):
 - `Source/LinqToDB/Internal/DataProvider/ClickHouse/ClickHouseSqlBuilder.cs` -- `PrintParameterType` / `GetClientTypeName` override; `BuildOffsetLimit` reads `Select.TakeValue`/`SkipValue` instead of `ConvertSkipTake`; `BuildCteBody` uses `RenderContext`
 - `Source/LinqToDB/Internal/DataProvider/ClickHouse/ClickHouseSqlExpressionConvertVisitor.cs` -- `ElapsedTicks` via `ToUnixTimestamp64Nano` + `TruncateDivide`; `LowerTemporalArithmetic` coerces the temporal via `AsDateTime64`; new `VisitInListPredicate` DateTime64 coercion
 - `Source/LinqToDB/Internal/DataProvider/ClickHouse/Translation/ClickHouseMemberTranslator.cs` -- Week/Millisecond date parts, `makeDateTime` result type, date/time truncation and `now()` routed through the new extensions (the `toDateTime64(x, 7)` wrappers in time truncation dropped); `UncutDecimalLiteral` applied in the Math rounding path
+
+Read (this run -- delta, sha 50e1a763f):
+- `Source/LinqToDB/DataProvider/ClickHouse/IClickHouseSpecificQueryable.cs` -- style-only: empty body replaced by a semicolon-terminated interface declaration (`IClickHouseSpecificQueryable<out TSource> : IQueryable<TSource>;`); no API change
+- `Source/LinqToDB/DataProvider/ClickHouse/IClickHouseSpecificTable.cs` -- style-only: empty body replaced by a semicolon-terminated interface declaration (`IClickHouseSpecificTable<out TSource> : ITable<TSource> where TSource : notnull;`); no API change
 
 </details>

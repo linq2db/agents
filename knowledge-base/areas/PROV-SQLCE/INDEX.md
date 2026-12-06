@@ -3,8 +3,8 @@ area: PROV-SQLCE
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 11/11
 coverage_tier_2: 10/10
 ---
@@ -31,8 +31,8 @@ SQL Server Compact Edition (SQL CE 4.0) is a single-version, single-driver, file
 | `SqlCeOptions` | `DataProvider/SqlCe/SqlCeOptions.cs` | `DataProviderOptions<SqlCeOptions>` record, `BulkCopyType` (default `MultipleRows`), `InlineFunctionParameters` (SQL CE 3.0 workaround) |
 | `SqlCeHints` | `DataProvider/SqlCe/SqlCeHints.cs` + `.generated.cs` | Table hints: `HoldLock`, `NoLock`, `PagLock`, `RowLock`, `TabLock`, `UpdLock`, `XLock`, `Index`, `WithIndex()` for named index hints |
 | `SqlCeSpecificExtensions` | `DataProvider/SqlCe/SqlCeSpecificExtensions.cs` | `AsSqlCe<T>()` fluent conversion for `ITable<T>` and `IQueryable<T>` |
-| `ISqlCeSpecificTable<T>` | `DataProvider/SqlCe/ISqlCeSpecificTable.cs` | Marker interface for table-scoped CE hints |
-| `ISqlCeSpecificQueryable<T>` | `DataProvider/SqlCe/ISqlCeSpecificQueryable.cs` | Marker interface for query-scoped CE hints |
+| `ISqlCeSpecificTable<T>` | `DataProvider/SqlCe/ISqlCeSpecificTable.cs` | Marker interface for table-scoped CE hints (empty body now a semicolon-terminated declaration) |
+| `ISqlCeSpecificQueryable<T>` | `DataProvider/SqlCe/ISqlCeSpecificQueryable.cs` | Marker interface for query-scoped CE hints (empty body now a semicolon-terminated declaration) |
 
 ## Subsystems
 
@@ -249,5 +249,9 @@ Read (this run -- delta):
 - `SqlCeSqlBuilder.cs` -- identity-select and truncate-reset (`CommandCount`/`BuildCommand`) overrides removed, claims in Subsystems updated in place. Re-read in full: paging, `RequiresUniqueRootColumnNames`, `SupportsColumnAliasesInSource = false`, `RequiresConstantColumnAliases = true`, `Convert`, `BuildObjectName`, `BuildMergeStatement` throw, `BuildIsDistinctPredicate` fallback, `BuildTableExtensions`. Line citations refreshed
 - `SqlCeSqlExpressionConvertVisitor.cs` -- re-read head (`TruncateDivide`/`TruncateRemainder`/`TypedDivisor`, interval flags), no contradiction with existing claims, line refs added
 - `SqlCeMemberTranslator.cs` -- in changedFiles, last touched by unrelated commits (#5959, #5983, #5750). Not re-read in full this run, existing claims left as-is, no DML-related content expected
+
+Read (this run -- delta sha `50e1a763f`):
+- `DataProvider/SqlCe/ISqlCeSpecificQueryable.cs` -- cosmetic: empty `{ }` body replaced by a semicolon-terminated interface declaration, no API change
+- `DataProvider/SqlCe/ISqlCeSpecificTable.cs` -- cosmetic: empty `{ }` body replaced by a semicolon-terminated declaration after the `notnull` constraint, no API change
 
 </details>

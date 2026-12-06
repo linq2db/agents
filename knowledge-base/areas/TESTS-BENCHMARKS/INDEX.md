@@ -3,8 +3,8 @@ area: TESTS-BENCHMARKS
 kind: area-index
 sources: [code]
 confidence: low
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 0/0
 coverage_tier_2: 35/47
 ---
@@ -71,7 +71,7 @@ Delta 2026-10-09 -- three more SQL-emission benchmarks live in the same folder, 
 
 - `WeakJoinScanBenchmark` (`Benchmarks/QueryGeneration/WeakJoinScanBenchmark.cs:17`) -- Firebird v5 over `MockDbConnection(..., ConnectionState.Open)` with `.UseDisableQueryCache(true)` so every call rebuilds the query. `[Benchmark]` methods `DeepChain13` (13-level `LoadWith` self-association chain, the issue #5265 shape) and `Wide20` (20 one-to-one `LoadWith` associations on `WideRoot`) measure the cost of scanning many removable (weak) association joins. Returns `ToSqlQuery().Sql`; manual runner prints mean/median/min ms and SQL length, tag env var `WEAKJOIN_BENCH_TAG`.
 - `ParameterReuseBenchmark` (`Benchmarks/QueryGeneration/ParameterReuseBenchmark.cs:16`) -- Access OleDb/Ace via `NorthwindDB`. Measures the cost of confirming that two occurrences of one expression evaluate to the same value (running the user expression at build time) before sharing one SQL parameter: `NoDuplicates` (baseline), `OneDuplicate`, `ManyDuplicates` (one captured value over four chained `Where` calls, eight predicates), `DivergingValues` (a `Counter.Next()` call returns a different value each time, so the pair is not merged and repeated builds also exercise cached-query rejection). Manual runner reports mean/median us and allocated KB/op, tag env var `PARAM_BENCH_TAG`.
-- `DeepJoinChainBenchmark` (`Benchmarks/QueryGeneration/DeepJoinChainBenchmark.cs:18`) -- SQL Server 2017 (Microsoft.Data.SqlClient) mock, query cache disabled. Query-generation cost of the `Tests.Linq` `JoinTests.StackOverflow` shape: `Child` joined to `Parent`, then `Parent` re-joined onto the previous `Parent` N times. `Parent` has no unique key so `JoinsOptimizer` cannot collapse the chain. It has **no `[Benchmark]` attributes on purpose** (one operation at depth 100 costs seconds, which would dominate the default `*.QueryGeneration.*` run) -- only `RunManually(warmups, iterations, onlyDepth)` sweeping depths 10/25/50/100 and printing ms/join to show whether cost is linear in join count.
+- `DeepJoinChainBenchmark` (`Benchmarks/QueryGeneration/DeepJoinChainBenchmark.cs`) -- SQL Server 2017 (Microsoft.Data.SqlClient) mock, query cache disabled. Query-generation cost of the `Tests.Linq` `JoinTests.StackOverflow` shape: `Child` joined to `Parent`, then `Parent` re-joined onto the previous `Parent` N times. `Parent` has no unique key so `JoinsOptimizer` cannot collapse the chain. Delta 2026-12-06: it now has a `[Config(typeof(BenchmarkConfig))]` (nested `BenchmarkConfig : ManualConfig`, `InProcessEmitToolchain`, 6 warmups / 20 iterations, `MemoryDiagnoser`, GitHub Markdown exporter), `[GlobalSetup]`/`[GlobalCleanup]` wrappers and one `[Benchmark] BuildQuery()` over `[Params(1, 5, 20, 40, 80, 120)] Depth`; depths 1 and 5 show the optimizer bookkeeping cost on ordinary query sizes. `RunManually(warmups, iterations, onlyDepth)` (sweeping depths 10/25/50/100, ms/join) is retained for the `manual-deepjoin` verb.
 
 ### 3. TypeMapper/ -- expression-compilation micro-benchmarks
 
@@ -124,7 +124,7 @@ These mocks eliminate network and serialisation cost, making every `[Benchmark]`
 | `CacheActivityBenchmark` | `Benchmarks/Queries/CacheActivityBenchmark.cs` | Nested `BenchmarkConfig : ManualConfig` forces `InProcessEmitToolchain`; 18 `[Benchmark]` methods exercising `LinqToDB.Internal.Linq.Query` cache internals; `RunManually()` static Stopwatch-based fallback runner reachable from `Program.cs` `manual-cache` mode |
 | `WeakJoinScanBenchmark` | `Benchmarks/QueryGeneration/WeakJoinScanBenchmark.cs` | Delta: `DeepChain13` / `Wide20` weak-join scan cost; `manual-weakjoin` |
 | `ParameterReuseBenchmark` | `Benchmarks/QueryGeneration/ParameterReuseBenchmark.cs` | Delta: cost of duplicate-parameter equality checks; `manual-paramreuse` |
-| `DeepJoinChainBenchmark` | `Benchmarks/QueryGeneration/DeepJoinChainBenchmark.cs` | Delta: deep self-join chain depth sweep, no `[Benchmark]` methods; `manual-deepjoin` |
+| `DeepJoinChainBenchmark` | `Benchmarks/QueryGeneration/DeepJoinChainBenchmark.cs` | Delta: deep self-join chain. Delta 2026-12-06: one `[Benchmark] BuildQuery` over `[Params]` Depth 1/5/20/40/80/120 with InProcessEmit config, plus manual depth sweep `manual-deepjoin` |
 | `RenderPipelineBenchmark` | `Benchmarks/Queries/RenderPipelineBenchmark.cs` | Delta 2026-11-11: 7 render/execute/prepare benchmarks over a SQLite-provider `MockDbConnection`; retained-footprint report for 48 cached queries; `manual-render` |
 | `EagerLoadingBenchmark` | `Benchmarks/Queries/EagerLoadingBenchmark.cs` | Delta 2026-11-11: `LoadWith` hot/cold benchmarks over a real shared-cache in-memory SQLite DB; retained-footprint report for 32 cached eager queries; `manual-eager` |
 
@@ -153,7 +153,7 @@ No Tier-1 files are declared in `kb-areas.md` for this area. All 47 files are Ti
 | `Benchmarks/QueryGeneration/QueryGenerationBenchmark.cs` | SQL emission only |
 | `Benchmarks/QueryGeneration/WeakJoinScanBenchmark.cs` | New (delta 2026-10-09): weak-association-join scan cost (Firebird v5 mock) |
 | `Benchmarks/QueryGeneration/ParameterReuseBenchmark.cs` | New (delta 2026-10-09): shared-parameter equality-check cost (Access/Ace) |
-| `Benchmarks/QueryGeneration/DeepJoinChainBenchmark.cs` | New (delta 2026-10-09): deep self-join chain, manual runner only |
+| `Benchmarks/QueryGeneration/DeepJoinChainBenchmark.cs` | New (delta 2026-10-09): deep self-join chain. Delta 2026-12-06: now also a BDN benchmark (`BuildQuery`, `[Params]` Depth) |
 | `Benchmarks/TypeMapper/BuildActionBenchmark.cs` | TypeMapper action overhead |
 | `Benchmarks/TypeMapper/CreateAndWrapBenchmark.cs` | Factory/constructor mapping |
 | `Benchmarks/TypeMapper/EnumConvertBenchmark.cs` | Enum conversion strategies |
@@ -161,7 +161,7 @@ No Tier-1 files are declared in `kb-areas.md` for this area. All 47 files are Ti
 | `Benchmarks/TypeMapper/WrapEventBenchmark.cs` | Wrapped event handling |
 | `Benchmarks/TypeMapper/WrapGetterBenchmark.cs` | Property getter mapping |
 | `Benchmarks/TypeMapper/NpgsqlBulkCopyRowWriterBenchmark.cs` | ExpressionGenerator bulk-copy path |
-| `Benchmarks/TypeMapper/OracleReaderExpressionsBenchmark.cs` | Oracle timestamp/decimal reader expressions |
+| `Benchmarks/TypeMapper/OracleReaderExpressionsBenchmark.cs` | Oracle timestamp/decimal reader expressions. Delta 2026-12-06: empty `ITestDataReader` body collapsed to `interface ITestDataReader;` (formatting only) |
 | `TestClasses/ProviderMocks/MockDbConnection.cs` | Mock ADO.NET connection |
 | `TestClasses/ProviderMocks/MockDbCommand.cs` | Mock ADO.NET command |
 | `TestClasses/ProviderMocks/MockDbDataReader.cs` | Mock ADO.NET reader |
@@ -169,7 +169,7 @@ No Tier-1 files are declared in `kb-areas.md` for this area. All 47 files are Ti
 | `TestClasses/ProviderMocks/QueryResult.cs` | Mock result payload |
 | `TestClasses/Mappings.cs` | `User`, `Workflow` entity definitions |
 | `TestClasses/RawDataAccessBencherMappings.cs` | `Db`, `SalesOrderHeader`, `SalesOrderDetail`, `Customer`, `CreditCard` |
-| `TestClasses/TypeMapperWrappers.cs` | `Original.*`/`Wrapped.*` synthetic type pairs |
+| `TestClasses/TypeMapperWrappers.cs` | `Original.*`/`Wrapped.*` synthetic type pairs. Delta 2026-12-06: `ITestClass`/`ITestClass2` empty bodies collapsed to `;` (formatting only) |
 | `Models/Northwind/NorthwindDB.cs` | Northwind DataConnection |
 | `Models/Northwind/NortwindExtensions.cs` | LINQ-expressed Northwind views |
 | `Models/Northwind/Northwind.cs` | Delta 2026-10-09: entity definitions (read head and the delta diff); change is `ActiveProduct`/`DiscontinuedProduct` switched to `class X : Product;` (no behavioural change) |
@@ -260,5 +260,13 @@ Tier 2 (cumulative after this delta): 33 / 45 files read (73%). Denominator +3 (
 - `Tests/Tests.Benchmarks/linq2db.Benchmarks.csproj` -- modified: added `<Import Project="..\..\SQLite.Runtime.props" />` (commit 26034eabb, #5673). Already counted as read, no numerator change.
 
 Tier 2 (cumulative after this delta): 35 / 47 files read (74%). Denominator +2 (two new files), numerator +2. Confidence remains `low` (not re-promoted); still below the 90% Tier-2 threshold; no claims rest on unread files.
+
+**Read (this run -- delta, 2026-12-06):**
+
+- `Tests/Tests.Benchmarks/Benchmarks/QueryGeneration/DeepJoinChainBenchmark.cs` -- modified: gained nested `BenchmarkConfig` (InProcessEmit, 6 warmups / 20 iterations, MemoryDiagnoser, Markdown exporter), `[Params(1, 5, 20, 40, 80, 120)] Depth`, `GlobalSetup`/`GlobalCleanup` wrappers and `[Benchmark] BuildQuery()`. Contradicted the earlier "no `[Benchmark]` attributes" claim, corrected in place (Subsystem 2, Key types, Tier 2 table). Already counted as read.
+- `Tests/Tests.Benchmarks/Benchmarks/TypeMapper/OracleReaderExpressionsBenchmark.cs` -- modified (formatting only): empty `ITestDataReader` body replaced by a semicolon. Already counted as read.
+- `Tests/Tests.Benchmarks/TestClasses/TypeMapperWrappers.cs` -- modified (formatting only): `ITestClass` / `ITestClass2` empty bodies replaced by a semicolon. Already counted as read.
+
+Tier 2 (cumulative after this delta): 35 / 47 files read (74%). No numerator or denominator change. Confidence remains `low`.
 
 </details>

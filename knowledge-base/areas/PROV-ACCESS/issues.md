@@ -3,19 +3,19 @@ area: PROV-ACCESS
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: 1732302e2365c87b9465ab754b768a149308a537
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 ---
 
 # PROV-ACCESS -- GitHub themes
 
 ## Open themes
 - **Schema generation and model quality** -- T4 scaffold and schema-read issues affecting MS Access models. Context class names embed full file paths instead of derived names (#3191). Association names default to random GUIDs instead of derived back-reference names (#2331). Schema build error on Refresh in LINQPad with the ACE provider (#5235).
-- **Driver fidelity: ODBC and Jet OLE DB value handling** -- Access drivers handle some values differently from the core path. ODBC throws OverflowException for long parameters above int.MaxValue (#5748). ODBC drops the sub-second part of DateTime values in both directions while OLE DB keeps it (#5998). A projected difference of two local DateTime values is read back as TIME, which Access over ODBC fails on, while DB2 and Firebird truncate it (#5989). Jet OLE DB returns an undecodable NUMERIC buffer for AVG over a DECIMAL column (#5954).
-- **ACE SQL shape limits: aggregates and correlated subqueries** -- ACE either rejects or silently mis-evaluates query shapes the core path generates. An uncorrelated `TOP 1 ... ORDER BY` column subquery whose select list is a correlated scalar subquery returns different values per outer row with no error, on both OLE DB and ODBC (#6032). A grouped aggregate compared with `Contains` is rendered in WHERE, which the server rejects with "Cannot have aggregate function in WHERE clause"; the aggregate belongs in HAVING or a wrapped subquery (#6047). ACE also rejects with "Query is too complex" when several members of one date difference each expand into their own DateDiff/DateAdd decomposition (#5993). Related resolved shape: Single() rendered as TOP 2 (#2557).
-- **Outer joins and UPDATE shape on Jet/ACE** -- Jet/ACE mishandles join shapes the core path emits. Jet treats an ON conjunct of a LEFT JOIN that reads only the preserved outer side as a filter, dropping outer rows that must be null-extended (#6215). linq2db wraps joined-side ON predicates that Jet accepts when IsComplexJoinConditionSupported is false (#6216). An UPDATE whose target sits on the preserved side of a RIGHT JOIN nested in a LEFT JOIN throws InvalidOperationException in the UPDATE correction step before any SQL is sent (#6240).
-- **Access SQL text generation** -- Two open defects in the SQL text linq2db writes for Access. A SQL-side concatenation of a column with a non-null string parameter re-enters SqlExpressionConvertVisitor until StackGuard throws (#6193). Identifier quotation is still to be improved (#3893, found by tests from #3892; indexed under SQL-PROVIDER).
-- **Managed Access transport via LibRed (in flight)** -- LibRed, a managed cross-platform Jet/ACE engine and ADO.NET provider, as a third Access transport that needs no Microsoft driver install. #5956 adds the LibRed provider on top of #5942 (.NET 11 support) and #5944 (C# 15 and runtime async); it is not for merge before .NET 11 RTM. #5969 (child of #5956) lifts the Access dialect for LibRed: every dialect exclusion named TestProvName.AllAccess, which includes LibRed, so none of the tests exercising its extended SQL ran on it. Both are drafts.
+- **Driver fidelity: ODBC and Jet OLE DB value handling** -- Access drivers handle some values differently from the core path. ODBC throws OverflowException for long parameters above int.MaxValue (#5748). ODBC drops the sub-second part of DateTime values in both directions while OLE DB keeps it (#5998). A projected difference of two local DateTime values is read back as TIME, which Access over ODBC fails on, while DB2 and Firebird truncate it (#5989). Jet OLE DB returns an undecodable NUMERIC buffer for AVG over a DECIMAL column (#5954). The DateTimeOffset offset is dropped instead of converted when the value is written as DateTime, on Access and SQL CE (#6360).
+- **ACE SQL shape limits: aggregates and correlated subqueries** -- ACE either rejects or silently mis-evaluates query shapes the core path generates. An uncorrelated `TOP 1 ... ORDER BY` column subquery whose select list is a correlated scalar subquery returns different values per outer row with no error, on both OLE DB and ODBC (#6032). A grouped aggregate compared with `Contains` is rendered in WHERE, which the server rejects with "Cannot have aggregate function in WHERE clause"; the aggregate belongs in HAVING or a wrapped subquery (#6047). ACE also rejects with "Query is too complex" when several members of one date difference each expand into their own DateDiff/DateAdd decomposition (#5993). Two silent mis-evaluations of Concat/Union shapes sit here too: a SelectQuery over Any() loses its Where and its Concat/Union operands (#6363), and Contains on a Concat/Union compares the value with the first SELECT only (#6365). Related resolved shape: Single() rendered as TOP 2 (#2557).
+- **Outer joins and UPDATE shape on Jet/ACE** -- Jet/ACE mishandles join shapes the core path emits. Jet treats an ON conjunct of a LEFT JOIN that reads only the preserved outer side as a filter, dropping outer rows that must be null-extended (#6215). linq2db wraps joined-side ON predicates that Jet accepts when IsComplexJoinConditionSupported is false (#6216). An UPDATE whose target sits on the preserved side of a RIGHT JOIN nested in a LEFT JOIN throws InvalidOperationException in the UPDATE correction step before any SQL is sent (#6240). An inner join on a value is moved past a following RIGHT JOIN, changing results (#6364). A LEFT JOIN over a VALUES source with a non-equality ON lifts the projection without a NULL guard (#6598).
+- **Access SQL text generation** -- Three open defects in the SQL text linq2db writes for Access. A SQL-side concatenation of a column with a non-null string parameter re-enters SqlExpressionConvertVisitor until StackGuard throws (#6193). A LIKE pattern that also contains an unclosed [ keeps a closed bracket pair as a character class (#6334). Identifier quotation is still to be improved (#3893, found by tests from #3892; indexed under SQL-PROVIDER).
+- **Math, rounding and cast translation on Access** -- Numeric operators and casts are translated to ACE SQL that gives different results from the .NET expression. Math.Round with AwayFromZero returns one unit too low for negative values (#6361). Sql.Round(value, 0) rounds to six decimal places instead of a whole number (#6362). A numeric cast emits no SQL conversion, so (int)x.Amount compares the untruncated value (#6502). Unsigned ~ and uint literals above int.MaxValue fail under the bitwise AND, OR and XOR operators because ACE has no 64-bit integer (#6469).
 
 ## Resolved themes
 - **VS2022 64-bit incompatibility** -- OLE DB / ODBC drivers in 64-bit environment. Access requires 32-bit drivers on VS2022 (64-bit IDE) (#3344, #5311).
@@ -30,20 +30,21 @@ last_verified_sha: 1732302e2365c87b9465ab754b768a149308a537
 - **Date-difference translation on Access** -- A member of a nullable date difference read through Nullable of TimeSpan .Value was not translated (#5988, closed 2026-10-09; no closing PR is linked in the index).
 - **Test-suite Access ODBC connection handling** -- Access ODBC test connection strings tuned for Threads and MaxBufferSize (#5700), and one ODBC connection held open for the whole test run (#5747). Both closed. The x86 Access MDB test leg was split per provider (#6005, merged 2026-10-10) after OutOfMemoryException in one 32-bit process. The x86 Access ACE leg was split per provider with its OLE DB connection held open (#5753, merged 2026-08-10), and the 32-bit Access legs were stabilised with a 4 GB address space and a System.Data.OleDb pin (#5761, merged 2026-08-17).
 - **Cross-area changes tagged PROV-ACCESS** -- Engine-level PRs the index tags PROV-ACCESS but that are not Access-specific: #5468, #5482, #5501, #5619, #5639, #5645 (all closed). #5493 (Duplicate parameter optimization) closed unmerged 2026-10-17. Open: #6268 (Convert Sql.Property<T> member access to T when the types differ) is tagged PROV-ACCESS but is not Access-specific by title or summary; it is listed here only because of the tag.
+- **Managed Access transport via LibRed (merged)** -- LibRed, a managed cross-platform Jet/ACE engine and ADO.NET provider, as a third Access transport that needs no Microsoft driver install. #5956 added the LibRed provider (merged 2026-11-14) on top of #5942 (.NET 11 support, merged 2026-11-12) and #5944 (C# 15 and runtime async, merged 2026-11-12). #5969 (merged 2026-11-17) lifted the Access dialect for LibRed: every dialect exclusion named TestProvName.AllAccess, which includes LibRed, so none of the tests exercising its extended SQL ran on it until that PR.
 
 ## Active discussions
 - No active discussions. All 4 PROV-ACCESS discussions are closed.
 
 ## Stats
-- Open issues: 15 (#2331, #3191, #3893, #5235, #5748, #5954, #5989, #5993, #5998, #6032, #6047, #6193, #6215, #6216, #6240)
+- Open issues: 25 (#2331, #3191, #3893, #5235, #5748, #5954, #5989, #5993, #5998, #6032, #6047, #6193, #6215, #6216, #6240, #6334, #6360, #6361, #6362, #6363, #6364, #6365, #6469, #6502, #6598)
 - Closed issues: 23
-- Open PRs: 5 (#5956, #5969, #6268, #5942, #5944; #5942 and #5944 are cited as the .NET 11 base and are index-tagged GLOBAL)
+- Open PRs: 1 (#6268, tagged PROV-ACCESS but not Access-specific)
 - Total PRs: 25 (17 index-tagged PROV-ACCESS, 8 cited here under another tag)
 - Discussions: 4 (all closed)
-- Last fetched: 2026-11-11 (latest scoped item update 2026-11-11T17:43Z, #6296 merged)
+- Last fetched: 2026-12-06 (new issues #6334 to #6598 added; #5956, #5969, #5942 and #5944 now merged)
 
 <details><summary>Coverage</summary>
 
-- Index entries scanned: 67 (38 issues + 25 PRs + 4 discussions); scope = index-tagged PROV-ACCESS or cited in this file
-- Themes extracted: 6 (open) + 12 (resolved)
+- Index entries scanned: 77 (48 issues + 25 PRs + 4 discussions); scope = index-tagged PROV-ACCESS or cited in this file
+- Themes extracted: 6 (open) + 13 (resolved)
 </details>

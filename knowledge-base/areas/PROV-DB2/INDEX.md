@@ -3,8 +3,8 @@ area: PROV-DB2
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 11/11
 coverage_tier_2: 12/12
 ---
@@ -25,7 +25,7 @@ IBM i (iSeries) is **not** covered here; see third-party [`linq2db4iSeries`](htt
 - `DB2Tools` -- static entry point: `GetDataProvider`, `CreateDataConnection`, `ResolveDB2(path/assembly)`. Default `CreateDataConnection` uses `DB2Version.LUW`. `Source/LinqToDB/DataProvider/DB2/DB2Tools.cs:23`
 - `DB2Version` -- `AutoDetect | LUW | zOS`. `Source/LinqToDB/DataProvider/DB2/DB2Version.cs:8`
 - `DB2Options` -- record: `BulkCopyType` (default `MultipleRows`), `IdentifierQuoteMode` (default `Auto`). `Source/LinqToDB/DataProvider/DB2/DB2Options.cs:19`
-- `DB2IdentifierQuoteMode` -- `None | Quote | Auto`. `Auto` quotes identifiers starting with `_`, containing lowercase, or whitespace. `Source/LinqToDB/DataProvider/DB2/DB2IdentifierQuoteMode.cs:1`
+- `DB2IdentifierQuoteMode` -- `None | Quote | Auto`. `Auto` quotes identifiers starting with `_` or a digit, containing lowercase, or whitespace (the leading-digit rule was added in the latest delta). `Source/LinqToDB/DataProvider/DB2/DB2IdentifierQuoteMode.cs:1`
 - `DB2Factory` -- `[UsedImplicitly]` config-file factory; maps `version` attribute string `"LUW"` / `"zOS"` / `"z/OS"` to `DB2Version`. `Source/LinqToDB/DataProvider/DB2/DB2Factory.cs:14`
 
 ## Key types
@@ -37,7 +37,7 @@ IBM i (iSeries) is **not** covered here; see third-party [`linq2db4iSeries`](htt
 | `DB2zOSDataProvider` | same file:22 | Concrete sealed provider for z/OS |
 | `DB2DmlService` (abstract) | `Internal/DataProvider/DB2/DB2DmlService.cs` | `DmlServiceBase` subclass owning DML mechanics: `BuildCommandScenario` produces the truncate-reset scenario (one `SqlRawStatement` `ALTER TABLE ... ALTER ... RESTART WITH 1` per identity column via `PerFieldResetScenario`), the LUW identity-fallback scenario (`IdentitySelectScenario` with `identity_val_local`), and a single scalar-step scenario for a with-identity insert; abstract `Version` is carried by the leaves (parameterless so a remote client can rebuild the service by type name); `IsTableNotFoundExceptionCore` returns `false` (no DB2-specific detection). `Source/LinqToDB/Internal/DataProvider/DB2/DB2DmlService.cs:22` |
 | `DB2LUWDmlService` / `DB2zOSDmlService` | same file:70 / :76 | Sealed leaves, `Version => DB2Version.LUW` / `DB2Version.zOS` |
-| `DB2SqlBuilderBase` (abstract, partial) | `Internal/DataProvider/DB2/DB2SqlBuilderBase.cs` | SQL emission base; paging, identity rendering (`BuildSql` NEW TABLE wrap, `BuildGetIdentity`), temp tables, object names, parameter wrapping; `ConcatStyle = Pipes` for `||`-based string concat; per-function `IGNORE NULLS` placement for window functions (`GetWindowNullsPlacement`) and typed-NULL padding for `LAG`/`LEAD` (`BuildSqlExtendedFunction`). No longer owns `CommandCount` / `BuildCommand` / truncate-reset (moved to `DB2DmlService`) |
+| `DB2SqlBuilderBase` (abstract, partial) | `Internal/DataProvider/DB2/DB2SqlBuilderBase.cs` | SQL emission base; paging, identity rendering (`BuildSql` NEW TABLE wrap, `BuildGetIdentity`), temp tables, object names, identifier quoting (`Convert`, `DB2IdentifierQuoteMode.Auto` rules), parameter wrapping; `ConcatStyle = Pipes` for `||`-based string concat; per-function `IGNORE NULLS` placement for window functions (`GetWindowNullsPlacement`) and typed-NULL padding for `LAG`/`LEAD` (`BuildSqlExtendedFunction`). No longer owns `CommandCount` / `BuildCommand` / truncate-reset (moved to `DB2DmlService`) |
 | `DB2SqlBuilderBase` (Merge partial) | `Internal/DataProvider/DB2/DB2SqlBuilderBase.Merge.cs` | `IsSqlValuesTableValueTypeRequired` -- typed-NULL enforcement for VALUES tables |
 | `DB2LUWSqlBuilder` | `Internal/DataProvider/DB2/DB2LUWSqlBuilder.cs` | LUW overrides: table functions (`TABLE(name)`), package-qualified names, `VARBINARY` max 32672 |
 | `DB2zOSSqlBuilder` | `Internal/DataProvider/DB2/DB2zOSSqlBuilder.cs` | z/OS override: `VARBINARY` max 32704; `DateTimeOffset` -> `TIMESTAMP WITH TIME ZONE` |
@@ -91,6 +91,9 @@ The adapter wraps `DB2Connection.eServerType` (type `DB2ServerTypes`) for server
 
 Commented-out fallback (`ROW_NUMBER`-based) exists in `DB2SqlOptimizer.TransformStatement` for older LUW 9/10 (pre-OFFSET). `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlOptimizer.cs:19` -- not active; enabling it requires version tracking to be introduced first.
 
+### Identifier quoting
+`DB2SqlBuilderBase.Convert` (identifier branch) quotes with `"..."` when `IdentifierQuoteMode == Quote`, or in `Auto` mode when the name starts with `_`, **starts with a digit** (`value.Length > 0 && char.IsDigit(value[0])`, added in the latest delta so a name like `1abc` is emitted as `"1abc"`), or contains a lowercase letter or whitespace. `None` never quotes. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:233`, `Source/LinqToDB/DataProvider/DB2/DB2IdentifierQuoteMode.cs:17`
+
 ### DML service (identity / truncate)
 DML mechanics moved out of the builders into `DB2DmlService.BuildCommandScenario` (`Source/LinqToDB/Internal/DataProvider/DB2/DB2DmlService.cs:32`), created by `DB2DataProvider.CreateDmlService` (`Source/LinqToDB/Internal/DataProvider/DB2/DB2DataProvider.cs:135`). Branches:
 - `SqlTruncateTableStatement { ResetIdentity: true }` with identity fields -> truncate plus one `SqlRawStatement` per identity column (`ALTER TABLE {0} ALTER {1} RESTART WITH 1`) via `PerFieldResetScenario`.
@@ -101,23 +104,23 @@ DML mechanics moved out of the builders into `DB2DmlService.BuildCommandScenario
 The builder no longer has a `CommandCount` / `BuildCommand` pair or cross-call identity state; `DB2SqlBuilderBase.BuildTruncateTableStatement` now emits only `TRUNCATE TABLE <t> IMMEDIATE`. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:78`
 
 ### IDENTITY columns
-`GENERATED ALWAYS AS IDENTITY` in `BuildCreateTableIdentityAttribute1`. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:261`
+`GENERATED ALWAYS AS IDENTITY` in `BuildCreateTableIdentityAttribute1`. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:262`
 
 LUW: `DB2SqlBuilderBase.BuildSql` computes the identity field locally (`Version == LUW` and `Insert.WithIdentity`) and wraps the INSERT in `SELECT <id> FROM NEW TABLE (...)`. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:90`. z/OS: `BuildGetIdentity` appends `; SELECT IDENTITY_VAL_LOCAL() FROM SYSIBM.SYSDUMMY1` to the same command text. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:131`
 
 TRUNCATE with `ResetIdentity` is expressed by the DML service (see above), not the builder.
 
 ### MERGE / INSERT OR UPDATE
-`BuildInsertOrUpdateQuery` delegates to `BuildInsertOrUpdateQueryAsMerge` with the dummy source `FROM SYSIBM.SYSDUMMY1 FETCH FIRST 1 ROW ONLY`. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:246`
+`BuildInsertOrUpdateQuery` delegates to `BuildInsertOrUpdateQueryAsMerge` with the dummy source `FROM SYSIBM.SYSDUMMY1 FETCH FIRST 1 ROW ONLY`. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:247`
 
 ### Temp tables
-- `IsLocalTemporary*` -> `DECLARE GLOBAL TEMPORARY TABLE` with `SESSION` schema prefix. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:348`
+- `IsLocalTemporary*` -> `DECLARE GLOBAL TEMPORARY TABLE` with `SESSION` schema prefix. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:349`
 - `IsGlobalTemporaryStructure` -> `CREATE GLOBAL TEMPORARY TABLE`.
-- Automatically appends `ON COMMIT DELETE ROWS` (transaction scope) or `ON COMMIT PRESERVE ROWS`. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:408`
-- PRIMARY KEY constraints are silently suppressed on temp tables (DB2 does not support them). `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:422`
+- Automatically appends `ON COMMIT DELETE ROWS` (transaction scope) or `ON COMMIT PRESERVE ROWS`. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:409`
+- PRIMARY KEY constraints are silently suppressed on temp tables (DB2 does not support them). `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:423`
 
 ### DROP / CREATE IF EXISTS
-Both use `BEGIN DECLARE CONTINUE HANDLER FOR SQLSTATE '<code>' BEGIN END; EXECUTE IMMEDIATE '...'; END` blocks. DROP: SQLSTATE `42704` (`Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:333`); CREATE: SQLSTATE `42710` (`Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:385`).
+Both use `BEGIN DECLARE CONTINUE HANDLER FOR SQLSTATE '<code>' BEGIN END; EXECUTE IMMEDIATE '...'; END` blocks. DROP: SQLSTATE `42704` (`Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:334`); CREATE: SQLSTATE `42710` (`Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:386`).
 
 ### SELECT without FROM
 Redirected to `FROM SYSIBM.SYSDUMMY1` (single-row dummy table). `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:141`
@@ -126,7 +129,7 @@ Redirected to `FROM SYSIBM.SYSDUMMY1` (single-row dummy table). `Source/LinqToDB
 `CteFirst = false` -- WITH clause after the SELECT keyword in standard DB2 position. Supported: `IsCommonTableExpressionsSupported = true`. Recursive CTE join-with-condition not supported (`IsRecursiveCTEJoinWithConditionSupported = false`). `Source/LinqToDB/Internal/DataProvider/DB2/DB2DataProvider.cs:38`
 
 ### Parameter cast hooks (builder)
-`DB2SqlBuilderBase` no longer overrides `BuildParameter` (the former copy of Firebird's); it declares base-class hooks instead: `ParameterCastResolvesUndefinedType => false` (undefined parameter type stays undefined, no mapping-schema resolution), `ParameterCastMaxLength => 32672` (no cast beyond the LOB threshold) and `GetParameterCastType` -> `GetValueBasedParameterCastType(parameter)`. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:439`
+`DB2SqlBuilderBase` no longer overrides `BuildParameter` (the former copy of Firebird's); it declares base-class hooks instead: `ParameterCastResolvesUndefinedType => false` (undefined parameter type stays undefined, no mapping-schema resolution), `ParameterCastMaxLength => 32672` (no cast beyond the LOB threshold) and `GetParameterCastType` -> `GetValueBasedParameterCastType(parameter)`. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:440`
 
 ### Parameter wrapping (CAST injection)
 DB2 ignores parameter type information in SELECT column positions. `DB2SqlOptimizer.FinalizeStatement` runs `WrapParameters` which inserts explicit `CAST(... AS <type>)` for parameters in SELECT columns, INSERT/UPDATE setters, and function arguments. `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlOptimizer.cs:56`
@@ -191,7 +194,7 @@ DB2 ignores parameter type information in SELECT column positions. `DB2SqlOptimi
 
 `DB2BulkCopy` extends `BasicBulkCopy`:
 - `MaxParameters = 1999` (SQL limits reference), `MaxSqlLength = 327670`
-- `ProviderSpecificCopy*` methods call `DB2BulkCopyShared.ProviderSpecificCopyImpl` when a `DataConnection` is available. Note: async paths drain `IAsyncEnumerable` to synchronous before calling `WriteToServer` (IBM's `DB2BulkCopy.WriteToServer` is sync-only). `Source/LinqToDB/Internal/DataProvider/DB2/DB2BulkCopy.cs:73`
+- `ProviderSpecificCopy*` methods call `DB2BulkCopyShared.ProviderSpecificCopyImpl` when a `DataConnection` is available. Note: async paths drain `IAsyncEnumerable` to synchronous before calling `WriteToServer` (IBM `DB2BulkCopy.WriteToServer` is sync-only). `Source/LinqToDB/Internal/DataProvider/DB2/DB2BulkCopy.cs:73`
 - `MultipleRowsCopy` dispatches: z/OS -> `MultipleRowsCopy2` with ` FROM SYSIBM.SYSDUMMY1` suffix; LUW -> `MultipleRowsCopy1`.
 - `DB2BulkCopyShared` is intentionally `public` to allow reuse by `linq2db4iSeries`. `Source/LinqToDB/Internal/DataProvider/DB2/DB2BulkCopyShared.cs:13`
 - `DB2BulkCopyOptions` flags: `KeepIdentity = 1`, `TableLock = 2`, `Truncate = 4`.
@@ -249,12 +252,12 @@ DB2 ignores parameter type information in SELECT column positions. `DB2SqlOptimi
 | File | Role |
 |---|---|
 | `Internal/DataProvider/DB2/DB2DataProvider.cs` | Provider base + concrete LUW/zOS sealed types; DECFLOAT special-value reader override; `MaxColumnCount` flag; `CreateDmlService` |
-| `Internal/DataProvider/DB2/DB2SqlBuilderBase.cs` | SQL emission base; window-function null-treatment placement (`GetWindowNullsPlacement`, `BuildSqlExtendedFunction`); identity wrap / `BuildGetIdentity` (identity scenario now in `DB2DmlService`) |
+| `Internal/DataProvider/DB2/DB2SqlBuilderBase.cs` | SQL emission base; window-function null-treatment placement (`GetWindowNullsPlacement`, `BuildSqlExtendedFunction`); identity wrap / `BuildGetIdentity` (identity scenario now in `DB2DmlService`); identifier quoting incl. leading-digit rule |
 | `Internal/DataProvider/DB2/DB2SqlOptimizer.cs` | Statement rewrite + parameter wrapping |
 | `DataProvider/DB2/DB2Tools.cs` | Public registration entry point |
 | `DataProvider/DB2/DB2Version.cs` | Server-family enum |
 | `DataProvider/DB2/DB2Options.cs` | Provider options record |
-| `DataProvider/DB2/DB2IdentifierQuoteMode.cs` | Identifier quoting enum |
+| `DataProvider/DB2/DB2IdentifierQuoteMode.cs` | Identifier quoting enum (`Auto` doc now lists the leading-digit rule) |
 | `Internal/DataProvider/DB2/DB2ProviderAdapter.cs` | ADO.NET dynamic adapter; DECFLOAT special-value converters (issue #5663), `sNaN` via shared `FloatingPointHelper` NaN constants |
 | `Internal/DataProvider/DB2/DB2ProviderDetector.cs` | Auto-detection via `eServerType` |
 | `Internal/DataProvider/DB2/DB2MappingSchema.cs` | Type mapping + literal converters (timestamp literal `CAST(... AS TIMESTAMP(p))`) |
@@ -294,7 +297,7 @@ DB2 ignores parameter type information in SELECT column positions. `DB2SqlOptimi
 1. **ROW_NUMBER paging disabled** -- `DB2SqlOptimizer.TransformStatement` has commented-out code for LUW 9/10 `ROW_NUMBER`-based pagination (needed when OFFSET is unavailable). Enabling it requires adding version tracking to the DB2 provider (analogous to `DB2Version.LUW_9` etc.). `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlOptimizer.cs:19`
 2. **Async bulk copy is sync under the hood** -- `ProviderSpecificCopyAsync` drains `IAsyncEnumerable` into a synchronous enumerator before calling `WriteToServer`. IBM `DB2BulkCopy` does not expose an async `WriteToServerAsync`. `Source/LinqToDB/Internal/DataProvider/DB2/DB2BulkCopy.cs:80`
 3. **FK column matching in LUW schema provider** -- `GetForeignKeys` resolves column names by string-prefix matching on the space-separated `FK_COLNAMES`/`PK_COLNAMES` from `SYSCAT.REFERENCES`, ordered by longest-name-first. This heuristic can mis-match if column names are substrings of each other.
-4. **`BuildParameter` TODO -- resolved.** The former Firebird-copy `BuildParameter` override was replaced by the shared `ParameterCast*` hooks (`ParameterCastResolvesUndefinedType`, `ParameterCastMaxLength`, `GetParameterCastType`). `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:439`
+4. **`BuildParameter` TODO -- resolved.** The former Firebird-copy `BuildParameter` override was replaced by the shared `ParameterCast*` hooks (`ParameterCastResolvesUndefinedType`, `ParameterCastMaxLength`, `GetParameterCastType`). `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:440`
 5. **`DB2DateTimeType` optional** -- adapter loads `DB2DateTime` as optional (comment: "not sure if still actual"). `Source/LinqToDB/Internal/DataProvider/DB2/DB2ProviderAdapter.cs:255`
 6. **`DB2TimeSpanType` optional obsolete** -- loaded with `obsolete: true`; recent IBM providers include it as an `[Obsolete]` stub. Not mapped in `DB2DataProvider`.
 7. **`MaxColumnCount = 1012` unvalidated** -- caps how wide a `CteUnion` eager-loading carrier projection can grow before falling back to `KeyedQuery`. The value is a not-yet-validated guess for the DB2 per-SELECT column limit; verify against the target edition documented limit before relying on it. `Source/LinqToDB/Internal/DataProvider/DB2/DB2DataProvider.cs:47`
@@ -336,7 +339,7 @@ Read (this run -- delta, SHA 36ee4f82):
 - Source/LinqToDB/Internal/DataProvider/DB2/DB2DataProvider.cs -- added `SqlProviderFlags.MaxColumnCount = 1012` (CteUnion eager-loading carrier-projection cap, not validated against a live DB2 engine); added a `ReaderExpressions` override keyed on `DataTypeName == "DECFLOAT"` routing to `GetDB2DecimalFloatReaderMethod` so DECFLOAT special values bypass the default decimal reader (issue #5663); corrected downstream citations shifted by the `DB2SqlBuilderBase.cs` insertion (`CreateMemberTranslator` dispatch :107 -> :128; sbyte/byte promotion :127 -> :151; provider-flags block :30 -> :32)
 - Source/LinqToDB/Internal/DataProvider/DB2/DB2ProviderAdapter.cs -- added `RegisterDecimalFloatConverters` + nested `DecimalFloatConverters` class converting `DB2DecimalFloat.ToString()` IEEE tokens (`NaN`/`Infinity`/`-Infinity`/`sNaN`) per target CLR type: double/float keep the special value, decimal/integral targets get `default` (non-nullable) or `null` (nullable); corrected `DB2DateTimeType` comment citation (:174 -> :254)
 - Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs -- added `GetWindowNullsPlacement` (per-function `IGNORE NULLS` placement: string-argument for FIRST_VALUE/LAST_VALUE/LAG/LEAD, after-close keyword for NTH_VALUE) and `BuildSqlExtendedFunction` override (pads LAG/LEAD with a typed `CAST(NULL AS <type>)` default to avoid DB2's `SQL0418N` untyped-NULL rejection); this ~43-line insertion shifted every subsequent citation in the file, corrected throughout the Paging/IDENTITY/MERGE/Temp-tables/DROP-CREATE/SELECT-without-FROM/BuildParameter subsections
-- Source/LinqToDB/Internal/DataProvider/DB2/Translation/DB2MemberTranslator.cs -- added `DB2WindowFunctionsMemberTranslator` (frame GROUPS/exclusion unsupported; LAG/LEAD/VALUE/NTH_VALUE null-treatment supported; full statistical/regression set supported; bare STDDEV/VARIANCE are DB2's population forms so `Sql.Window.StdDev`/`Variance` map to `STDDEV_SAMP`/`VAR_SAMP`; `TranslateRatioToReport` uses the shared native emission) and the `CreateWindowFunctionsMemberTranslator` override wiring it in
+- Source/LinqToDB/Internal/DataProvider/DB2/Translation/DB2MemberTranslator.cs -- added `DB2WindowFunctionsMemberTranslator` (frame GROUPS/exclusion unsupported; LAG/LEAD/VALUE/NTH_VALUE null-treatment supported; full statistical/regression set supported; bare STDDEV/VARIANCE are DB2 population forms so `Sql.Window.StdDev`/`Variance` map to `STDDEV_SAMP`/`VAR_SAMP`; `TranslateRatioToReport` uses the shared native emission) and the `CreateWindowFunctionsMemberTranslator` override wiring it in
 
 Read (this run -- delta, SHA 05150894):
 - Source/LinqToDB/Internal/DataProvider/DB2/DB2ProviderAdapter.cs -- cosmetic only: `DB2Transaction` wrapper declared as `sealed class DB2Transaction;`
@@ -353,5 +356,9 @@ Read (this run -- delta):
 - Source/LinqToDB/Internal/DataProvider/DB2/DB2DmlService.cs (NEW) -- `DB2DmlService` abstract + `DB2LUWDmlService` / `DB2zOSDmlService` leaves; `BuildCommandScenario` owns truncate-with-reset (per-identity-column `ALTER TABLE ... RESTART WITH 1` raw statements), LUW identity-field-less fallback (`identity_val_local`), and the single-scalar-step with-identity insert scenario; `IsTableNotFoundExceptionCore` returns false
 - Source/LinqToDB/Internal/DataProvider/DB2/DB2MappingSchema.cs -- `GetTimestampFormat` split into `GetTimestampPrecision` + format lookup; non-DATE `DateTime` literals now `CAST('<ts>' AS TIMESTAMP(p))` so an untyped literal is not coerced to DATE; z/OS `ConvertDateTimeOffsetToSql` citation :279 -> :292
 - Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs -- removed `CommandCount` / `BuildCommand` and the cross-call identity state; `BuildSql` now computes the LUW identity field locally for the NEW TABLE wrap; `BuildGetIdentity` appends the z/OS `IDENTITY_VAL_LOCAL` select; `BuildTruncateTableStatement` reduced to `TRUNCATE TABLE ... IMMEDIATE` (reset-identity moved to the DML service); citations throughout the Paging/IDENTITY/MERGE/Temp-tables/DROP-CREATE/SELECT-without-FROM/parameter-hook subsections corrected
+
+Read (this run -- delta, SHA 50e1a763, previous cursor 1732302e):
+- Source/LinqToDB/DataProvider/DB2/DB2IdentifierQuoteMode.cs -- doc comment only: `Auto` mode list now includes "identifier starts with a digit"
+- Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs -- `Convert` identifier branch gains `value.Length > 0 && char.IsDigit(value[0])` so `Auto` quoting also quotes names starting with a digit (new Identifier quoting subsection); one-line insertion at :236 shifted later citations by +1 (IDENTITY :261 -> :262, MERGE :246 -> :247, temp tables :348/:408/:422 -> :349/:409/:423, DROP/CREATE :333/:385 -> :334/:386, parameter hooks :439 -> :440)
 
 </details>

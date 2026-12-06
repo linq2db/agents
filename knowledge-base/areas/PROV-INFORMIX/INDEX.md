@@ -3,8 +3,8 @@ area: PROV-INFORMIX
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 11/11
 coverage_tier_2: 5/5
 ---
@@ -120,7 +120,7 @@ Key overrides:
 Key behaviors:
 
 - **`TransformStatement`**: calls `CorrectMultiTableQueries` first (shared `BasicSqlOptimizer` helper, `Internal/SqlProvider/BasicSqlOptimizer.cs:2497` -- hoists a joined multi-table `FROM` list into a subquery, keeping the remaining joins at the outer level, the same helper is also used by `AccessSqlOptimizer` and `SybaseSqlOptimizer`), then calls `GetAlternativeDelete` and `GetAlternativeUpdate` because Informix does not support `UPDATE FROM` or `DELETE JOIN` syntax directly (`InformixSqlOptimizer.cs:125-145`). Sets alias `$` on the derived table for alternative delete (line 136).
-- **`FixSetOperationValues`** (lines 71-122): works around an `IBM.Data.Db2` provider bug where a nullable column in a UNION/INTERSECT is typed as non-nullable if the first branch has a non-nullable column. Wraps affected columns with `NVL(x, NULL)` to force nullable typing. Tracked by `Issue4220Test`.
+- **`FixSetOperationValues`** (lines 71-122): works around an `IBM.Data.Db2` provider bug where a nullable column in a UNION/INTERSECT is typed as non-nullable if the first branch has a non-nullable column. Wraps affected columns with `NVL(x, NULL)` to force nullable typing. Tracked by `UnionAllSiblingEntitiesWithTypedNullPlaceholders` and `UnionCteWithFilter` (the former `Issue4220Test` reference in the source comment was replaced).
 - **`Finalize`**: forces `TimeSpan` parameters to non-query-parameter (literal) mode for IDS provider because IDS does not support interval parameters explicitly (`InformixSqlOptimizer.cs:56-58`).
 - **`FinalizeStatement`**: calls `WrapParameters` to handle CTE derived columns and boolean parameters, using flags `InSelect | InBinary | InFunctionParameters | CastBoolean` (`InformixSqlOptimizer.cs:162-168`).
 - **`WrapParameters(element, VisitMode visitMode = VisitMode.Modify)`** (`InformixSqlOptimizer.cs:~154-170`): the internal static helper now takes the visit mode of its `WrapParametersVisitor`. `Modify` is correct only when the caller owns the element (the `FinalizeStatement` path), a caller running inside a Transform-mode convert (`ConvertIsDistinctPredicateAsIntersect`) must pass `Transform`, otherwise the cast written around a parameter usage lands in a parent node belonging to the cached statement.
@@ -391,5 +391,9 @@ Window function translation (`InformixWindowFunctionsMemberTranslator` extends `
 - `Source/LinqToDB/Internal/DataProvider/Informix/InformixDataProvider.cs` -- added `CreateDmlService()` returning `InformixDmlService` (line 110). No flag changes.
 - `Source/LinqToDB/Internal/DataProvider/Informix/InformixSqlBuilder.cs` -- removed `CommandCount` / `BuildCommand` overrides. `BuildSql` now takes `ISqlBuilderRenderContext renderContext` (no `commandNumber` / `OptimizationContext`), IN-predicate null fixes read `RenderContext.EvaluationContext`. `DateTime2` DDL type now honours precision (`year to second` at 0, else `fraction(1..5)`).
 - `Source/LinqToDB/Internal/DataProvider/Informix/InformixSqlExpressionConvertVisitor.cs` -- `ForceConvertSetValue => true` replaces the `VisitSqlSetExpression` override, CASE/condition use `FoldValuePredicate`, LIKE-pattern literal uses the server-evaluated (converted) value, Date cast emits `Extend(x, Year to Day)`, no bare `To_Date` over DateTime/DateTimeOffset.
+
+**Read (this run -- delta):** (2026-12-06, sha 50e1a763f)
+- `Source/LinqToDB/Internal/DataProvider/Informix/InformixMappingSchema.cs` -- comment-only change: the `TO_DATE` datetime-literal rationale now points to `InformixTests.InsertDateTimeWithInformixQualifiers` instead of `Issue1307Tests`. No behavior change.
+- `Source/LinqToDB/Internal/DataProvider/Informix/InformixSqlOptimizer.cs` -- comment-only change in `FixSetOperationValues`: referenced tests renamed from `Issue4220Test, UnionCteWithFilter` to `UnionAllSiblingEntitiesWithTypedNullPlaceholders, UnionCteWithFilter`. No behavior change.
 
 </details>

@@ -3,8 +3,8 @@ area: SQL-PROVIDER
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: high
-last_verified: 2026-10-21
-last_verified_sha: 89b5ce16278728b9936ba374827fea002c76e962
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 ---
 
 # SQL-PROVIDER -- GitHub themes
@@ -19,7 +19,7 @@ last_verified_sha: 89b5ce16278728b9936ba374827fea002c76e962
 
 - **DDL and schema management helper extensions** -- Three related requests: table-existence detection (#506) seeks efficient check without full schema enumeration; comprehensive CreateTable type coverage (#749) needs test suite covering all supported column types per provider; convenience helpers (#1201) request ColumnExists/AddColumn fluent extensions replacing try-catch patterns. Issues: #506, #749, #1201.
 
-- **Advanced SQL features (PIVOT/UNPIVOT, Regex)** -- Two unrelated advanced features: PIVOT/UNPIVOT support (#1475) requires per-provider implementation (SQL Server PIVOT, Oracle UNPIVOT, PostgreSQL tablefunc extension, MariaDB CONNECT, etc.). Draft PR #5708 adds `SelectDynamic`, `Pivot` and `Unpivot` lowered to portable SQL on every provider; native PIVOT/UNPIVOT emission was measured on DuckDB, SQL Server 2017 and Oracle 23 and is not implemented in that PR. Regex support (#698) needs translation of LINQ Regex.IsMatch to provider-specific regex operators (LIKE for SQLite, REGEXP for MySQL/PostgreSQL, REGEXP_LIKE for Oracle, etc.). Issues: #1475, #698. PRs: #5708.
+- **Advanced SQL features (Regex)** -- Regex support (#698) needs translation of LINQ Regex.IsMatch to provider-specific regex operators (LIKE for SQLite, REGEXP for MySQL/PostgreSQL, REGEXP_LIKE for Oracle, etc.). Issues: #698.
 
 - **Sql.Function attribute generics support** -- Feature request (#326) to allow provider-specific function overloads based on generic type parameters. Currently Sql.Function supports per-provider and per-TFM selection but not per-generic-instantiation, requiring users to create multiple concrete wrapper methods instead of one generic template. Related: #5953 (open) -- a `Sql.Property` name computed from a lambda parameter fails with an undiagnosed exception, which blocks the natural spelling for per-entry predicates. Issues: #326, #5953.
 
@@ -45,6 +45,8 @@ last_verified_sha: 89b5ce16278728b9936ba374827fea002c76e962
 
 - **Oracle 11 column-subquery validator false positive** -- The validator rejected `IS NOT NULL` on a column subquery's own table as a parent reference, before any SQL was sent. Closed by #6024 (2026-10-12) and fixed by PR #6027 (merged). Issues: #6024. PRs: #6027.
 
+- **PIVOT/UNPIVOT support** -- Feature request #1475 for native PIVOT/UNPIVOT. Closed 2026-12-02 with PR #5708 (merged 2026-12-02; the PR title references #1475). The PR adds `SelectDynamic`, `Pivot` and `Unpivot`, lowered to portable SQL on every provider; native PIVOT/UNPIVOT emission was measured on DuckDB, SQL Server 2017 and Oracle 23 and was not implemented in that PR. Issues: #1475. PRs: #5708.
+
 ## Active discussions
 No active discussions in this area.
 
@@ -62,17 +64,17 @@ Not themed: below the three-item threshold or outside the recurring topics above
 
 
 ## Stats
-- Open issues: 13 (index area tag SQL-PROVIDER; the tag is lossy, so treat as a floor)
+- Open issues: 3 (index area tag SQL-PROVIDER; the tag is lossy, so treat as a floor)
 - Closed issues: 37 (same basis)
 - Open PRs: 8 cited in themes above (#5708, #5931, #5943, #5959, #5982, #6033, #6039, #6057; drafts: #5708, #5982, #6057); index area tag yields 0
 - Total PRs: 18 (index area tag SQL-PROVIDER)
 - Discussions: 0
-- Last fetched: 2026-10-21
+- Last fetched: 2026-12-06
 
 <details><summary>Coverage</summary>
 
-- Index entries scanned: 68 (50 issues + 18 PRs + 0 discussions, by area tag)
+- Index entries scanned: 58 (40 issues + 18 PRs + 0 discussions, by area tag)
 - Fetched items screened by content: 128 (63 issues + 65 PRs) from kb-refresh-fetch-issues.json and kb-refresh-fetch-prs.json
-- Themes extracted: 16 (11 open + 5 resolved)
+- Themes extracted: 17 (11 open + 6 resolved)
 - Unclustered recent items: 9
 </details>

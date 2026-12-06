@@ -3,8 +3,8 @@ area: EFCORE
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: 1732302e2365c87b9465ab754b768a149308a537
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 ---
 
 # EFCORE -- GitHub themes
@@ -19,7 +19,7 @@ last_verified_sha: 1732302e2365c87b9465ab754b768a149308a537
 
 - **EF Core integration lifecycle gaps** -- Transaction, context registration and state management issues when bridging EF Core contexts to linq2db queries. Open: #4653 (transaction assignment on pre-created queryables), #4649 (Set() method tracking semantics, updated 2026-07-11), #4877 (Npgsql TransactionScope with prepared transactions disabled), #4811 (registering multiple DbContext types). Connection leak in the ToLinqToDB helper (#5364) is closed and listed under Resolved themes.
 
-- **Provider support, types and documentation** -- Limited provider support documentation, configuration gaps and type integration for EF Core. Open: #4611 (review of supported providers list and testing matrix), #4665 (integration with EFCore.NetTopologySuite types), #4044 (jsonb support on PostgreSQL through EF Core), #4652 (missing PostgresBinaryExpression operator types).
+- **Provider support, types and documentation** -- Limited provider support documentation, configuration gaps and type integration for EF Core. Open: #4611 (review of supported providers list and testing matrix), #4665 (integration with EFCore.NetTopologySuite types), #4044 (jsonb support on PostgreSQL through EF Core), #4652 (missing PostgresBinaryExpression operator types), #6572 (README still lists 'No many-to-many support' as a known limitation; docs PR #6591 open).
 
 - **Value converters with CLR logic** -- EF Core ValueConverter definitions that run CLR code, or that meet a PostgreSQL/NodaTime read path, failing when linq2db translates or materializes the column. Open: #5981 (Npgsql UseNodaTime read of a value-converted DateTime column, updated 2026-11-10). Recent closed regressions #5975, #5976 and #6181 are listed under Resolved themes.
 
@@ -55,7 +55,7 @@ last_verified_sha: 1732302e2365c87b9465ab754b768a149308a537
 
 - **Window function regressions** -- Regression #6182 ("Window functions cannot be used in search condition" with a window function and a left join) closed 2026-10-30; no linked fix PR is recorded in the index.
 
-- **Runtime and package compatibility** -- MissingMethodException and transaction-state errors after framework or EF Core package changes. Closed: #5184 (.NET 10), #5224 (CreateTempTableAsync), #5225 (CreateLinqToDBConnection with an active transaction and no dialect). EF Core 10 F# test coverage with EntityFrameworkCore.FSharp 10.0.0 added in merged PR #6191 (merged 2026-10-28).
+- **Runtime and package compatibility** -- MissingMethodException and transaction-state errors after framework or EF Core package changes. Closed: #5184 (.NET 10), #5224 (CreateTempTableAsync), #5225 (CreateLinqToDBConnection with an active transaction and no dialect). EF Core 10 F# test coverage with EntityFrameworkCore.FSharp 10.0.0 added in merged PR #6191 (merged 2026-10-28). Package validation re-enable for linq2db.EntityFrameworkCore 11 (#6312) closed 2026-11-28.
 
 - **Multi-provider MappingSchema** -- Closed #5778: wrong MappingSchema when one DbContext type is used with different providers in the same process. No linked fix PR is recorded in the index.
 
@@ -77,19 +77,19 @@ last_verified_sha: 1732302e2365c87b9465ab754b768a149308a537
 
 ## Stats
 
-- Open issues: 28 (EF-related by area tag, area: efcore label, or theme citation; label and keyword sweep, not exhaustive)
-- Closed issues: 66 (not recounted this pass)
-- Open PRs: 0
-- Total PRs: 35 (not recounted this pass)
+- Open issues: 29 (12 with area EFCORE tag, 17 EF-related under other area tags cited in themes or listed as singletons; label and keyword sweep, not exhaustive)
+- Closed issues: 67 (EFCORE area tag)
+- Open PRs: 2 (#6521, #6591)
+- Total PRs: 37 (EFCORE area tag)
 - Discussions: 10 (2 open)
-- Last fetched: 2026-11-11 (index horizon)
+- Last fetched: 2026-12-06 (index horizon)
 
 <details><summary>Coverage</summary>
 
-- Index entries scanned: label, area and keyword sweeps over issues-index.json and prs-index.json (no PR in the EF label sweep is open)
-- Open-theme citations kept: 17 (16 issues + discussion 5477); dropped: 0
-- Open-theme citations added: 9 (#4044, #4627, #4640, #4641, #4650, #4652, #4660, #4663, #4671)
-- Resolved citations added: 3 (#4642, #4657, #5505)
-- Open EF-labelled items left unthemed (singletons): #4333, #4656, #4669
+- Index entries scanned: label, area and keyword sweeps over issues-index.json and prs-index.json; refresh 2026-12-06 re-checked every cited open item (all still open) and the 6 items in the r1206 delta
+- Open-theme citations kept: 27 (26 issues + discussion 5477); dropped: 0
+- Open-theme citations added this refresh: #6572 (issue) and PR #6591 (open docs follow-up), both under Provider support, types and documentation
+- Resolved citations added: 4 (#4642, #4657, #5505, and #6312 this refresh)
+- Open EF-labelled items left unthemed (singletons, below the 3-item cluster threshold): #4333, #4656, #6391 (with open PR #6521). #4669 closed 2026-11-26 (PROV-MYSQL tag) and is dropped from the list
 - Themes extracted: 25 (11 open + 14 resolved)
 </details>

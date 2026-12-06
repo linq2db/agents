@@ -3,10 +3,10 @@ area: TESTS-MODEL
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-10-21
-last_verified_sha: 89b5ce16278728b9936ba374827fea002c76e962
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 4/4
-coverage_tier_2: 23/23
+coverage_tier_2: 24/24
 ---
 
 # TESTS-MODEL
@@ -43,7 +43,7 @@ Shared POCO / mapping library (`linq2db.Model` assembly) consumed by every test 
 - `RemoteHost.Loopback` (`Remote/RemoteHost.cs`) -- new `const string` `"127.0.0.1"`: the address every remote test host binds to and every client connects to. Avoids `localhost` resolving to `::1` first (slow/unrouted IPv6 loopback, notably WSL + Docker) and matches the IPv4-only free-port probe. `TestWcfDataContext` now builds its endpoint as `net.tcp://{RemoteHost.Loopback}:{port}/LinqOverWcf` instead of `localhost`.
 - `TestGrpcDataContext` -- a single `static readonly HttpClient _httpClient` (handler with `DangerousAcceptAnyServerCertificateValidator`, `MA0039` suppressed) is passed via `GrpcChannelOptions.HttpClient` to every context. Previously one `HttpClient` per context was created and never disposed, since `GrpcChannel` does not dispose a caller-supplied client (handler + HTTP/2 connection lived until finalization). The `CA2000` suppression was dropped.
 - `TestHttpContextDataContext` -- converted from a primary-constructor class to an explicit constructor. One static `HttpClient` (no `BaseAddress`) is shared by all contexts so requests reuse pooled connections rather than leaving each in TIME_WAIT. Because test hosts listen on different ports, the base class is given the absolute URI `new Uri(baseAddress, "remote/linq2db").AbsoluteUri` and each context sends absolute request URIs to its own host. Uses the `HttpClientDataContext(HttpClient, string, optionBuilder)` overload.
-- `TestSignalRDataContext` -- the largest change. Constructor now takes `string hubUrl` instead of a `HubConnection`. A static per-URL pool (`_idleConnections`, `Dictionary<string, Stack<PooledHubConnection>>` guarded by `Lock`, `MaxIdleConnectionsPerUrl = 32`) holds started hub connections. Each context leases one connection through a private `Lease` (an `ILinqService` wrapper): contexts alive simultaneously get separate connections because the test hub runs one invocation per connection at a time. `Lease.RunAsync` counts running calls, marks the lease `_interrupted` on any exception/cancellation, and refuses calls after `Return()` (`ObjectDisposedException`). On `Dispose` / `DisposeAsync` the lease is returned (`Lease.Return`): the connection goes back to the pool only if no call is running and none failed or was cancelled (the hub keeps running a cancelled invocation), otherwise it is disposed. `RentConnection` discards dropped idle connections. `PooledHubConnection` wraps `HubConnection` + `SignalRLinqServiceClient`, tracks `Closed`, and reports `IsConnected` (`!_closed`, plus `State == Connected` off `NETFRAMEWORK`; net462 has no `State`, so a just-dropped connection may be handed out and only the test using it fails). Public surface: `LeasedClient` (the `ILinqService`, stops working after dispose) and `HubConnection`; `GetClient()` is overridden to return the lease. `MA0215` is suppressed around the awaited `DisposeAsync` (Task on net462, ValueTask on net8.0+).
+- `TestSignalRDataContext` -- the largest change. Constructor now takes `string hubUrl` instead of a `HubConnection`. A static per-URL pool (`_idleConnections`, `Dictionary<string, Stack<PooledHubConnection>>` guarded by `Lock`, `MaxIdleConnectionsPerUrl = 32`) holds started hub connections. Each context leases one connection through a private `Lease` (an `ILinqService` wrapper): contexts alive simultaneously get separate connections because the test hub sets no `LinqToDBHubOptions`, so it runs the calls of one connection one at a time and a shared connection would queue one context call behind another. `Lease.RunAsync` counts running calls, marks the lease `_interrupted` on any exception/cancellation, and refuses calls after `Return()` (`ObjectDisposedException`). On `Dispose` / `DisposeAsync` the lease is returned (`Lease.Return`): the connection goes back to the pool only if no call is running and none failed or was cancelled (a cancelled call may still hold the connection only call slot on the hub until its operation notices the cancellation, and discarding after any failure keeps the next test off a connection in an unknown state), otherwise it is disposed. `RentConnection` discards dropped idle connections. `PooledHubConnection` wraps `HubConnection` + `SignalRLinqServiceClient`, tracks `Closed`, and reports `IsConnected` (`!_closed`, plus `State == Connected` off `NETFRAMEWORK`; net462 has no `State`, so a just-dropped connection may be handed out and only the test using it fails). Public surface: `LeasedClient` (the `ILinqService`, stops working after dispose) and `HubConnection`; `GetClient()` is overridden to return the lease. `MA0215` is suppressed around the awaited `DisposeAsync` (Task on net462, ValueTask on net8.0+).
 - `TestWcfDataContext` -- the `NetTcpBinding` is built once (`CreateBinding`, `ReaderQuotas.MaxStringContentLength = 1000000` now set there) and `GetClient()` is overridden to return a `SharedFactoryLinqServiceClient`. A static per-endpoint `ChannelFactory<IWcfLinqService>` cache (`_channelFactories`, keyed by endpoint URI, faulted/closed factories aborted and replaced) replaces the library-side new-`ChannelFactory`-per-query behaviour, so TCP connections stay pooled and a query only opens/closes a channel. The inner client implements `ILinqService` + `IDisposable`, checks cancellation up front (the WCF contract has no token), and on dispose closes the channel (abort when faulted or on `CommunicationException` / `TimeoutException`). Its `RemoteClientTag` is `"Wcf"`.
 
 **Provider-specific entities** -- Static container classes with inner types covering sequence / identity patterns unique to each provider:
@@ -51,7 +51,7 @@ Shared POCO / mapping library (`linq2db.Model` assembly) consumed by every test 
 - `OracleSpecific.SequenceTest` -- uppercase table/sequence names, `SEQUENCETESTSEQ`. `OracleSpecific.StringTest` -- equality helper for Oracle empty-string-equals-NULL semantics.
 - `PostgreSQLSpecific` -- four sequence/identity variants (`SequenceTest1`-`3`, `SequenceCustomNamingTest`) covering `[SequenceName]` + schema-qualified sequences, plus `TestSchemaIdentity` / `TestSerialIdentity` for schema-prefixed tables.
 
-**Auxiliary types** -- `IPerson` interface (5 members), `Gender` enum with `[MapValue]` single-char mappings (`M/F/U/O`), `TypeValue` enum with `[MapValue(null)]` for `Value0` (tests null-enum mapping), `Interfaces.cs` (`IIssue4031`, `IIssue4031<T>`, `Issue4031BaseExternal`) for interface-inheritance mapping issue regression, `Extensions.cs` (`BeginTransaction` extension on `ITestDataContext`).
+**Auxiliary types** -- `IPerson` interface (5 members), `Gender` enum with `[MapValue]` single-char mappings (`M/F/U/O`), `TypeValue` enum with `[MapValue(null)]` for `Value0` (tests null-enum mapping), `Interfaces.cs` (`IMappedId`, `IMappedId<T>`, `PersonBaseExternal` -- renamed from `IIssue4031` / `IIssue4031<T>` / `Issue4031BaseExternal`, names no longer carry the issue number) for interface-inheritance mapping regression, `FloatingPoint.cs` (static `FloatingPoint`: `Delta = 0.000000000001m` relative tolerance, `DeltaPercent = 0.0000000001d` for NUnit `Within(...).Percent`, and `AreClose(decimal expected, decimal actual)`; exists because .NET 11 converts `double` to `decimal` exactly instead of rounding to 15 significant digits, so provider round-trips through REAL or double no longer compare equal), `Extensions.cs` (`BeginTransaction` extension on `ITestDataContext`).
 
 ## Key types
 
@@ -63,11 +63,12 @@ Shared POCO / mapping library (`linq2db.Model` assembly) consumed by every test 
 | `Person` | `Person.cs` | Core test entity, `[Column(Configuration=...)]` per-provider overrides, `[Association]` to `Patient` |
 | `ComplexPerson` | `ComplexPerson.cs` | Nested-record mapping (`[Column("FirstName","Name.FirstName")]`) via `FullName` value object |
 | `LinqDataTypes` | `LinqDataTypes.cs` | Type-coverage table: `decimal`, `DateTime`, `bool`, `Guid`, `Binary`, `short`, `string` with provider-specific `DataType` and `PrimaryKey` overrides (ClickHouse, Ydb) |
+| `FloatingPoint` | `FloatingPoint.cs` | Tolerance helper (`Delta`, `DeltaPercent`, `AreClose`), `LinqDataTypes` / `LinqDataTypes2` `Equals` compare `MoneyValue` via `AreClose` instead of `==` |
 | `ParentInheritanceBase` | `ParentChild.cs:413` | Abstract root of `Parent`-table inheritance, null-code + value-code + default mappings |
 | `InheritanceParentBase` | `InheritanceParentChild.cs:14` | Root of `InheritanceParent` table hierarchy, `TInheritance` interface |
 | `NorthwindDB` | `NorthwindDB.cs` | `DataConnection` for Northwind, includes `FreeTextTable<>` and `WithUpdateLock<T>` helpers |
 | `RemoteHost` | `Remote/RemoteHost.cs` | Static holder of `Loopback = "127.0.0.1"`, the shared bind/connect address for remote test hosts and clients |
-| `TestGrpcDataContext` | `Remote/Grpc/TestGrpcDataContext.cs` | gRPC remote context, skips cert validation for local test servers, one shared static `HttpClient` |
+| `TestGrpcDataContext` | `Remote/Grpc/TestGrpcDataContext.cs` | gRPC remote context, skips cert validation for local test servers, one shared static `HttpClient`, exposes `ServerAddress` (the server `Address` it talks to) |
 | `TestHttpContextDataContext` | `Remote/HttpContext/TestHttpContextDataContext.cs` | HTTP remote context, one shared static `HttpClient`, absolute per-host request URIs |
 | `TestSignalRDataContext` | `Remote/SignalR/TestSignalRDataContext.cs` | SignalR remote context with per-URL hub-connection pool and `Lease` wrapper (constructed from `hubUrl`) |
 | `TestWcfDataContext` | `Remote/WCF/TestWcfDataContext.cs` | WCF remote context (`net462` only), `NetTcpBinding` with extended timeouts, shared per-endpoint `ChannelFactory` |
@@ -83,9 +84,9 @@ Shared POCO / mapping library (`linq2db.Model` assembly) consumed by every test 
 | `Person.cs` | Core entity, exercises `[Column(Configuration)]`, `[Association]`, `IPerson` |
 | `Tests.Model.csproj` | Project references reveal all remote transport dependencies |
 
-**Tier 2** (all read, 23/23):
+**Tier 2** (all read, 24/24):
 
-`Patient.cs`, `Doctor.cs`, `ParentChild.cs`, `InheritanceParentChild.cs`, `Northwind.cs`, `NorthwindDB.cs`, `LinqDataTypes.cs`, `ComplexPerson.cs`, `FullName.cs`, `Gender.cs`, `TypeValue.cs`, `TestIdentity.cs`, `IPerson.cs`, `Interfaces.cs`, `Extensions.cs`, `FirebirdSpecific.cs`, `OracleSpecific.cs`, `PostgreSQLSpecific.cs`, `TestDataCustomConnection.cs`, `Remote/RemoteHost.cs`, `Remote/Grpc/TestGrpcDataContext.cs`, `Remote/HttpContext/TestHttpContextDataContext.cs`, `Remote/SignalR/TestSignalRDataContext.cs`, `Remote/WCF/TestWcfDataContext.cs`
+`Patient.cs`, `Doctor.cs`, `ParentChild.cs`, `InheritanceParentChild.cs`, `Northwind.cs`, `NorthwindDB.cs`, `LinqDataTypes.cs`, `ComplexPerson.cs`, `FullName.cs`, `Gender.cs`, `TypeValue.cs`, `TestIdentity.cs`, `IPerson.cs`, `Interfaces.cs`, `Extensions.cs`, `FirebirdSpecific.cs`, `OracleSpecific.cs`, `PostgreSQLSpecific.cs`, `TestDataCustomConnection.cs`, `FloatingPoint.cs`, `Remote/RemoteHost.cs`, `Remote/Grpc/TestGrpcDataContext.cs`, `Remote/HttpContext/TestHttpContextDataContext.cs`, `Remote/SignalR/TestSignalRDataContext.cs`, `Remote/WCF/TestWcfDataContext.cs`
 
 ## Inbound / outbound dependencies
 
@@ -130,7 +131,7 @@ Tier 1 (4/4 read):
 - `Person.cs` -- read in full
 - `Tests.Model.csproj` -- read in full
 
-Tier 2 (23/23 read):
+Tier 2 (24/24 read):
 - `Patient.cs` -- read in full
 - `Doctor.cs` -- read in full
 - `ParentChild.cs` -- read in full (includes Parent, Parent1-5, Child, GrandChild, GrandChild1, ParentInheritanceBase*1-4, Functions/FunctionsExtensions/FunctionsOld)
@@ -144,7 +145,7 @@ Tier 2 (23/23 read):
 - `TypeValue.cs` -- read in full
 - `TestIdentity.cs` -- read in full
 - `IPerson.cs` -- read in full
-- `Interfaces.cs` -- read in full (IIssue4031, IIssue4031<T>, Issue4031BaseExternal)
+- `Interfaces.cs` -- read in full (IMappedId, IMappedId<T>, PersonBaseExternal; formerly IIssue4031, IIssue4031<T>, Issue4031BaseExternal)
 - `Extensions.cs` -- read in full
 - `FirebirdSpecific.cs` -- read in full
 - `OracleSpecific.cs` -- read in full
@@ -156,9 +157,18 @@ Tier 2 (23/23 read):
 - `Remote/WCF/TestWcfDataContext.cs` -- read in full
 - `Remote/RemoteHost.cs` -- read in full (added in delta 2026-10-21)
 
+- `FloatingPoint.cs` -- read in full (added in delta 2026-12-06)
+
 Tier 3: none
 
 Read (this run -- delta):
+- `Tests/Model/FloatingPoint.cs` -- new (A): `FloatingPoint.Delta`, `DeltaPercent`, `AreClose(decimal, decimal)` relative-tolerance helper, motivated by .NET 11 exact double-to-decimal conversion.
+- `Tests/Model/LinqDataTypes.cs` -- `LinqDataTypes.Equals` and `LinqDataTypes2.Equals` compare `MoneyValue` with `FloatingPoint.AreClose` instead of `==`.
+- `Tests/Model/Interfaces.cs` -- renamed `IIssue4031` to `IMappedId`, `IIssue4031<T>` to `IMappedId<T>`, `Issue4031BaseExternal` to `PersonBaseExternal` (no mapping change).
+- `Tests/Model/Remote/Grpc/TestGrpcDataContext.cs` -- new public `ServerAddress` property returning the base `Address`.
+- `Tests/Model/Remote/SignalR/TestSignalRDataContext.cs` -- comment-only: pool and `Lease` rationale reworded (hub sets no `LinqToDBHubOptions`, a cancelled call may hold the call slot), no behavior change.
+
+Read (prior run -- delta):
 - `Tests/Model/LinqDataTypes.cs` -- added `[PrimaryKey(Configuration = ProviderName.Ydb)]` on `LinqDataTypes.ID` (`LinqDataTypes.cs:13`), alongside the existing ClickHouse-scoped `[PrimaryKey]` (`LinqDataTypes.cs:12`), satisfies the YDB every-table-needs-a-PK requirement.
 - `Tests/Model/ParentChild.cs` -- added `[PrimaryKey(Configuration = ProviderName.Ydb)]` (with an explanatory `// YDB requires every table to have a primary key` comment) on `Parent.ParentID` (`ParentChild.cs:23`) and `GrandChild.GrandChildID` (`ParentChild.cs:171`), same YDB PK requirement.
 

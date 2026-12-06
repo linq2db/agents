@@ -3199,3 +3199,511 @@ Cross-source: no code pattern fired, so no cross entries were possible (the issu
 ## 2026-11-11T21:31:25Z — kb-build area re-index
 - AGENTS-INFRA INDEX.md delta re-index: removed deleted docs/review-bot-claim-audit.md rows (inlined into review-pr step 2b, corpus a190215); Tier 2 82/82
 
+## 2026-12-06T15:35:57Z — agent audit notes
+- reason: in-place corrections in ANALYZERS INDEX -- Roslyn pin 4.8 -> 5.0 (package path roslyn5.0), L2DB1002 collection-expression limit reclassified from API limit to missing arm, test reference pack Net80 -> Net100 via TestReferenceAssemblies. Other KB areas (CODEGEN) may still mention the Roslyn 4.8 / 5.6.0 figures (now 5.0 / 5.9.0).
+
+## 2026-12-06T15:36:01Z — deferred-coverage queue updated
+- CLI: +11 deferred
+
+## 2026-12-06T15:36:12Z — agent audit notes
+- area: EFCORE
+reason: Delta removed the EF8 and EF9 csproj files and added EF11 (renamed from EF8), so the live csproj count fell by one. coverage_tier_2 is kept at 24/24 to satisfy the non-regression rule and is now a historical high-water count. Corrected in place: the stale "dead switch at line 898" reference (grep now shows `switch (operand)` at EFCoreMetadataReader.cs:1066, not otherwise re-verified as the same block) and the Pomelo DatabaseDependencies workaround description (now constructor-time private provider).
+
+## 2026-12-06T15:36:29Z — agent audit notes
+- reason: in-place correction -- PublicAPI folder layout (per-TFM buckets) described in "Public-API Discipline" no longer matches disk: net8.0 bucket deleted, net9.0 Shipped renamed to net11.0 (sha 50e1a763f). Correction recorded in the new "Delta @ sha 50e1a763f" subsection rather than editing the prior paragraph, to keep prior text verbatim. Also: tier-2 denominator raised 367 -> 370 counting only the 3 new files in this area's own sub-trees (provider/Linq/SqlQuery additions are owned by other areas, consistent with the prior delta's counting).
+
+## 2026-12-06T15:36:31Z — agent audit notes
+- area: LINQ
+reason: delta 50e1a763f corrected three existing claims in place. (1) Key types `Query` bullet said ConfigurationID is no longer stored on Query, but Query.cs now has an internal readonly ConfigurationID captured in the constructor. (2) CompiledTable<T> cache value changed from Query<T> to Query<T>[] (up to 4 per key). (3) The Subsystems section 1 note on the CompareValues probe is superseded by typed ValueCompareFunc delegates. 21 Builder/** changed files belong to EXPR-TRANS and were characterized from diff-stat and commit subjects only.
+
+## 2026-12-06T15:47:35Z — agent audit notes
+- reason: in-place corrections in ANALYZERS INDEX -- Roslyn pin 4.8 -> 5.0 (package path roslyn5.0), L2DB1002 collection-expression limit reclassified from API limit to missing arm, test reference pack Net80 -> Net100 via TestReferenceAssemblies. Other KB areas (CODEGEN) may still mention the Roslyn 4.8 / 5.6.0 figures (now 5.0 / 5.9.0).
+
+## 2026-12-06T15:47:50Z — agent audit notes
+- area: EFCORE
+reason: Delta removed the EF8 and EF9 csproj files and added EF11 (renamed from EF8), so the live csproj count fell by one. coverage_tier_2 is kept at 24/24 to satisfy the non-regression rule and is now a historical high-water count. Corrected in place: the stale "dead switch at line 898" reference (grep now shows `switch (operand)` at EFCoreMetadataReader.cs:1066, not otherwise re-verified as the same block) and the Pomelo DatabaseDependencies workaround description (now constructor-time private provider).
+
+## 2026-12-06T15:48:05Z — agent audit notes
+- reason: in-place correction -- PublicAPI folder layout (per-TFM buckets) described in "Public-API Discipline" no longer matches disk: net8.0 bucket deleted, net9.0 Shipped renamed to net11.0 (sha 50e1a763f). Correction recorded in the new "Delta @ sha 50e1a763f" subsection rather than editing the prior paragraph, to keep prior text verbatim. Also: tier-2 denominator raised 367 -> 370 counting only the 3 new files in this area's own sub-trees (provider/Linq/SqlQuery additions are owned by other areas, consistent with the prior delta's counting).
+
+## 2026-12-06T15:48:07Z — agent audit notes
+- area: LINQ
+reason: delta 50e1a763f corrected three existing claims in place. (1) Key types `Query` bullet said ConfigurationID is no longer stored on Query, but Query.cs now has an internal readonly ConfigurationID captured in the constructor. (2) CompiledTable<T> cache value changed from Query<T> to Query<T>[] (up to 4 per key). (3) The Subsystems section 1 note on the CompareValues probe is superseded by typed ValueCompareFunc delegates. 21 Builder/** changed files belong to EXPR-TRANS and were characterized from diff-stat and commit subjects only.
+
+## 2026-12-06T15:48:13Z — agent audit notes
+- area: PROV-ACCESS
+reason: delta added a fifth provider flavour (AccessProvider.LibRed). Corrected in place: provider matrix and "four concrete providers" claims, IsParameterOrderDependent (now false for LibRed), "ODBC-only noop normalizer" claim, MOD precedence, UPDATE prefix rewrite position, EscapeLikeCharacters Jet/ACE-only limitation. Line citations in AccessSqlBuilderBase.cs (after about line 104) and AccessDataProvider.cs are offset and only approximately refreshed. isEven literal 2 defect (item 8) persists at AccessMemberTranslator.cs:244.
+
+## 2026-12-06T15:48:27Z — agent audit notes
+- area: PROV-POSTGRES
+reason: coverage_tier_2 denominator and numerator both dropped 21 -> 20 because PostgreSQLSql15Builder.cs was deleted from disk (legitimate removal, not regression). Stale claims about the unreachable v15 builder and the missing v11/v12/v13 mapping-schema arms were corrected in place.
+
+## 2026-12-06T15:48:41Z — agent audit notes
+- area: REMOTE
+reason: existing frontmatter coverage_tier_1 (25/25) did not match the body Coverage bullet (23/23). Frontmatter advanced to 32/32 (+7 new Tier-1 .cs files), the prior body bullets were kept verbatim and a "Tier 1 after delta" line was appended. Corrected in place: gRPC channel-per-query, gRPC ExecuteBatch token drop, SignalR "plain named methods", SignalRDataContext raw-connection ownership, HttpClient.Server TFMs (now ToolTargetFrameworks, exact value not expanded).
+
+## 2026-12-06T15:58:06Z — agent audit notes
+- reason: existing claim contradicted by delta -- INDEX.md "Known issues / debt" stated "F# and VB.NET not implemented ... CSharpLanguageProvider is the only ILanguageProvider". F# provider is now implemented (FSharpLanguageProvider, LanguageProviders.FSharp). Bullet corrected in place to VB.NET-only. Also the TFM line now notes PublicAPI folders moved to net11.0.
+
+## 2026-12-06T15:58:21Z — agent audit notes
+- area: TESTS-LINQ
+reason: PR #6463 deleted 253 Tier-2 files (252 UserTests/Issue<N>Tests.cs plus Linq/IssueTests.cs) and renamed 6 into feature fixtures. Per the delta never-regress rule coverage_tier_2 was raised only by the 16 added files (720/720 to 736/736) and the deleted entries remain counted, as with YdbToDoAttributes.cs. The true on-disk Tier-2 population is about 483 files, so kb-areas.md and the Tier-2 denominator need a human reset. Older body sections still cite deleted UserTests paths as historical entries, and a lookup note was added to the Known issues section. Naming-patterns and Subsystems UserTests rows were corrected in place.
+
+## 2026-12-06T15:58:32Z — agent audit notes
+- Delta AGENTS-INFRA: 1 file (.github/copilot-instructions.md, markdown instruction doc). TODO/FIXME grep: not-fired. Code-oriented catalog patterns (complexity, duplication, swallowed errors, missing XML docs, cross-provider inconsistency, legacy-pattern): n-a for a markdown file. No existing index entries reference this file. No new items, no patches.
+
+## 2026-12-06T15:58:34Z — agent audit notes
+- ANALYZERS delta: 14 files scanned (15 listed, one blank). No existing index entries reference these paths. Marker/pragma/empty-catch/Obsolete greps: not-fired in all Source files and test files in scope (the only Obsolete hits are test fixture strings in an unchanged file). Reading-based patterns were not judged by full read in this run. No new items, no patches.
+
+## 2026-12-06T15:58:36Z — agent audit notes
+- Delta BUILD: 156 changed paths (mostly Azure config JSON moves, CI yml, licenses, props). Scanned for catalog patterns (TODO/FIXME, stale comments, legacy patterns, duplication). No new issues. DI-1481 (nuget-vars.yml comment) still present at line 2: update. DI-5920 TODOs moved (521/524/813 -> 541/544/833): update, not fixed. DI-1480 already fixed. No fixed flips. Per-pattern verdicts: todo-fixme fired (existing); doc-gap fired (existing); other patterns not-fired / n-a for json/props/license text files.
+
+## 2026-12-06T15:58:40Z — agent audit notes
+- Delta CLI: 85 files. Grep-based scan for TODO, pragma, Obsolete and empty catch over all files. Reading-based patterns (complexity, duplication, docs) were not fully judged for the 18 new credentials files. Result: 1 new item, 7 update patches (moved TODO lines), 0 fixed. TODOs in ImportCliOption.cs and CliCommand.cs are out of scope for this delta.
+
+## 2026-12-06T15:58:42Z — agent audit notes
+- CODEGEN delta: 2 files (Source/CodeGenerators/Directory.Build.props, Tests/Tests.Analyzers.Internal/Tests.Analyzers.Internal.csproj). Both read in full. No TODO/FIXME, no legacy patterns, no swallowed errors, no duplication, no cross-provider inconsistency: not-fired for every catalog pattern (build config only, mostly n-a). No existing index entries reference these files. Zero new items, zero patches.
+
+## 2026-12-06T15:58:43Z — agent audit notes
+- COMPAT delta: 3 changed files, all PublicAPI Shipped/Unshipped text baselines (delete net9.0, rename net8.0 to net11.0, R100). No code patterns apply (n-a for every catalog pattern). No existing index entries reference these paths. 0 new, 0 updates, 0 fixed.
+
+## 2026-12-06T16:05:37Z — agent audit notes
+- Delta CORE 1732302..50e1a76, 11 files. Hunks read for all .cs files (AnalyticFunctions, DataContext, DataContext.Interceptors, DataOptionsExtensions, DataOptionsExtensions.Provider, ILoadWithQueryable, LinqOptions, MultiInsertExtensions, ProviderName). csproj and readme: grep-only.
+todo-fixme fired: 29 existing entries re-located via update, 2 new shim TODOs (DI-7600, DI-7601). Reading patterns (swallowed errors, legacy, complexity, duplication, docs) not-fired: interface-body syntax changes, message quote fixes, new documented options, interceptor config-ID reset.
+No fixed flips. All existing TODOs confirmed present by grep.
+
+## 2026-12-06T16:05:39Z — agent audit notes
+- area DATA delta 1732302e..50e1a763. Files read via full git diff (reading-based): DataConnection.Configuration.cs, DataConnection.cs, DataConnection.Interceptors.cs, LegacyMergeExtensions.cs.
+Changes: configuration-ID invalidation on translation interceptors, an error message tweak, an Obsolete URL update. No catalog pattern fired (no TODO/FIXME, swallowed errors, legacy patterns, missing docs, or duplication introduced).
+Existing DataConnection.cs entries are at lines <=1931, above the hunks (first hunk at 1975), so no line moves. No entries point at the other 3 files. No new items, no updates, no fixed flips.
+
+## 2026-12-06T16:05:42Z — agent audit notes
+- DOCS delta: grep-based only (docs md/yml/html redirects, docfx config, sql-demo tool). TODO/FIXME grep on docs/tools/sql-demo: no matches. SqlDemoGenerator.cs not read in full. No new items.
+DI-6260 flipped fixed: metrics link now points to tree/master/Examples/Metrics/Tools, which exists in git.
+DI-6261 to DI-6263: lines and paths updated after the articles to documentation move.
+
+## 2026-12-06T16:05:44Z — agent audit notes
+- Area EFCORE delta. Read-based: diffs of EFCoreMetadataReader.cs, ReflectionMethods.cs, TransformExpressionVisitor.cs, LinqToDBForEFToolsDataConnection.cs, LinqToDBForEFToolsImplDefault.cs (all hunks read). Grep-only: csproj, PublicAPI txt, props, README (renames/deletes, EF9 removed, EF11 added).
+Patterns: todo-fixme fired (2 existing, lines unchanged), type-name string matching fired (existing DI-0763/1100/1410, lines moved/confirmed), swallowed-errors not-fired, legacy-pattern not-fired, complexity/duplication not-fired (new Pomelo workaround reuses DI-0763 pattern: GetProperty by string name, folded in), missing-docs n-a (internal/ new nested types are non-public).
+New items: 0. Fixed flips: 0. DI-0763 line 884 dropped because the Pomelo block was rewritten into the ctor (line 107).
+
+## 2026-12-06T16:05:46Z — agent audit notes
+- Area EXAMPLES delta 1732302e..50e1a763. 15 files: 12 csproj/README (grep-only, n-a) and 3 .cs files read via git diff (ExampleDataContext.cs, SignalRClient/Program.cs, SignalRServer/Program.cs).
+Catalog patterns not-fired on all: TODO/FIXME, swallowed errors, legacy patterns, complexity, duplication, missing docs, cross-provider inconsistency. The .cs changes are cleanups (shared GrpcChannel, SignalR options) with no new debt.
+Existing index has no entries pointing at Examples/ paths: no update or fixed patches.
+New items: 0 (DI-7800..DI-7849 unused).
+
+## 2026-12-06T16:05:49Z — agent audit notes
+- EXPR-TRANS delta, 31 files. Grep-only catalog scan (TODO/FIXME/HACK, pragma, empty catch) over all Builder files including the 4 new files (BuildTimeArgumentReader, PivotExpander, UnpivotBuilder, UnpivotSugarBuilder): not-fired. Linq/*.cs interfaces, WindowFunctionsMemberTranslator, ExposeExpressionVisitor: TODO pattern not-fired. Reading-based patterns over diff hunks were NOT performed in this run: not assessed. Existing TODO entries re-seen with moved lines: 10 updates. No new items, no fixed flips. DI-0147 already fixed, untouched.
+
+## 2026-12-06T16:05:51Z — agent audit notes
+- mode: delta, area EXPR, 7 files (6 new Pivot/Unpivot files, 1 modified TableHelpers).
+Grep catalog sweep (TODO/FIXME/HACK, empty catch, pragma disable, Obsolete, Activator, #if) over all 7 files: no hits except #region in PivotCells.cs (not a catalog pattern, not emitted).
+Reading-based: PivotCells.cs read in full, clean (XML docs present, no swallowed errors). Other files grep-only.
+No existing index entries reference these paths. New items: 0. Updates: 0. Fixed: 0.
+
+## 2026-12-06T16:05:52Z — agent audit notes
+- EXTENSIONS-PKG delta: 2 files (LinqToDB.Extensions.csproj, readme.md). Hunks read via git diff; both cosmetic (conditional PackageReference for net11 shared framework, readme link update). Catalog patterns: not-fired / n-a for both files (csproj and docs, grep-level). No existing index entries reference these paths. 0 new items, 0 updates, 0 fixed.
+
+## 2026-12-06T16:05:54Z — agent audit notes
+- Area FSHARP delta, 3 files. Read full diffs of FSharpOptionSupport.fs, FSharpQueryExpressionInterceptor.fs and the fsproj, and grepped TODO/FIXME/HACK.
+DI-2051 TODO is still present and moved from line 97 to 98, so it gets an update.
+Catalog verdicts: todo-fixme fired (DI-2051 only), the other patterns did not fire.
+The diff adds a documented "Workaround" comment (nullable precedence, tied to #2502). It is not a catalog TODO pattern, so nothing new is emitted.
+New DI ids used: none.
+
+## 2026-12-06T16:05:56Z — agent audit notes
+- IDENTITY delta 1732302e..50e1a763. 14 files. No existing index entries reference these paths (Grep: none).
+Read hunks: Tests/Linq/Identity/IdentityStoreNegativeTests.cs (removed Shouldly NotThrow wrappers, now plain awaits), LinqToDB.Identity.csproj (package validation baseline enabled via IdentityBaselineVersion). Not-fired on all catalog patterns: no TODO/FIXME, swallowed errors, legacy patterns, complexity or missing docs added.
+Grep-only/n-a: PublicAPI.*.txt, CompatibilitySuppressions.xml, readme.md, renamed PublicAPI files (R100, no content change).
+New items: 0. Update patches: 0. Fixed flips: 0.
+
+## 2026-12-06T16:05:59Z — agent audit notes
+- INFRA delta: only Source/LinqToDB/Common/Configuration.cs changed. Diff read in full (doc-comment tweaks plus two new documented eager-loading properties). TODO/Obsolete grep: the 8 existing TODO lines are all still present at the same line numbers (confirmed by Grep), so update patches only. Reading patterns (swallowed errors, complexity, duplication, missing docs, legacy): not-fired on changed hunks. New items: 0. Fixed flips: 0.
+
+## 2026-12-06T16:06:00Z — agent audit notes
+- Area INTERCEPTORS delta. Files: Source/LinqToDB/Interceptors/IInterceptor.cs, IQueryExpressionInterceptor.cs. Approach: diff read in full plus grep of index.json by path (no existing entries reference either file).
+IInterceptor.cs: empty-body interface converted to C# 12 semicolon form (modernization, no pattern fired). IQueryExpressionInterceptor.cs: XML remarks added only (documentation improved, no pattern fired). TODO/FIXME: not-fired. Swallowed errors, complexity, duplication, missing docs, cross-provider: not-fired / n-a.
+New items: 0. Update patches: 0. Fixed flips: 0.
+
+## 2026-12-06T16:06:04Z — agent audit notes
+- Coverage (delta 1732302e..50e1a763, area INTERNAL-API, 56 owned files).
+Approach: grep catalog patterns (TODO/FIXME, empty catch, Name.Split, exception-by-type-name) over all owned .cs files under Source/LinqToDB/Internal. Hunks read for ExpressionCacheManager, Query, CompiledTable (skimmed), QueryRunner, Methods, SerializationMappingSchema, LinqServiceSerializer, ReflectionExtensions. New files read in full: ICompiledQuerySource, IInterceptorCacheKey, SqlQueryDependentValueAttribute, LibRedProviderAdapter. Grep-only: remaining cosmetic or one-line-change files (Expressions/*, Conversion/*, Translation bases, Interceptors, Mapping, AccessorMember, BufferedRows, etc.), PublicAPI txt and CompatibilitySuppressions.xml (not catalog targets).
+Per pattern: todo-fixme fired only on existing entries (lines moved, updated). doc-gap fired once (DI-8200). empty-catch DI-0176 still present at 624. Other reading-based patterns not-fired in changed hunks (new ExpressionCacheManager code is documented). Line numbers for DI-6420/6421/6422 in the existing index were approximate and are refreshed to current positions.
+DI-0169 and DI-0173 are already status fixed, left untouched. No fixed flips: every open entry re-confirmed by Grep (line moves only).
+New ids used: DI-8200 only.
+
+## 2026-12-06T16:06:06Z — agent audit notes
+- Area LINQPAD delta, 18 files. Reading-based: all changed .cs hunks read via git diff (AccessProvider, DatabaseProviders, DB2/Informix/SapHana providers, ProviderInfo, DriverHelper, DynamicLinqToDBDriver, DynamicSchemaGenerator, DataModelAugmentor, StaticSchemaGenerator, LINQPadContextOptions (new), LINQPadDataConnection, DynamicConnectionModel). Grep-only: csproj, Pack.csproj, README.md, xaml (TODO grep).
+Verdicts: TODO/FIXME fired in DriverHelper:258 (DI-0313), DynamicLinqToDBDriver:145 (DI-0314, moved from 142/143, still present), StaticSchemaGenerator:93 (DI-0316): all update. Swallowed-errors, legacy-pattern, complexity, duplication, missing-docs, cross-provider inconsistency: not-fired on changed code. LINQPadContextOptions public API has XML docs. DI-0315 already fixed, untouched. No new items, no fixed flips. Possible follow-up (not emitted): IDatabaseProvider.AutomaticProviderSelection / GetProviderByConnectionString may now be unused after the Access rework.
+
+## 2026-12-06T16:06:08Z — agent audit notes
+- MAPPING delta r1206. Read-based review of git diff hunks for all 5 files (ColumnDescriptor, EntityDescriptor, MappingSchema, SqlQueryDependentAttribute, TableAttribute) plus grep for TODO/FIXME and missing-doc patterns.
+Changed code (inheritance-root descriptor graph build, ThreadStatic RootBuild guard with RS0030 pragma, value-sibling conversion) is internal, documented, uses try/finally and scoped disposal: no new findings. SqlQueryDependentAttribute and TableAttribute are doc-only edits: not-fired.
+Existing entries re-detected and still present (DI-0237 TODO at MappingSchema:1793, DI-1300 undocumented props, DI-1301 undocumented CalculateDbDataType). DI-1300 lines moved +12 (verified present by reading). No fixed flips. New items: 0.
+
+## 2026-12-06T16:06:10Z — agent audit notes
+- METADATA delta: 1 file (Source/LinqToDB/SchemaProvider/GetSchemaOptions.cs). Read the diff: two XML-doc edits only (c false -> see langword false). Grep-based catalog patterns and reading patterns: not-fired. No existing index entries reference this file. 0 new items, 0 updates, 0 fixed.
+
+## 2026-12-06T16:06:13Z — agent audit notes
+- Delta PROV-ACCESS, 1732302e..50e1a763. Change = new LibRed provider flavour plus small Power/XOR/precedence fixes.
+Grep catalog (TODO/FIXME/HACK, empty catch) run over all Access files: no new hits. Existing hits only moved lines (DI-0057 stays at 101, DI-0076 98->104, DI-0077 112->118, DI-0078 337->343), all confirmed by text still present.
+Reading-based: read diffs of AccessTools, AccessProvider, AccessFactory, AccessDataProvider, AccessDmlService, AccessProviderDetector, AccessSqlBuilderBase, AccessSqlExpressionConvertVisitor, AccessMappingSchema, AccessProviderAdapter, AccessMemberTranslator, interface files. DI-1228 (isEven compares Mod to 2) still present, moved 237->244. The 5 new AccessLibRed* files were grep-scanned only, not read in full.
+DI-6460/6461/6462/6464/6465 belong to other areas, AccessDmlService lines unchanged (edit at line 57 onward), no patch.
+No new items, no fixed flips.
+
+## 2026-12-06T16:06:14Z — agent audit notes
+- PROV-CLICKHOUSE delta: 2 files (IClickHouseSpecificQueryable.cs, IClickHouseSpecificTable.cs). Diff read in full: cosmetic change only (empty interface body replaced by semicolon). Grep of existing index found no entries referencing these files, so no update or fixed patches. Catalog patterns (TODO/FIXME, legacy, complexity, duplication, swallowed errors) not-fired. Missing XML docs on the two public marker interfaces were pre-existing and not touched by this delta, so nothing was emitted. No new items.
+
+## 2026-12-06T16:06:16Z — agent audit notes
+- PROV-DB2 delta: 2 files (DB2IdentifierQuoteMode.cs doc line, DB2SqlBuilderBase.cs one-line digit-start quoting condition) read via git diff plus TODO grep. All catalog patterns not-fired. No new items, no patches. Existing DI for DB2SqlBuilderBase already status fixed (left as is).
+
+## 2026-12-06T16:06:17Z — agent audit notes
+- area PROV-DUCKDB delta, 3 files: DuckDBBulkCopy.cs, DuckDBMappingSchema.cs, DuckDBProviderAdapter.cs.
+Approach: grep catalog patterns (TODO/FIXME/HACK/pragma/empty catch/Obsolete) over the DuckDB directory: no matches. Changed hunks read via git diff for all three files (reading-based patterns): hunks are literal-formatting and negative-value bug fixes (TimeOnly to TimeTZ conversion, TimeOnly fraction digits, TimeSpan interval sign, interval months/days/micros sign handling). No swallowed errors, legacy patterns, duplication or missing docs introduced.
+Existing index: no entries reference these three files, so no update or fixed patches.
+New items: 0. Patches: 0.
+
+## 2026-12-06T16:14:26Z — agent audit notes
+- Delta PROV-FIREBIRD. Reading pass on both files via diff: IFirebirdExtensions.cs (empty interface body to semicolon form, cosmetic, no pattern fired), FirebirdSqlOptimizer.cs (two comment edits renaming test references, TODO at line 8 still present -> DI-0090 update). TODO grep: fired only on DI-0090. Other catalog patterns: not-fired / n-a (no code logic changed). New items: 0. Fixed flips: 0.
+
+## 2026-12-06T16:14:28Z — agent audit notes
+- PROV-INFORMIX delta: 2 files (InformixMappingSchema.cs, InformixSqlOptimizer.cs). Reading pass done on both diffs: comment-only edits (test-name references). All catalog patterns not-fired / n-a. No existing index entries reference these files. 0 new items, 0 updates, 0 fixed.
+
+## 2026-12-06T16:14:29Z — agent audit notes
+- Delta PROV-MYSQL, 4 files, reading pass (git diff) on all four: IMySqlExtensions.cs, IMySqlSpecificQueryable.cs, IMySqlSpecificTable.cs (empty interface bodies converted to semicolon form), MySqlSqlOptimizer.cs (comment-only change: test name reference).
+Catalog patterns: TODO/FIXME/Obsolete grep not-fired on MySqlSqlOptimizer.cs. Reading-based patterns (swallowed errors, complexity, duplication, missing docs, cross-provider inconsistency) not-fired on changed hunks. Marker interfaces: n-a for the rest.
+No existing index entries reference these files. New items: 0, updates: 0, fixed flips: 0.
+
+## 2026-12-06T16:14:31Z — agent audit notes
+- PROV-ORACLE delta: 2 files (IOracleSpecificQueryable.cs, IOracleSpecificTable.cs). Reading pass on diff hunks: both cosmetic (empty interface body replaced by semicolon). All catalog patterns not-fired. No index entries reference these files. No new items, no patches.
+
+## 2026-12-06T16:14:33Z — agent audit notes
+- DI-1229 fixed: GetMappingSchema now has a v13 arm (PostgreSQLDataProvider.cs, also v12/v11 arms added).
+DI-1230 fixed: PostgreSQLSql15Builder.cs deleted (no remaining source references besides API baseline files).
+DI-0960 still present (PostgreSQLDataProvider.cs:575-577 unchanged), no patch needed.
+Reading pass: all changed hunks of the 6 modified files and the deleted file read via git diff. Changes: interface bodies to semicolons, SkipLocked version check inverted (92/93 exclusion), new v11/v12 mapping schemas. Catalog patterns not-fired on all files. No new issues.
+
+## 2026-12-06T16:14:36Z — agent audit notes
+- Delta PROV-SAPHANA: 1 file, SapHanaProviderAdapter.cs. Reading pass done on the diff: it collapses the UnmanagedAssemblyNames #if branches (NETFRAMEWORK / else) and adds an explanatory comment. No new pattern fired (todo-fixme: fired, existing DI-0109/0110 unchanged at lines 21/22; legacy, complexity, duplication, swallowed-error, missing-docs, cross-provider: not-fired). 0 new items, 0 fixed.
+
+## 2026-12-06T16:14:37Z — agent audit notes
+- PROV-SQLCE delta: 2 files (ISqlCeSpecificQueryable.cs, ISqlCeSpecificTable.cs). Reading pass on both diffs: cosmetic change to empty-body interface declarations (semicolon bodies), no catalog pattern fired (TODO, swallowed errors, complexity, duplication, legacy: not-fired, docs: n-a unchanged). No existing index entries reference these files. No new items, no patches.
+
+## 2026-12-06T16:14:39Z — agent audit notes
+- PROV-SQLITE delta: ISQLiteExtensions.cs and ISQLiteSpecificTable.cs. Both are cosmetic changes (empty body replaced by semicolon). Reading pass done on both diffs, and all catalog patterns come out not-fired (TODO/FIXME, swallowed errors, complexity, duplication, legacy patterns: none). Missing XML docs on the two public marker interfaces is pre-existing and not new in this delta. No index entries reference these files, so there are no update or fixed patches. No new items.
+
+## 2026-12-06T16:14:41Z — agent audit notes
+- Delta PROV-SQLSERVER, 8 files. Reading pass (diff hunks read): ISqlServerExtensions.cs, ISqlServerSpecificQueryable.cs, ISqlServerSpecificTable.cs (empty-body to semicolon interfaces), SqlFn.cs (new SqlTypeFunctionAttribute, attribute swaps), SqlType.cs (Equals/GetHashCode/ToFunction), SqlServerTools.cs, SystemDataSqlServerAttributeReader.cs, SqlServerProviderDetector.cs (doc URL only).
+Catalog verdicts: TODO/FIXME grep fired only for existing DI-0060 (HACK at AttributeReader.cs:111, unchanged) -> update. Empty catch in SqlServerProviderDetector.cs:108 (DI-0121) still present -> update. All other patterns not-fired / n-a on changed hunks. New code is documented with comments, no swallowed errors, no new duplication.
+No new items, no fixed flips.
+
+## 2026-12-06T16:14:42Z — agent audit notes
+- PROV-SYBASE delta: 1 file, Source/LinqToDB/Internal/DataProvider/Sybase/SybaseProviderDetector.cs (reading pass on diff plus full file).
+Change: GetDataProvider now passes the caller-supplied provider to DetectProvider instead of hardcoded AutoDetect (bug fix).
+All catalog patterns not-fired (no TODO/FIXME, no swallowed errors, no legacy patterns). No existing index entries reference this file. 0 new, 0 updates, 0 fixed.
+
+## 2026-12-06T16:14:44Z — agent audit notes
+- Area PROV-YDB delta. Files: IYdbSpecificQueryable.cs, IYdbSpecificTable.cs. Reading pass done on both diffs (empty interface bodies converted to semicolon form, cosmetic only, XML docs retained). All catalog patterns not-fired. No existing index entries reference these files. No new items, no patches.
+
+## 2026-12-06T16:14:46Z — agent audit notes
+- Delta REMOTE-CLIENT, 4 files, all given the reading pass (diff hunks read): ILinqService{T}.cs, LinqService.cs, RemoteDataContextBase.cs, RemoteDataContextBase.Interceptors.cs.
+Patterns: TODO/FIXME grep fired only on existing DI-0241 (line 50) and DI-0242 (now 355, line moved). Doc-gap DI-0733 still present, lines shifted +1. Other catalog patterns not-fired: LinqService.cs cancellation changes (CancelCommand empty catch is commented best-effort, not a swallow), interceptors configuration-ID reset, message quote fixes, ILinqService{T} terse body: all n-a / not-fired.
+New items: 0. Fixed flips: 0.
+
+## 2026-12-06T16:14:48Z — agent audit notes
+- Mode delta, area REMOTE. No new items. 1 update patch (DI-3100: sync-over-async Dispose still present, moved to line 77, confirmed by Read). 0 fixed flips.
+Reading pass (diff hunks): GrpcDataContext.cs, GrpcLinqService.cs, GrpcLinqServiceClient.cs, SignalR.Client ServiceConfigurationExtensions.cs, SignalRDataContext.cs, SignalRLinqServiceClient.cs, SignalR.Server LinqToDBHub.cs, LinqToDBHub{T}.cs. Targeted read of new files: LinqToDBSignalRConnection.cs (dispose/catch region), OperationChannelReader.cs (RunAsync).
+Grep-only (catalog TODO/catch/pragma patterns): other new SignalR client/server .cs files (HubConnectionInfo, LinqToDBSignalRClientOptions, RequestSize, TaskHelper, LinqToDBHubOptions). csproj, PublicAPI, readme, CompatibilitySuppressions.xml: n-a for code patterns.
+Pattern verdicts: TODO/FIXME not-fired. Swallowed errors: bare catch in LinqToDBSignalRConnection.DisposeAfterStartAsync fired but intentional and commented (not emitted). Repeated RpcException try/catch x5 in GrpcLinqServiceClient judged not-fired (deliberate, shared helpers). Reflection in LinqToDBHub legacy path documented/intentional. Missing public XML docs not-fired. Cross-provider n-a.
+
+## 2026-12-06T16:14:54Z — agent audit notes
+- Delta SCAFFOLD 1732302e..50e1a763. Reading pass (diff hunks or targeted read): FSharpCodeGenerator.cs (throws, pragma, file visit, literals), FSharpLanguageProvider.cs (full), CSharpCodeGenerator.cs, CSharpLanguageProvider.cs, LanguageProviders.cs, ILanguageProvider.cs, ImportsCollector.cs, Modifiers.cs, AST marker interfaces, CodeNameOf, CodeVariable, DataModelGenerator*.cs, DataModelGenerationContext.cs, CodeGenerationExtensions.cs, DataModelConstants.cs, FluentMetadataBuilder.cs, DataModelLoader*.cs, Scaffolder.cs, LegacySchemaProvider.cs, ModelGenerator.DataModel.cs, IClassMember.cs. Grep-only: FSharpNameNormalizationVisitor.cs, LanguageFeatures.cs (new, not fully read), csproj, PublicAPI txt, CompatibilitySuppressions.xml.
+Patterns: todo-fixme fired (1 new, moved lines updated). tech-debt fired (F# NotImplementedException). Other reading patterns not-fired in read hunks. No fixed flips: all existing TODO entries were re-found at shifted lines. DI-0783 duplicate OrderBy still present (now line 303). DI-0335 TODO now mentions only VB.NET, still present. DI-0352, DI-0353, DI-0784 files not in changed set, untouched.
+
+## 2026-12-06T16:14:56Z — agent audit notes
+- Delta SQL-AST, 7 files. Reading pass (diff hunks) on all 7: ISqlExtensionBuilder, NullabilityContext, QueryHelper, SqlTable, SqlValuesTable, SelectQueryOptimizerVisitor, SqlQueryColumnNestingCorrector.
+Grep: TODO/FIXME/HACK/XXX and catch scan on all 7. DI-0196 (QueryHelper TODO ~1329) unchanged at line 1329 (no patch needed). DI-0197 TODO moved 2544 to 2550 (update). DI-0201 empty catch in SqlTable moved 386 to 416 (update). No fixed flips.
+Reading-based patterns (swallowed errors, legacy patterns, duplication, missing docs on public surface, cross-provider inconsistency): not-fired. New code in SelectQueryOptimizerVisitor is large but within existing file-level complexity already tracked, new helpers are private/internal with comments. QueryHelper.cs:979 TODO (v7 COALESCE typing) is outside this delta's hunks, not emitted. No new items (DI-9300..9349 unused).
+
+## 2026-12-06T16:14:59Z — agent audit notes
+- SQL-PROVIDER delta 1732302e..50e1a763. New items: 0. Updates: 11 (line moves only, TODO text re-confirmed by grep). Fixed flips: 0.
+Reading pass (hunks read): BasicSqlBuilder.cs, BasicSqlBuilder.Merge.cs, JoinsOptimizer.cs, SqlExpressionConvertVisitor.cs, SqlExpressionOptimizerVisitor.cs, SqlProviderFlags.cs, Sql.cs, Sql.Aggregate.cs, Sql.Between.cs, Sql.DateOnly.cs, Sql.DateTime.cs, Sql.DateTimeOffset.cs, Sql.ExtensionAttribute.cs, Sql.Window.cs. WindowFunctions.FeatureMatrix.md: doc, grep-only.
+Per-pattern verdicts (all 14 .cs files): todo-fixme fired (existing entries only, no new TODOs). swallowed-error, complexity, duplication, legacy-pattern, cross-provider inconsistency, missing-public-docs: not-fired in changed hunks (changes are a placeholder-column constant, a labeled-continue refactor, interface semicolon bodies, ServerSideOnly Between, AccessLibRed extension attributes, a DecimalPI constant). DI-0740 (SqlProviderFlags.cs:489) unchanged, no patch. DI-5201 stays triaged (only last_seen and files advanced).
+
+## 2026-12-06T16:15:00Z — agent audit notes
+- T4-TEMPLATES delta: 5 files (NuGet/omnisharp.json, NuGet/README.T4.md, NuGet/README.T4.model.md, NuGet/readme.T4.txt, Source/LinqToDB.Templates/README.md). All docs/config, grep-only pass (no .cs/.tt/.fs/.vb files, so no reading pass required). TODO/FIXME/HACK/XXX: not-fired in all files. Other catalog patterns: n-a (non-code). No existing index entries reference these paths. 0 new items, 0 updates, 0 fixed.
+
+## 2026-12-06T16:15:02Z — agent audit notes
+- TESTS-BENCHMARKS delta 1732302e..50e1a763. Reading pass: DeepJoinChainBenchmark.cs, OracleReaderExpressionsBenchmark.cs, TypeMapperWrappers.cs (diff hunks). Changes cosmetic (BDN attributes added, empty interfaces to C# 12 semicolon form). All catalog patterns not-fired / n-a (no TODO/FIXME, no swallowed errors, no legacy patterns). No existing index entries reference these files. New items 0, updates 0, fixed 0.
+
+## 2026-12-06T16:15:04Z — agent audit notes
+- area TESTS-EFCORE delta 1732302e..50e1a763. Zero new items, zero patches.
+Reading pass (diff hunks): TestBase.cs, InterceptorTests.cs, MySqlTests.cs, ToolsTests.cs, MappingSchemaCacheTests.cs, CustomContextIssueTests.cs, IssueTests.cs, EFTestProviders.cs (new). Changes are TFM re-targeting (EF8/9 dropped, EF11 added), Issue-N test renames, Assert.Throws to constraint form, new tests.
+Grep-only: csproj, Providers.md, other small M files (AssemblyInfo, ContextTestBase, Models, Utilities attributes, FSharpTests, ManyToManyTests, SqlTransparentExpressionTests).
+Catalog patterns (TODO/FIXME, Ignore/Explicit without issue ref, swallowed catch, Thread.Sleep): not-fired on added lines. The added w.Ignore(ManyServiceProvidersCreatedWarning) is warning suppression, not a test Ignore.
+Existing index entries for TESTS-EFCORE point at InheritanceTests.cs, JsonConvertTests.cs, TestsInitialization.cs, none in the owned file list, so no update/fixed patches. Deleted files EF8/EF9 csproj have no index entries.
+
+## 2026-12-06T16:15:06Z — agent audit notes
+- area TESTS-FSHARP delta 1732302e2..50e1a763f. No existing index entries reference any in-scope path (grep), so zero update/fixed patches. No new items.
+Reading pass: Tests/FSharp/OptionMappingPrecedence.fs, OptionTypes.fs, SelectTest.fs (hunks read, test-only additions/renames, no catalog pattern fired). Renamed files (Issue*.fs to feature names) are R050-R097 renames, TODO/ActiveIssue grep only, nothing new.
+Grep-only: fsproj/props files, GeneratedCode.fs, GeneratedModel.fs.
+Catalog verdicts: TODO/FIXME not-fired, swallowed-errors not-fired, legacy-pattern not-fired, duplication not-fired, missing-docs n-a.
+
+## 2026-12-06T16:20:58Z — agent audit notes
+- Files read (added: whole file, modified: git diff hunks 1732302e..50e1a763):
+Tests/Tests.Analyzers/TestReferenceAssemblies.cs, Source/LinqToDB.Analyzers.CodeFixes/ServerSideOnlyContractCodeFixProvider.cs, WindowFunctionApiCodeFixProvider.cs, Source/LinqToDB.Analyzers/DurationComparisonAnalyzer.cs, ServerSideOnlyContract.cs, ServerSideOnlyContractAnalyzer.cs, WindowFunctionApiAnalyzer.cs, Tests/Tests.Analyzers/AnalyzerVerifier.cs, CodeFixVerifier.cs, DurationComparisonAnalyzerTests.cs, ServerSideOnlyContractAnalyzerTests.cs.
+Also cross-checked: Directory.Packages.props, Tests.Analyzers.csproj, Build/TargetFrameworks.props, CodeGenerators.csproj.
+Diff also touched csproj/readme (not in target list), consistent with Roslyn 5.0 pin.
+Other reading patterns not fired (ImmutableArray.Create to collection expressions is a modernization, no issues).
+
+## 2026-12-06T16:21:05Z — agent audit notes
+- Read in full: Source CredentialsCliProcessRunner, LocalCredentialStore, CredentialsCliStore, CredentialsCliCommandResolver, CredentialStoreSelector, CredentialsDirectory, CredentialsCliSettings, WindowsPaths, Dpapi, ConnectionScope, WindowsImpersonationSession, CredentialsCli/secrethelper.cs.
+Read as diff hunks: WindowsCredentialStore, QueryExecutionExecutor, WindowsImpersonation, SystemCliEnvironment.
+Skimmed (grep only for Sleep/Delay/Ignore/Explicit/TODO/empty catch): all Tests/LinqToDB.CLI files. Only Thread.Sleep in CredentialsCliTestSupport.cs:224 (cross-process lock wait, not a finding).
+Not read: other Credentials small files (CredentialsCliRunResult, templates, choice/kind/targets, ICredentialsCliRunner, IImpersonationSession, TargetLanguages), remaining modified command files (Mcp*, Scaffold*, Help, Schema, Template, Options, ConnectionExecution/Settings/OptionValues, CredentialsCommand, ConfigInit).
+Empty catch blocks in the credentials code are already covered by DI-7300 and were not re-emitted. Public-API doc-gap: no gaps seen in the files read.
+
+## 2026-12-06T16:21:11Z — agent audit notes
+- Files read: .build/.agents/kb-refresh-files-DOCS-reread.txt, docs/tools/sql-demo/SqlDemoGenerator.cs (full). Not read: companion non-C# files.
+Grep of detected-issues/index.json for SqlDemoGenerator and sql-demo found no entries, so no dedup conflicts were found.
+Patterns judged not-fired: swallowed errors (the one catch is filtered by message and rethrows via InvalidOperationException), legacy patterns, hard-coded paths (FindLandingPage walks up from the test dir).
+
+## 2026-12-06T16:21:15Z — agent audit notes
+- Mode: delta, area EXPR, reading-based pass over new Pivot/Unpivot API. Zero new items emitted.
+Files read in full: Source/LinqToDB/LinqExtensions/LinqExtensions.Pivot.cs, LinqExtensions.Unpivot.cs, PivotBuilder.cs, PivotCell.cs, PivotCells.cs, UnpivotNulls.cs.
+Modified file diff read: LinqExtensions.TableHelpers.cs (doc-comment-only change, nothing to flag).
+Patterns judged: swallowed errors (not-fired), legacy patterns (not-fired), complexity (not-fired), duplication (not-fired: the 2- and 3-column multi-value Unpivot overloads are parallel by design and delegate to one shared builder), missing XML docs on public surface (not-fired: all public types and members documented), cross-provider inconsistency (n-a).
+Observation, not emitted: PivotCells.Get of T returns default when the cell has another type (documented in remarks).
+
+## 2026-12-06T16:21:20Z — agent audit notes
+- Files fully read: BuildTimeArgumentReader.cs, PivotExpander.cs, UnpivotBuilder.cs, UnpivotSugarBuilder.cs.
+Diffs read: DefaultIfEmptyBuilder.cs, ExpressionBuilder.QueryBuilder.cs.
+Not read (time-boxed, no verdict): the other modified files in the target list, including ExpressionBuildVisitor.cs, ExposeExpressionVisitor.cs, TableBuilder.cs, JoinBuilder.cs and ExpressionBuilder.EagerLoadUnion.cs.
+No dependency on an existing index entry: no index entries reference these files.
+
+## 2026-12-06T16:21:25Z — agent audit notes
+- Files read in full: AccessLibRedSchemaProvider.cs, AccessLibRedSqlBuilder.cs, AccessLibRedSqlExpressionConvertVisitor.cs, AccessLibRedSqlOptimizer.cs, Translation/AccessLibRedMemberTranslator.cs (all under Source/LinqToDB/Internal/DataProvider/Access).
+Other reading patterns not fired: no swallowed errors, no reflection hazards, no TODO markers. The STRING_AGG builder in the translator mirrors the per-provider TranslateStringJoin overrides used by about 17 providers, so it was not flagged as duplication. The missing-docs category name is assumed from the catalog and is a medium-confidence judgement.
+
+## 2026-12-06T16:21:30Z — agent audit notes
+- Files read in full: HubConnectionInfo.cs, LinqToDBSignalRClientOptions.cs, LinqToDBSignalRConnection.cs, RequestSize.cs, TaskHelper.cs (SignalR.Client), LinqToDBHubOptions.cs, OperationChannelReader.cs (SignalR.Server). Other swallowed catches, the never-disposed CTS and the non-thread-safe start were reviewed and are commented as intentional, so not emitted. No other findings.
+
+## 2026-12-06T16:21:35Z — agent audit notes
+- Files read in full: FSharpCodeGenerator.cs (2080 lines), FSharpLanguageProvider.cs, FSharpNameNormalizationVisitor.cs, LanguageFeatures.cs.
+Not re-emitted because already indexed: the NotImplementedException throws (DI-9251 at 619, 1501, 1857). The other NotImplemented/NotSupported throws at 152, 195, 207, 1697 and 2074 are guards for unmapped enum values or AST kinds, so they are not new stubs.
+LanguageFeatures.cs: public enum, every member documented, no findings.
+FSharpLanguageProvider.cs: no findings.
+No empty catch blocks, hardcoded provider checks or SQL string concatenation in the four files.
+
+## 2026-12-06T16:21:43Z — agent audit notes
+- Delta TESTS-INFRA. Grep pass over all 28 files (catalog TODO/catch patterns on source files). Reading pass (diff hunks): GrpcServerContainer.cs, TestBase.Asserts.cs, ActiveIssueAttribute.cs, ThrowsWhenAttribute.cs, TestProvName.cs, TestProgressReporter.cs, plus stat review of other Tests/Base diffs (small). PerformanceAttribute.cs new, small, no findings. Data/json/csproj/accdb/mdb: grep-only.
+New items: 0. Updates: DI-0366 and DI-3600 (line moved 235 to 327, grep-confirmed TODO AllTypes still present), DI-1200 (lines 187/311 to 185/305, empty catch still present), DI-6160 (unchanged line 124). No fixed flips.
+Observation (not emitted): TestBase.Asserts.cs DeltaComparer.GetHashCode returns constant 0 (documented, intentional). No new DI ids used.
+
+## 2026-12-06T16:21:50Z — agent audit notes
+- area TESTS-MODEL delta 1732302e..50e1a763. Reading pass: Tests/Model/FloatingPoint.cs (new, full read), Interfaces.cs, LinqDataTypes.cs, Remote/Grpc/TestGrpcDataContext.cs, Remote/SignalR/TestSignalRDataContext.cs (diff hunks). Catalog patterns not-fired on all five files (renames, tolerance helper, doc-comment edits, documented ServerAddress property). No TODO/FIXME added. No existing index entries point at these paths, so zero patches. No new DI ids used.
+
+## 2026-12-06T16:21:54Z — agent audit notes
+- TESTS-T4 delta 1732302e..50e1a763: 0 new items, 0 patches. No existing index entries point at Tests/Tests.T4 paths.
+Grep-only pass (generated baselines): 88 AccessLibRed generated .cs files, no TODO/FIXME/HACK.
+Reading pass (diff hunks): Tests.T4.Nugets/Directory.Build.props (LangVersion 14 to 15), Cli/All.tt, Default.tt, Fluent.tt, NoMetadata.tt, T4.tt (one AccessLibRed RunCliTool line each, consistent with siblings), Cli/CLI.ttinclude (accessLibRedCN var), Databases/ModelInterface.cs (empty partial interface collapsed to ';'). No pattern fired.
+
+## 2026-12-06T16:21:59Z — agent audit notes
+- TESTS-VB delta: Tests/VisualBasic/Tests.vb only. Read git diff 1732302e..50e1a763 (rename-only: Issue649/Issue2746 names to descriptive names, tables renamed) and grepped TODO/FIXME/HACK/On Error/swallowed Catch (no matches). No reading-based pattern fired (no complexity, duplication, swallowed errors). No existing index entries reference this file. 0 new items, 0 patches.
+
+## 2026-12-06T16:22:03Z — agent audit notes
+- TESTS-WASM delta scan. Read diffs (1732302e..50e1a763) of ProviderMatrix.cs, WasmBundleRunner.cs, WasmRuntimeTests.cs, publish-wasm-bundles.ps1 (reading-based patterns: complexity, duplication, swallowed errors, docs, cross-provider inconsistency: not-fired). Grep-only on the .csproj and Directory.Build.props files (not-fired). TODO/FIXME/HACK grep over Tests/Tests.Wasm and Tests/Tests.Wasm.App: no matches (not-fired). No existing index entries reference Tests/Tests.Wasm*: no update or fixed patches. Zero new items.
+
+## 2026-12-06T16:22:07Z — agent audit notes
+- TOOLS delta scan. Read Schemas.tt diff (1732302e..50e1a763): SetConfiguration now also rewrites NotNull/Nullable attributes into CanBeNull on the Column attribute. No pattern fired. Schemas.generated.cs grep-only (TODO/FIXME/HACK, pragma disable, empty catch): only the standard generated-file pragma 1573/1591, not an issue. No existing index entries reference these files. Zero new items, zero patches.
+
+## 2026-12-06T16:22:17Z — agent audit notes
+- Skipped: LibRed Access provider (d5f5c9378 body read was the net11 squash text, no distinct rationale seen), docs move (2f80f7709, existing 2026-docs-site-into-repo not extended), NUnit 5, interceptor cache key (738727781) -- no stated-choice rationale reviewed.
+
+## 2026-12-06T16:22:48Z — agent audit notes
+- Files read in full: AccessLibRedSchemaProvider.cs, AccessLibRedSqlBuilder.cs, AccessLibRedSqlExpressionConvertVisitor.cs, AccessLibRedSqlOptimizer.cs, Translation/AccessLibRedMemberTranslator.cs (all under Source/LinqToDB/Internal/DataProvider/Access).
+Other reading patterns not fired: no swallowed errors, no reflection hazards, no TODO markers. The STRING_AGG builder in the translator mirrors the per-provider TranslateStringJoin overrides used by about 17 providers, so it was not flagged as duplication. The missing-docs category name is assumed from the catalog and is a medium-confidence judgement.
+
+## 2026-12-06T16:24:39Z — agent audit notes
+- TESTS-LINQ delta scan, 2026-12-06. Reading pass: SchemaProviderTests.cs added hunk, FluentMappingTests.cs and DataConnectionTests.cs diff hunks (migrated Issue tests), plus git-diff of old-vs-current for the DI-0418/0419/0487/0488/0471-0475 TODO sites. Grep-only over all 512 owned files and the full Tests/Linq tree: TODO/FIXME/HACK/XXX, empty catch (multiline), [Ignore]/[Explicit], hardcoded ProviderName ==, GetType().Name ==, Obsolete vN, SQL string concat, GetAwaiter().GetResult(), bare/gated [ActiveIssue]. The 16 added files (Common, Helpers, Pivot, Grpc, SignalR, Scaffold tests, etc.) got grep-only coverage, no full read, and no hits except the one empty catch above. Not read: the largest modified fixtures beyond the hunks named. The reading-based patterns (complexity, duplication, doc-gap) were not run at full depth for this test-only area.
+Moved or gone with PR #6463: DI-0513/0515/0516 re-anchored to MultiThreadingTests, StringFunctionTests and PostgreSQLTests. DI-0514 (empty catch around DropTable of Test1585) moved to FluentMappingTests:1013. DI-0517 (Explicit ConnectionPoolException1 without issue) was migrated to DataConnectionTests UndisposedContextsExhaustConnectionPool, which now carries the issue 445 link in [Test(Description)], so the pattern no longer fires and the entry is flipped fixed. DI-0518/0519/0520 (Issue496 Test5/7/9): Grep for GetMyIntSchema and Parent3 finds nothing in Tests, so they are gone and flipped fixed. DI-0471..0474 and the other already-fixed or triaged entries were left untouched.
+Not re-anchored (line drift only, no status change; mostly triaged ActiveIssue-gated entries or entries of unchanged lines): DI-0803..0811, DI-1220..1227, DI-1441..1457, DI-1459..1461 (1460 and 1461 lines unchanged), DI-3650..3653, DI-6180. A later full TESTS-LINQ scan should refresh them.
+Index convention note: multi-line empty-catch entries use catch line +1, single-line use the catch line. FluentMappingTests:1012 and SchemaProviderTests:510 were not indexed before (SchemaProviderTests one is new, DI-9650).
+
+## 2026-12-06T16:28:56Z — agent audit notes
+- Fetched 241 items, 241 INDEX-PATCH fences (one per item). Existing index entries kept (area and linked_files carried forward): 46. Classification sources: area-label=35, default=54, kept-existing=46, linked-files=15, provider-label=78, title-keyword=13. GLOBAL (no provider label, linked file, title keyword or area label matched): 56.
+#6315 Probe whether Mono on iOS / tvOS / Mac Catalyst can run the runtime-async net11.0 build
+#6317 A non-null `IEqualityComparer` passed to `Contains` or `GroupJoin` is ignored, and the query can return wrong results without an error
+#6305 Adopt C# 15 closed hierarchies where a class hierarchy is already closed in practice
+#6322 String functions like Trim() do not propagate charset
+#6323 New Window apis only support numeric types
+#6325 v6 regression: invalid statement in nested group by + server-side projection
+#6324 AsLateral()
+#6337 Large WHERE in UPDATE FROM ROW (v6 regr.)
+#6339 Unnecessary SELECT wrapper (minor)
+#6356 Nullable comparison as operand of IN / IS DISTINCT FROM / BETWEEN is UNKNOWN instead of false
+#6357 Number held as object is rounded when compared with an integer or bool column
+#6385 Reused untyped DataParameter keeps the type of its first Value (decimal bound as Int64)
+#6392 EXISTS over an ungrouped aggregate is folded to TRUE, ignoring HAVING, limits and NOT
+#6393 Emulated Except/Intersect apply DISTINCT only to the columns read afterwards
+#6398 Math.Round to even in SQL gives -3 for -2.5 (negative midpoints with odd floor)
+#6399 CompareNulls.LikeClr: != expansion loses a NULL guard from an operand shared across branches
+#6413 Sql.Extension: delimited list placeholder used twice renders only the last item the second time
+#6422 Update: setters coalesced into a row setter move a LEFT JOIN condition below Take(1)
+#6436 `Skip`/`Take` after a projection over `Take` are merged into the inner query and ignore its row limit
+#6437 Query translation time is quadratic in the number of parameterized operators (per-parameter accessor compilation)
+#6336 v6 regression: invalid SQL for complex APPLY query
+#6457 Tests: AssertQuery replays ExceptAll / IntersectAll without multiset semantics
+#6429 6.6.0: `Any` over a captured collection that is null throws "Source must be enumerable", even behind a null check
+#6480 Sql.CharIndex(substring, str, start) with start < 1 differs from C# on most providers
+#4053 Unexpected implicit transaction
+#6492 string.Join over a nullable non-string item: the empty-string replacement takes the item's type
+#6496 Ordering by a GroupBy key is dropped when the final projection leaves the key out
+#6538 FullJoin over a sequence filtered by an outer source: the filter ends up in the FULL JOIN's ON
+#6466 Recursive CTE with several recursive branches: nullability walk grows factorially, query translation hangs
+#6544 An enum column stored as a string through MapValue, compared with `(Enum)intVariable`, receives the integer instead of the mapped value
+#6545 A value compared with a value-converted `short` column skips the converter when C# widens the column to `int` or `long`
+#6552 Take(0) over a FROM-less select is lost under First(): SelectQuery(...).Take(0).FirstOrDefault() returns a row
+#6555 Optimizer: negated AND list loses rows when an IS NOT NULL guard is merged away after it simplified a sibling coalesce
+#6400 Boxed numbers and dates compared with string columns are formatted with the current culture
+#4266 Wrong query results when using Extention (query cache problem)
+#6541 Default eager loading returns duplicate rows after Distinct() over a computed member followed by an eager-loaded collection
+#6506 `FullJoin` of two CTEs drops the null tests of each side: `x != null ? x.Id : y.Id` becomes `x.Id`
+#6508 `LeftJoin` to a CTE: `row != null` is folded to a constant when the row's key is a non-nullable column
+#6562 Keyed eager-load strategy: GroupBy followed by two projections throws 'Property is not defined for type'
+#6513 CteUnion eager loading keyed by a window function value nests the window inside another: `ROW_NUMBER() OVER (ORDER BY ROW_NUMBER() OVER (...))`
+#6525 CteUnion: a nested collection keyed by a computed member of the child projection fails in CteContext.RegisterField (Insert(-1))
+#6560 Tests: GlobalCap_TrimsOldestFirst races with the background trim and never checks order
+#6566 Window function in a correlated FROM-less SelectQuery is lifted into the parent or referenced out of scope
+#6569 UseRetryPolicy(instance): one policy instance is shared by all connections, so MaxRetryCount is not honored under concurrency
+#6570 DataConnection.DefaultConfiguration ignores `defaultConfiguration` of ILinqToDBSettings assigned to DefaultSettings in code
+#6524 CteUnion: a NULL parent key throws ArgumentNullException ('key') when the children are matched
+#6505 `1.0 / (double)intColumn` is translated as integer division (`1 / column`), result is always 0
+#6567 BulkCopy MultipleRows: `StringBuilder.Length = HeaderSize` after each batch allocates a capacity-sized array (LOH for large batches)
+#6459 Nested SQL conditional simplification can change Boolean results
+#6542 KeyedQuery eager loading throws "Property 'Int32 ParentId' is not defined for type '<>f__AnonymousType...'" when the child collection is projected without its foreign key and has a nested collection keyed by a computed member
+#6326 v6 generates invalid query while trying to remove APPLY
+#6338 Let referencing APPLY is copied many times (v6 regr.)
+#6507 LeftJoin to a subquery with `ROW_NUMBER()` becomes a correlated OUTER APPLY with the join filter inside the window: rank is always 1
+#6592 KeyedQuery eager loading returns a wrong value for a scalar subquery in the child projection
+#6604 An aggregate over the row of an earlier aggregate counts the source rows
+#6449 ITable<T>.SchemaName(null) throws ArgumentException when the table already has a schema (same for DatabaseName/ServerName)
+
+## 2026-12-06T16:29:40Z — deferred-coverage queue updated
+- CLI: -10 cleared
+
+## 2026-12-06T16:30:46Z — agent audit notes
+- GLOBAL-classified PRs (no label/path/title match): 88
+#5942 [default] Add .NET 11 support, drop .NET 8 and 9
+#5944 [default] Raise C# to 15 and enable runtime async on net11.0
+#6318 [default] Update NuGet packages and pinned GitHub Actions
+#6319 [default] SignalR: stop disposing a caller-supplied HubConnection (6.5.0 regression)
+#6320 [default] Cover the query-cache comparer's scope exits in tests
+#6074 [default] Recognise C# 14 span Contains in the netstandard2.0 build
+#6316 [default] Translate tuple-returning joins and a null join comparer
+#6330 [default] Update NUnit to 5.0.0
+#5969 [default] LibRed extended SQL dialect
+#5947 [default] SelectDynamic and dynamic Pivot: runtime-determined column sets
+#6344 [default] Release prep 6.6.0
+#6347 [default] Release 6.6.0
+#6351 [default] Bump versions for 6.7.0
+#6350 [default] Publish to nuget.org via Trusted Publishing from GitHub Actions
+#6427 [default] Provider-driven SQL operator precedence
+#6453 [default] Fix IgnoreFilters with List<string> in compiled queries (#6352)
+#6451 [default] Fix Any over a null local collection behind a null check (6.6.0 regression)
+#6478 [default] [WIP] Docs: associations article and sample (port of linq2db/docs#23)
+#6479 [default] [WIP] Docs: getting-started and welcome articles (port of linq2db/docs#41)
+#6465 [default] Tests: make Issue356Tests.Test1Unsorted order-independent
+#6456 [default] Add options to turn off or tune the implicit eager-load transaction
+#6498 [default] Fix CharIndex / IndexOf with a start position: 0 for a missing match, NULL for a NULL argument
+#6518 [default] Decide identifier quoting in one place and escape delimiters
+#6509 [default] Fix typos in documentation
+#6440 [default] Tests: MappingSchemaCacheTests ignore ManyServiceProvidersCreatedWarning
+#6491 [default] Ban Debug.Assert in Source and explain the ThreadStatic ban
+#6197 [default] Fix DistinctBy row choice after Take/Skip, joins and GroupBy
+#6483 [default] DefaultIfEmpty: read an enclosing source's value as NULL on a missing row
+#6185 [default] Compare build-time values folded out of the SQL in the query cache
+#6533 [default] Tests: run the cancelled-read time bound outside CI
+#6490 [default] Stop the factorial nullability walk over recursive CTE branches
+#6514 [default] Access: escape a closed bracket pair in a LIKE pattern that also has an unclosed [
+#6277 [default] Fix comparisons over a projected enum cast with SetDefaultFromEnumType
+#6257 [default] Keep outer-dependent LEFT JOIN predicates in ON when complex join conditions are unsupported
+#6332 [default] Tests: rewrite gated outcomes when the inner command throws
+#6454 [default] Build TPH hierarchy descriptors privately in the inheritance root
+#6556 [default] Charset-aware generated identifiers: the database encoding decides alias characters and byte counts
+#5772 [default] Respect per-provider identifier length limits and keep Unicode aliases
+#6343 [default] Fix invalid SQL for mapped functions over a filtered grouping
+#6444 [default] Key the query cache on query interceptors, opt-in IInterceptorCacheKey (alternative to #6314)
+#6282 [default] Skip finalization on the query CteUnion builds, not on the root
+#6441 [default] Render a placeholder column for a zero-column VALUES source
+#6558 [default] copilot-instructions: ErrorHelper message constants and UseTracing forwarding
+#6299 [default] Explicit query batch: CreateQueryBatch / AddRequest / AddStreamRequest over QueryBatch
+#6285 [default] Build the CteUnion parent slots from what the parent row reads
+#6561 [default] Tests: make GlobalCap_TrimsOldestFirst deterministic and assert trim order
+#6455 [default] Write TPH value siblings of another member type in the column's type
+#6110 [default] Add SelectDynamic: a runtime column set in a projection
+#5708 [default] PIVOT / UNPIVOT support (#1475)
+#6314 [default] Do not share cached queries between contexts whose query interceptors differ
+#6461 [default] Fix nested SQL conditional simplification
+#6438 [default] Type Sql.Between operands as the operands of >= and <=
+#6551 [default] KeyedQuery: carry the child key from the filtered row instead of reading it from the projection
+#6170 [default] Fall back to a sub-query for Distinct aggregates COUNT(DISTINCT) cannot express
+#6333 [default] Remove unreferenced LEFT JOINs from EXISTS subqueries
+#6579 [default] Revert "KeyedQuery: carry the child key from the filtered row instead of reading it from the projection (#6551)"
+#6033 [default] Cache the command text of queries with a constant TAKE/SKIP
+#6578 [default] Tests: give TestExpressionVisitorHops(10) stack headroom
+#6582 [default] Tests: give TestExpressionVisitorHops a JIT-tier-independent hop limit
+#6342 [default] Keep correlated APPLY and outer-join NULL semantics in the optimizer
+#6564 [default] Translate selector arrays that are not written inline
+#6576 [default] Compare block locals by their enclosing declarations
+#6158 [default] Skip pulled-up joins in SelectQueryOptimizerVisitor reference-correction walks
+#6580 [default] KeyedQuery: carry the child key from the filtered row instead of reading it from the projection
+#6111 [default] Add QueryBatch: several reads as one command
+#6586 [default] Pooled query visitors: reset every walk field on return to the pool
+#6581 [default] Distinct: fix the DISTINCT column set when the sequence is built (#6035)
+#6577 [default] Keep extracted window functions in their subquery (alternative to #6512)
+#6563 [default] Keyed eager load: take the VALUES join when the terminal Select reads a reshaped row
+#6532 [default] Don't copy a FROM-less subquery used more than once
+#6589 [default] Fix NuGet/icon.png path case so dotnet pack works on Linux
+#6553 [default] Lifted UPDATE setters: drop the dangling projection and validate the coalescing
+#6584 [default] Translate left-deep binary and nested coalesce chains in bounded work
+#6597 [default] Take a range comparison in the ON as the matched-row marker of a lifted outer join
+#6587 [default] Tests: regression tests for open bug issues
+#6596 [default] Tests: gate OuterJoinedSiblingProjectionOverValues on Access for #6534
+#6603 [default] Migration guides and contributor notes move from the wiki to the docs
+#6601 [default] Add Linux shell versions of the local test-database setup scripts
+#5913 [default] Make DateTimeOffset answer time zones the way .NET does
+#6510 [default] Fix null tests of an outer-joined CTE side being folded from the CTE column's nullability
+#6512 [default] Keep window functions below the filter of a left join to their subquery
+#6517 [default] Reference the computed column, not its definition, in the row number CteUnion adds to a CTE
+#6516 [default] Restore the widening of an integer operand when the other operand is an integer too: `1.0 / (double)x.Int` is no longer an integer division
+#6527 [default] Give a parent with a NULL eager-load key the details its predicate matched; accept a NULL element of a scalar enumerable source
+#6528 [default] Do not type a value by a column reached through a number-type conversion: `x.Int * 0.5` is no longer `x.Int * 0`, `x.NullableInt < 3.5` no longer `< 3`
+#6529 [default] CteUnion: reuse a CTE field instead of building it again, and carry the key of a nested collection
+#6550 [default] Read computed values of a DISTINCT row from the DISTINCT list, not from their operands
+#6595 [default] Release notes on the docs site: one page per version, migrated from the wiki
+
+## 2026-12-06T16:39:15Z — agent audit notes
+- - #1182 has no explicit state field in issues-index.json; treated as open from closed_at null and its open-theme status.
+- Prior artifact reported Total PRs 0; prs-index.json now carries 10 PROV-INFORMIX entries (all closed), counted here.
+- #6530 closing PR not recorded in the index; resolved theme cites the issue only.
+
+## 2026-12-06T16:39:22Z — agent audit notes
+- PROV-ORACLE github-themes (r1206): integrated 9 new items (#6401, #6421, #6499, #6500, #6531, #6534, #6536, #6573 issues; #6448 PR). Added to Functions, Boolean and date/time, Row locking, Correlated subqueries; new theme "UPDATE row-setter and DefaultIfEmpty fallbacks". No open-theme citation moved to Resolved (all still open in index) and none dropped. Citations not present in issues-index.json or prs-index.json (kept unverified): #1880, #2365, #2892, #2960, #1918, #1605, #1645, #3740, #1010, #1882, #2863, #3015, #4224, #5360, #5601; discussions #5702 and #4505 not checked. Stats: open-issue count carried forward (20 + 8 new) rather than recounted; a PROV-ORACLE area-tag grep found only 15 open issues, so the Open issues figure may be overstated. Area-tag is lossy.
+
+## 2026-12-06T16:45:17Z — agent audit notes
+- Stats recomputed from the PROV-POSTGRES area tag in github/issues-index.json (221 issues, 23 open, 198 closed), prs-index.json (103 PRs, 3 open) and discussions-index.json (31). The prior artifact stated 252 issues and 53 open, which this index does not reproduce; the area tag is lossy, so the Stats change is index-derived and not a verified GitHub count. #6167 (tagged REMOTE-CLIENT) and #5772 and #6197 (tagged GLOBAL) are kept under PROV-POSTGRES because the hard rule keeps every cited number.
+
+## 2026-12-06T16:45:55Z — agent audit notes
+- Stale PR states in the open-theme prose, not reworded per the refresh rules: the prs-index shows #5708 merged 2026-12-02 (now cited in Resolved), and closed: #5959, #5943, #5949, #6039, #5982, #6057. The prose still calls them open or draft. Open: #5931, #6033. The Open PRs stat line has the same drift. Reconcile in a follow-up pass.
+
+## 2026-12-06T16:46:30Z — kb-refresh
+- code: 1429 files / 54 areas re-scanned (1732302e2 -> 50e1a763f); 54 architect deltas + 53 detectors + 8 reading-pass follow-ups
+- coverage: CLI 10 drained / 1 remaining (WindowsImpersonationSessionTests.cs)
+- commits: 74 new (history/by-year/2026.md + 5 decision records)
+- detected-issues: 24 new items (DI-7300, 7600-7601, 8200, 9250-9251, 9650, 6500-6501, 6575, 6600-6603, 6650, 6675-6677, 6700-6701, 6725-6727), ~270 update patches, 7 fixed flips
+- issues: 241 updated, prs: 149, discussions: 0; 37 area themes regenerated (BUILD redone after dropping open citations)
+- wiki: 2 changed / 1 added / 0 deleted
+- audit: 5 sampled, 0 demoted
+

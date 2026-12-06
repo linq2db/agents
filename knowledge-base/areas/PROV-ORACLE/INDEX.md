@@ -3,8 +3,8 @@ area: PROV-ORACLE
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 12/12
 coverage_tier_2: 21/21
 ---
@@ -377,8 +377,8 @@ Oracle raises errors when mixing CHAR/VARCHAR2 and NCHAR/NVARCHAR2 in set operat
 | `Source/LinqToDB/DataProvider/Oracle/OracleHints.cs` | Read -- hint constant catalog |
 | `Source/LinqToDB/DataProvider/Oracle/OracleHints.generated.cs` | Read (sampled) -- generated hint extension methods |
 | `Source/LinqToDB/DataProvider/Oracle/OracleSpecificExtensions.cs` | Read -- `AsOracle<T>()` cast |
-| `Source/LinqToDB/DataProvider/Oracle/IOracleSpecificQueryable.cs` | Read -- marker interface |
-| `Source/LinqToDB/DataProvider/Oracle/IOracleSpecificTable.cs` | Read -- marker interface |
+| `Source/LinqToDB/DataProvider/Oracle/IOracleSpecificQueryable.cs` | Read -- marker interface (delta: file-scoped empty-body syntax only) |
+| `Source/LinqToDB/DataProvider/Oracle/IOracleSpecificTable.cs` | Read -- marker interface (delta: file-scoped empty-body syntax only) |
 | `Source/LinqToDB/DataProvider/Oracle/OracleFactory.cs` | Read -- config-based factory |
 | `Source/LinqToDB/Internal/DataProvider/Oracle/Oracle11ParametersNormalizer.cs` | Read -- 30-char limit |
 | `Source/LinqToDB/Internal/DataProvider/Oracle/Oracle122ParametersNormalizer.cs` | Read -- 128-char limit |
@@ -475,4 +475,8 @@ Read (this run -- delta):
 - `Source/LinqToDB/Internal/DataProvider/Oracle/OracleSqlBuilderBase.cs` (M) -- removed `_identityField`, `CommandCount` and `BuildCommand` (moved to `OracleDmlService`), `ShouldBuildWhere` now reads `selectQuery.Select.TakeValue` / `SkipValue` instead of calling `SqlOptimizer.ConvertSkipTake`.
 - `Source/LinqToDB/Internal/DataProvider/Oracle/Oracle12SqlBuilder.cs` (M) -- `ShouldBuildWhere` uses `selectQuery.Where.SearchCondition` directly (no `PrepareSearchCondition`).
 - `Source/LinqToDB/Internal/DataProvider/Oracle/OracleProviderAdapter.cs` (M) -- `TryAddTypeReader` uses `GetPublicInstanceMethodEx` (new `LinqToDB.Internal.Extensions` using) instead of `Type.GetMethod`.
+
+Read (this run -- delta, sha 50e1a763f):
+- `Source/LinqToDB/DataProvider/Oracle/IOracleSpecificQueryable.cs` (M) -- cosmetic: empty body `{ }` replaced by a semicolon-terminated declaration (`interface IOracleSpecificQueryable<out TSource> : IQueryable<TSource>;`); no API change.
+- `Source/LinqToDB/DataProvider/Oracle/IOracleSpecificTable.cs` (M) -- cosmetic: same empty-body-to-semicolon change, `where TSource : notnull;`; no API change.
 </details>

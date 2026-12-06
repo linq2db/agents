@@ -3,17 +3,17 @@ area: SCAFFOLD
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-10-21
-last_verified_sha: 89b5ce16278728b9936ba374827fea002c76e962
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 14/14
-coverage_tier_2: 268/268
+coverage_tier_2: 272/272
 ---
 
 # SCAFFOLD
 
 Model scaffolding library (`linq2db.Scaffold` NuGet package, assembly `linq2db.Scaffold`). Converts a live database connection into C# source code representing the data model. Consumers: [CLI](../CLI/INDEX.md) (`ScaffoldCommand`), [LINQPAD](../LINQPAD/INDEX.md) (`DynamicSchemaGenerator`), and T4 templates (via `ScaffoldOptions.T4()` preset).
 
-TFMs: `net462`, `netstandard2.0`, `net8.0`, `net9.0`, `net10.0`. Depends on `LinqToDB.Tools` (via `ProjectReference`, now with `PrivateAssets="contentfiles;build"` so the Tools package's content/build assets do not flow to Scaffold consumers) and `Humanizer.Core` (pluralization). Root namespace `LinqToDB`, assembly name `linq2db.Scaffold`.
+TFMs: `net462`, `netstandard2.0`, `net8.0`, `net9.0`, `net10.0` (the csproj now sets `PackageValidationBaselineFrameworkToIgnore` for `net8.0;net9.0` because the baseline package still ships them, and the `PublicAPI/` folder is now `net11.0/` -- the `net8.0`/`net9.0` PublicAPI files were renamed or deleted). Depends on `LinqToDB.Tools` (via `ProjectReference`, now with `PrivateAssets="contentfiles;build"` so the Tools package's content/build assets do not flow to Scaffold consumers) and `Humanizer.Core` (pluralization). Root namespace `LinqToDB`, assembly name `linq2db.Scaffold`.
 
 ## Pipeline
 
@@ -22,6 +22,8 @@ The three-phase public entry point lives in `Scaffolder` (`Source/LinqToDB.Scaff
 1. **`LoadDataModel(ISchemaProvider, ITypeMappingProvider) -> DatabaseModel`** -- instantiates `DataModelLoader` and calls `LoadSchema()`.
 2. **`GenerateCodeModel(ISqlBuilder, DatabaseModel, IMetadataBuilder?, params ConvertCodeModelVisitor[]) -> CodeFile[]`** -- instantiates `DataModelGenerator` and calls `ConvertToCodeModel()`. Emits CodeModel AST nodes for entities, associations, functions, constructors. Each optional `ConvertCodeModelVisitor` post-processes via `Visit()`.
 3. **`GenerateSourceCode(DatabaseModel, params CodeFile[]) -> SourceCodeFile[]`** -- normalizes identifier names, collects naming scopes / import requirements, resolves conflicts, then invokes `ILanguageProvider.GetCodeGenerator(...)` to emit source text. Calls `ScaffoldInterceptors.AfterSourceCodeGenerated(FinalDataModel)` once at the end.
+
+**Language-feature gating.** The `Scaffolder` constructor calls private static `ApplyLanguageFeatures(ILanguageProvider.Features, options)`, which *mutates the passed `ScaffoldOptions`* to disable options the language cannot support: no `MultipleFiles` -> `ClassPerFile=false`, no `TabIndentation` -> tabs in `Indent` replaced by 4 spaces, no `PartialTypes` -> `EntityClassIsPartial=false`, no `PartialMethods` -> both InitDataContext generation options off, no `MultipleConstructors` -> only the typed-options constructor is kept (`HasTypedOptionsConstructor=true`, others false), no `ErrorDirective` -> `GenerateProceduresSchemaError=false`. With `RecordEntities`, `GenerateAssociationExtensions=false` and a set `DataModelOptions.BaseEntityClass` throws `NotSupportedException` (records cannot inherit). C# declares all but `RecordEntities`/`OptionTypes`, so its options are untouched.
 
 ## Subsystems
 
@@ -38,6 +40,8 @@ The three-phase public entry point lives in `Scaffolder` (`Source/LinqToDB.Scaff
 
 ### `Schema/` -- DB schema discovery contracts and adapters (33 files)
 `ISchemaProvider` primary contract. `ITypeMappingProvider` for type mapping. `LegacySchemaProvider` adapter over the legacy `IDataProvider.GetSchemaProvider().GetSchema()` API (its `ParseCallable` consistency checks for `IsLoaded` / `ResultTable` on scalar/aggregate functions were rewritten as the equivalent `proc.IsFunction && !proc.IsTableFunction` -- logic-neutral De Morgan simplification). SQL Server `RETURN` value (issue #1897, `EnableSqlServerReturnValue`) is now surfaced as the procedure result: when `_isSqlServer && !proc.IsFunction && _options.EnableSqlServerReturnValue && result is VoidResult`, `ParseCallable` replaces the void result with `new ScalarResult("@return", type, false)` (INT mapped to `WellKnownTypes.System.Int32`) instead of appending an `@return` `ParameterDirection.Output` parameter. Procedures that already have a non-void result are left untouched. `MergedAccessSchemaProvider` for multi-file Access (uses OLE DB as primary source, patches `COUNTER` column nullability + identity from ODBC). `AggregateTypeMappingsProvider` chains multiple `ITypeMappingProvider` instances (first non-null wins).
+
+`LegacySchemaProvider` also gained `_isAccessLibRed` (`providerName == ProviderName.AccessLibRed`), included with the OLE DB / ODBC Access checks in `ParseTable` so Access system tables are skipped for the LibRed provider as well.
 
 **Common DTOs (`Schema/Common/`):** `DatabaseType` `(string? Name, int? Length, int? Precision, int? Scale)`, `TypeMapping` `(IType CLRType, DataType? DataType)`, `Sequence` `(SqlObjectName? Name)` -- sequence load not yet implemented (TODO).
 
@@ -61,6 +65,15 @@ The three-phase public entry point lives in `Scaffolder` (`Source/LinqToDB.Scaff
 - **`BuildEntityContextProperty(context, model)`** -- skipped when `model.ContextProperty == null`. Emits an `ITable<TEntity>` property on the data context whose getter calls `DataExtensions.GetTable<TEntity>(this)`.
 - **`BuildFindExtensions(context, model)`** -- skipped when no PK. Dispatches to `BuildFindExtension` for all 12 `FindTypes` flag combinations (Find/FindAsync/FindQuery x ByPk/ByRecord x OnTable/OnContext).
 - **`BuildFindExtension(context, model, methodType)`** -- generates a single `public static extension` method. The entry guard is now `!model.FindExtensions.HasFlag(methodType)` (was a manual mask compare `(FindExtensions & methodType) != methodType`, same semantics). PK parameter order governed by `OrderFindParametersByColumnOrdinal` (ordinal) vs alphabetical. Filter lambda typed `Expression<Func<TEntity, bool>>`, comparisons ordered by `PrimaryKeyOrder`.
+- **Language-dependent shapes in `BuildEntity` / `BuildEntityIEquatable`.** With `LanguageFeatures.RecordEntities`, the entity class gets `Modifiers.Record`. The `object.Equals` override calls `this.Equals(T)` only when `ImplicitInterfaceImplementation` is available, otherwise (F# implements `IEquatable<T>` explicitly, so the call would bind to `object.Equals` and recurse) it calls the static comparer field `IEqualityComparer<T>.Equals(this, obj as T)`.
+
+#### DataModel / language-dependent generation (`LanguageFeatures` consumers)
+`DataModelGenerator` partials branch on `context.LanguageProvider.Features` rather than on language identity:
+- **`DataModelGenerator.cs` `BuildDataContext`** -- without `ConstructorPropertyInitialization` (F#), additional-schema accessors are computed get-only properties returning `new SchemaContext(ctx)` on access and no `InitSchemas` method is emitted (a constructor `do` call would touch not-yet-initialized `member val` auto-properties). Otherwise the `Default(true)` property + `InitSchemas` assignment path is kept.
+- **`DataModelGenerator.DataContext.cs`** -- in the `MappingSchema.CombineSchemas(existing, ctxSchema)` constructor branch the `existing` expression is wrapped with `AST.SuppressNull` unless `NullableFlowAnalysis` holds (F# does not narrow a re-accessed property).
+- **`DataModelGenerator.Schemas.cs` `BuildAdditionalSchema`** -- without `NestedTypes` the per-schema wrapper class is marked `Modifiers.Module` (F# forbids nested types in a class).
+- **`DataModelGenerator.Functions.{Scalar,Aggregate,Table}.cs`** -- generated function wrapper methods are tagged `Modifiers.SqlTranslated` (aggregate/table/scalar: see `Modifiers` below).
+- **`DataModelGenerator.Functions.Procedures.cs`** -- `QueryProc<T>` gets an explicit type argument (the result type) when `LambdaReturnTypeInference` is absent (avoids F# FS0041 overload ambiguity). The async-result wrapper `MainResult` type is `List<T>` instead of `IEnumerable<T>` when `generateToList` and no `ImplicitUpcast` (FS3172). New private helpers `BuildChangeTypeTo` (wraps `Converter.ChangeTypeTo<T>`), `BuildProcedureParameterValue`, `GetFSharpOptionMethod`, `CallFSharpOption`: for `OptionTypes` languages a nullable scalar parameter is unwrapped with `Option.toNullable` / `Option.toObj` before it goes into `DataParameter`, and read-back values are converted through `Nullable<T>` / `string` and re-wrapped with `Option.ofNullable` / `Option.ofObj` (explicit element type argument avoids FS3262). A TODO links issue #6443 (move option handling into mapping infrastructure).
 
 ### `CodeModel/AST/` -- Language-agnostic code AST (~80 files)
 All nodes implement `ICodeElement`. Marker interfaces: `ICodeExpression`, `ICodeStatement`, `ILValue`, `ITopLevelElement`, `ITypedName`. Abstract bases: `AttributeOwner`, `TypeBase`, `MethodBase`, `CodeTypedName`, `CodeAssignmentBase`, `CodeCallBase`, `CodeThrowBase`, `CodeElementList<T>`. Enums: `BinaryOperation`, `UnaryOperation`, `Modifiers`, `PragmaType`, `CodeParameterDirection`.
@@ -68,6 +81,8 @@ All nodes implement `ICodeElement`. Marker interfaces: `ICodeExpression`, `ICode
 Concrete nodes: Declaration (CodeClass/CodeMethod/CodeConstructor/CodeTypeInitializer/CodeProperty/CodeField/CodeParameter/CodeVariable). Structure (CodeFile/CodeNamespace/CodeBlock/CodeRegion). Expressions (CodeConstant/CodeDefault/CodeBinary/CodeUnary/CodeTernary/CodeAsOperator/CodeTypeCast/CodeSuppressNull/CodeAwaitExpression/CodeCallExpression/CodeNew/CodeNewArray/CodeLambda/CodeMember/CodeReference/CodeAssignmentExpression/CodeIndex/CodeNameOf/CodeThis/CodeTypeReference/CodeTypeToken/CodeIdentifier/CodeExternalPropertyOrField). Statements (CodeAssignmentStatement/CodeAwaitStatement/CodeCallStatement/CodeReturn/CodeThrowStatement/CodeThrowExpression). Annotation (CodeAttribute/CodeImport/CodePragma/CodeComment/CodeXmlComment/CodeEmptyLine).
 
 Notable: `CodeUnary` only supports `Not`, `CodeIdentifier` is mutable with `OnChange` event, `TypeBase.ChangeHandler` wired to `IType.SetNameChangeHandler`, `SimpleTrivia` enum attached via `Before`/`After`.
+
+`Modifiers` gained three flags honored only by language generators that need them (public API, `PublicAPI.Unshipped.txt`): `Record` (0x4000, F# `type X = { ... }`), `Module` (0x8000, F# `module X = ...` grouping per-schema types) and `SqlTranslated` (0x10000, marks scalar/table/aggregate function wrappers so F# renders nullable scalar parameters/results as `Nullable<T>` / `string` instead of `'T option`). `CSharpCodeGenerator.Visit(CodeClass)` throws `NotSupportedException` on `Record` or `Module`. Doc-only tweaks in `ILValue`, `ITopLevelElement`, `IGroupElement`, `CodeNameOf`, `CodeVariable` (no behavior change).
 
 #### AST / Groups (9 files)
 `IMemberGroup` (`IsEmpty`), `MemberGroup<TMember>` base, concrete `ClassGroup`, `ConstructorGroup`, `FieldGroup`, `MethodGroup`, `PropertyGroup`, `RegionGroup`, `PragmaGroup`. `Field/Property/MethodGroup.TableLayout` bool drives column-aligned output.
@@ -83,9 +98,19 @@ Notable: `CodeUnary` only supports `Not`, `CodeIdentifier` is mutable with `OnCh
 
 ### `CodeModel/Languages/CSharp/` (3 files)
 `CSharpLanguageProvider` singleton. `CSharpCodeGenerator` extends `CodeGenerationVisitor<>`, static `KeyWords` set (104). `CSharpNameNormalizationVisitor` fixes `CodeIdentifier` instances in-place.
+`CSharpLanguageProvider` now declares a `const LanguageFeatures _features` (all flags except `RecordEntities` / `OptionTypes`) and exposes it as `ILanguageProvider.Features`.
+
+### `CodeModel/Languages/` root -- `ILanguageProvider.Features` + `LanguageFeatures` (new)
+`ILanguageProvider` gained `LanguageFeatures Features { get; }` (public API addition, `CompatibilitySuppressions.xml` carries `CP0006` suppressions for it per TFM). `LanguageFeatures` (new `[Flags]` enum, `LanguageFeatures.cs`) has 16 flags: `NestedTypes` (0x1), `NullableFlowAnalysis`, `LambdaReturnTypeInference`, `ImplicitUpcast`, `ImplicitInterfaceImplementation`, `ImplicitDelegateConversion`, `ConstructorPropertyInitialization`, `PartialTypes`, `PartialMethods`, `MultipleConstructors`, `TabIndentation`, `MultipleFiles`, `RecordEntities`, `OptionTypes`, `ErrorDirective`, `LambdaExpressionConversion` (0x8000). Consumers: `Scaffolder.ApplyLanguageFeatures` (option reset), `DataModelLoader.PartialModifier` (`Partial` only with `PartialTypes`, used for context class, tuple result classes, schema wrapper/context classes, result set classes), `DataModelGenerator*` partials, `FluentMetadataBuilder`, `ImportsCollector`. `LanguageProviders.FSharp` (new static property) returns `FSharpLanguageProvider.Instance` -- the `DataOptions.UseFSharp()` (linq2db.FSharp) caveat is in its XML doc.
+
+### `CodeModel/Languages/FSharp/` (3 files, new)
+- `FSharpLanguageProvider` (internal sealed singleton): ordinal identifier comparer, F# primitive aliases (`int16`, `float` = `System.Double`, `float32`, `obj`, `unit` for `void`, `nativeint`...), `NRTSupported=true` (F# 9 `| null` annotation when NRT enabled), `FileExtension="fs"`, no missing-XML-doc warning codes, `Features = RecordEntities | OptionTypes` (so no nested types, partial types/methods, multiple constructors, tabs, multiple files, implicit upcast/interface implementation/delegate conversion, lambda return inference or conversion, error directive, nullable flow analysis, constructor property initialization). `GetIdentifiersNormalizer()` -> `FSharpNameNormalizationVisitor`, `GetCodeGenerator(...)` -> `FSharpCodeGenerator`.
+- `FSharpCodeGenerator` (~2000 lines, extends `CodeGenerationVisitor<FSharpCodeGenerator>`): own `KeyWords` set (escapes with double backticks at emit time), requires `CodeGenerationOptions.Namespace` (throws `NotSupportedException` otherwise), renders `Modifiers.Record` classes as records (static type initializer and base type / multiple interfaces on a record throw `NotSupportedException`) and `Modifiers.Module` as `module X =`. `IsOptionType(IType)` decides option rendering for nullable scalars (property default `None`, otherwise `Unchecked.defaultof<_>`), the same predicate is mirrored by `FluentMetadataBuilder.DefaultArgType` for `SqlTranslated` methods.
+- `FSharpNameNormalizationVisitor` (internal sealed, extends `NoopCodeModelVisitor`): mirrors the C# normalizer (character validity + conflict resolution), keyword escaping is left to the generator.
 
 ### `CodeModel/Visitors/` (8 files)
 `CodeModelVisitor` 42-case dispatch. `NoopCodeModelVisitor`. `CodeGenerationVisitor`. `ConvertCodeModelVisitor`. Concrete: `ImportsCollector`, `NameScopesCollector`, `ProviderSpecificStructsEqualityFixer`.
+`ImportsCollector.Visit(CodeLambda)` now also collects the lambda's `TargetType` imports when the language lacks `ImplicitDelegateConversion` (F# names the delegate type, e.g. `Func<DbDataReader, _>(fun r -> ...)`).
 
 ### `CodeModel/Types/` (11 files)
 `IType` hierarchy: `RegularType`/`GenericType`/`OpenGenericType`/`ArrayType`/`TypeArgument`. `ITypeParser`/`TypeParser`. `WellKnownTypes` registry (now also exposes `WellKnownTypes.System.Decimal` and a new nested `WellKnownTypes.LinqToDB.DataProvider.SqlServer.GetSqlDecimalAttribute`, both public API additions in `PublicAPI.Shipped.txt`). `TypeExtensions.SetNameChangeHandler` walks the type graph.
@@ -103,6 +128,8 @@ Notable: `CodeUnary` only supports `Not`, `CodeIdentifier` is mutable with `OnCh
 `IMetadataBuilder`, `MetadataSource` enum (None/Attributes/FluentMapping), `AttributeBasedMetadataBuilder` (eager), `FluentMetadataBuilder` (stateful, emits `FluentMappingBuilder` chain in `Complete`). DTOs: `EntityMetadata`, `ColumnMetadata`, `AssociationMetadata` (legacy `Alias`/`Storage` planned obsolete in v4), `FunctionMetadata`, `TableFunctionMetadata`.
 
 `ColumnMetadata.UseGetSqlDecimal` (new public bool) flags a column for the SQL Server decimal-overflow attribute. `AttributeBasedMetadataBuilder.BuildColumnMetadata` adds `GetSqlDecimalAttribute` to the property via `propertyBuilder.AddAttribute` when set. `FluentMetadataBuilder` per-member storage changed from a single attribute expression to `List<ICodeExpression>?` (null still means `.IsNotColumn()`): the column attribute plus optional `GetSqlDecimalAttribute` are each emitted as a separate `.HasAttribute(...)` call on the member chain, and the last-call terminator logic keys on the last attribute of the last member. Association metadata stores a single-element list.
+
+`FluentMetadataBuilder.BuildFunctionMetadata` now branches on `LanguageFeatures.LambdaExpressionConversion`: without it (F#) and for methods with a return type, the lambda is typed `Expression<Func<TReturn, TFunctionsClass>>` with an `ctx` parameter and the call is `builder.HasAttribute<TFunctionsClass>(ctx => ..., attr)` instead of the untyped `HasAttribute(() => ..., attr)`. `BuildDefaultArgs` goes through new `DefaultArgType`: for `Modifiers.SqlTranslated` methods in `OptionTypes` languages, nullable scalar value types become `Nullable<T>` and nullable `string` becomes non-nullable `string` (mirrors `FSharpCodeGenerator.IsOptionType`).
 
 ### `ModelGeneration/` -- Legacy T4-compat generation layer (45 files)
 Older framework predating `DataModelGenerator` + CodeModel AST. **Not called by `Scaffolder`**, consumed by T4 templates directly. Namespace `LinqToDB.Tools.ModelGeneration`. See [T4-TEMPLATES](../T4-TEMPLATES/INDEX.md).
@@ -152,6 +179,8 @@ Concrete generics: `MemberBase`, `MemberGroup<T>`, `Attribute<T>`, `Class<T>`, `
 | `ConvertCodeModelVisitor`/`CodeModelVisitor`/`NoopCodeModelVisitor`/`ImportsCollector`/`NameScopesCollector`/`ProviderSpecificStructsEqualityFixer` | `CodeModel/Visitors/` | AST traversal + rewrite |
 | `IType` and impls / `TypeParser` / `WellKnownTypes` | `CodeModel/Types/` | Type system |
 | `ILanguageProvider` | `CodeModel/Languages/` | Language services |
+| `LanguageFeatures` | `CodeModel/Languages/LanguageFeatures.cs` | Flags enum describing language capabilities (`ILanguageProvider.Features`) |
+| `FSharpLanguageProvider`/`FSharpCodeGenerator`/`FSharpNameNormalizationVisitor` | `CodeModel/Languages/FSharp/` | F# language services + emitter (records, modules, option types) |
 | `NamingServices` | `Naming/NamingServices.cs` | Identifier normalization orchestrator |
 | `HumanizerNameConverter`/`NameConverterBase` | `Naming/` | Pluralization via Humanizer.Core |
 | `NormalizationOptions` | `Naming/NormalizationOptions.cs` | Per-element normalization config |
@@ -165,7 +194,7 @@ Concrete generics: `MemberBase`, `MemberGroup<T>`, `Attribute<T>`, `Class<T>`, `
 
 **Tier 1 (14 files -- read in full):** Scaffolder.cs, ScaffoldInterceptors.cs, ScaffoldOptions.cs, SchemaOptions.cs, DataModelOptions.cs (sampled), DataModelLoader.cs, DatabaseModel.cs, EntityModel.cs, DataModelGenerator.cs, ISchemaProvider.cs, LegacySchemaProvider.cs, ICodeElement.cs, CodeElementType.cs, ILanguageProvider.cs.
 
-**Tier 2 (268 / 268 -- 100%):** All files read across batches 1-5, plus the new `Scaffold/SqlServerDecimalOverflow.cs` (delta). See Coverage block.
+**Tier 2 (272 / 272 -- 100%):** All files read across batches 1-5, plus the new `Scaffold/SqlServerDecimalOverflow.cs` (delta) and the four files added in the 2026-12-06 delta: `CodeModel/Languages/LanguageFeatures.cs`, `CodeModel/Languages/FSharp/FSharpCodeGenerator.cs`, `FSharpLanguageProvider.cs`, `FSharpNameNormalizationVisitor.cs`. See Coverage block.
 
 ## Inbound / outbound dependencies
 
@@ -182,7 +211,7 @@ Concrete generics: `MemberBase`, `MemberGroup<T>`, `Attribute<T>`, `Class<T>`, `
 
 ## Known issues / debt
 
-- **F# and VB.NET not implemented** (`LanguageProviders.cs:9`, issue #1553). `CSharpLanguageProvider` is the only `ILanguageProvider`.
+- **VB.NET not implemented** (`LanguageProviders.cs`, TODO). F# support landed (issue #1553): `LanguageProviders.FSharp` / `FSharpLanguageProvider`, `Features = RecordEntities | OptionTypes`; `CSharpLanguageProvider` is the other `ILanguageProvider`. Generated F# code requires the consuming app to call `DataOptions.UseFSharp()` (linq2db.FSharp). F# limits: namespace is mandatory, no `BaseEntityClass`, no association extension methods, no class-per-file, no partial types/methods, single (typed-options) constructor. F# option handling in procedure parameters/results is generated inline rather than via mapping infrastructure (TODO, issue #6443).
 - **Logger not yet wired.** `DataModelLoader.MapType:215` and `LegacySchemaProvider.ParseColumn` fall back to `Console.Error.WriteLine`.
 - **PostgreSQL legacy API bug workaround** in `LegacySchemaProvider.ParseSchema:94`.
 - **SQL Server `@return` is a result, not a parameter** (`LegacySchemaProvider.ParseCallable`, delta): generated stored-procedure wrappers for void SQL Server procedures now return the `RETURN` code via a `ScalarResult` rather than exposing an output parameter. Affects scaffold output shape when `EnableSqlServerReturnValue` is on.
@@ -214,7 +243,7 @@ Concrete generics: `MemberBase`, `MemberGroup<T>`, `Attribute<T>`, `Class<T>`, `
 <details><summary>Coverage</summary>
 
 - Tier 1 (visited / total): 14 / 14
-- Tier 2 (visited / total): 268 / 268 (100%)
+- Tier 2 (visited / total): 272 / 272 (100%)
 
 Read across batches 1-5: full `Source/LinqToDB.Scaffold/` source tree -- Scaffold/* + Schema/* + DataModel/* + CodeModel/* + Naming/* + Helpers/* + Metadata/* + ModelGeneration/* (legacy T4-compat layer).
 
@@ -244,4 +273,28 @@ Read (this run -- delta):
 
 Read (this run -- delta):
 - `Schema/LegacySchemaProvider.cs` -- SQL Server `RETURN` value handling changed: `@return` output `Parameter` replaced by `ScalarResult("@return", INT, false)` when the procedure result is `VoidResult`.
+
+Read (this run -- delta):
+- `CodeModel/Languages/FSharp/FSharpCodeGenerator.cs` (new, ~2080 lines) -- F# emitter; documented in new `### CodeModel/Languages/FSharp/` section (keywords, records/modules, `IsOptionType`).
+- `CodeModel/Languages/FSharp/FSharpLanguageProvider.cs` (new) -- F# provider, aliases, `Features = RecordEntities | OptionTypes`.
+- `CodeModel/Languages/FSharp/FSharpNameNormalizationVisitor.cs` (new) -- F# identifier normalization / conflict resolution.
+- `CodeModel/Languages/LanguageFeatures.cs` (new) -- 16-flag `[Flags]` enum.
+- `CodeModel/Languages/ILanguageProvider.cs` -- new `Features` property.
+- `CodeModel/Languages/LanguageProviders.cs` -- new `FSharp` property, VB.NET TODO only (stale F# TODO removed; F# debt bullet corrected in place).
+- `CodeModel/Languages/CSharp/CSharpLanguageProvider.cs` -- `_features` const + `Features`.
+- `CodeModel/Languages/CSharp/CSharpCodeGenerator.cs` -- `Visit(CodeClass)` throws for `Record` / `Module` modifiers.
+- `CodeModel/AST/Basics/Modifiers.cs` -- new `Record`, `Module`, `SqlTranslated`.
+- `CodeModel/Visitors/ImportsCollector.cs` -- lambda target type import when no `ImplicitDelegateConversion`.
+- `DataModel/DataModelGenerator.cs`, `.DataContext.cs`, `.Entities.cs`, `.Schemas.cs`, `.Functions.Procedures.cs`, `.Functions.Aggregate.cs`, `.Functions.Scalar.cs`, `.Functions.Table.cs` -- feature-driven code shapes (computed schema properties, `SuppressNull`, record entities, module wrappers, explicit `QueryProc<T>`, option conversions, `SqlTranslated` tagging); see `#### DataModel / language-dependent generation`.
+- `Scaffold/Scaffolder.cs` -- `ApplyLanguageFeatures` option reset in constructor, new `NotSupportedException` for `BaseEntityClass` on record languages.
+- `Scaffold/DataModel/DataModelLoader.cs`, `.DataContext.cs`, `.Functions.cs` -- `PartialModifier` helper replaces hard-coded `Modifiers.Partial`.
+- `Metadata/FluentMetadataBuilder.cs` -- typed `HasAttribute<TContext>` lambda for F#, `DefaultArgType`.
+- `Schema/LegacySchemaProvider.cs` -- `_isAccessLibRed` in Access system-table skip.
+- `ModelGeneration/ModelGenerator.DataModel.cs` -- `char.ToLower/ToUpper` -> `...Invariant` in `ToValidNameDefault` / `NormalizeFragment` (culture-neutral, behavior change only under non-invariant cultures).
+- `ModelGeneration/IClassMember.cs` -- empty-body interface -> `;` form, no behavior change.
+- 5 files under `CodeModel/AST/` (`ILValue.cs`, `ITopLevelElement.cs`, `CodeNameOf.cs`, `CodeVariable.cs`, `Groups/IGroupElement.cs`), `DataModel/DataModelConstants.cs`, `DataModel/Context/CodeGenerationExtensions.cs`, `DataModel/Context/DataModelGenerationContext.cs` -- XML-doc / comment tweaks only (`<c>this</c>` -> `<see langword="this"/>` etc.), no behavior change.
+- `LinqToDB.Scaffold.csproj` -- `PackageValidationBaselineFrameworkToIgnore` for `net8.0;net9.0`.
+- `CompatibilitySuppressions.xml` -- regenerated: `CP0006` for `ILanguageProvider.Features` added per TFM, net8.0/net9.0 entries dropped, netstandard2.0 added (generated file, not hand-edited).
+- `PublicAPI/PublicAPI.Unshipped.txt` -- +23 lines: `ILanguageProvider.Features`, `LanguageFeatures` members, `Modifiers.Record/Module/SqlTranslated`, `LanguageProviders.FSharp`.
+- `PublicAPI/net8.0/PublicAPI.Shipped.txt` -> `PublicAPI/net11.0/PublicAPI.Shipped.txt` (R100), `EntityFrameworkCore/PublicAPI/net8.0/PublicAPI.Unshipped.txt` -> `Scaffold/PublicAPI/net11.0/PublicAPI.Unshipped.txt` (R100), deleted `PublicAPI/net8.0/PublicAPI.Unshipped.txt`, `PublicAPI/net9.0/PublicAPI.Shipped.txt`, `PublicAPI/net9.0/PublicAPI.Unshipped.txt` -- TFM-folder reshuffle, no content change (not read in full).
 </details>

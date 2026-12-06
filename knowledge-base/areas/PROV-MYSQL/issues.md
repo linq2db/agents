@@ -3,8 +3,8 @@ area: PROV-MYSQL
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 ---
 
 # PROV-MYSQL -- GitHub themes
@@ -16,11 +16,11 @@ last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
 - **UPSERT / ON DUPLICATE KEY UPDATE** -- MySQL lacks MERGE; bulk upsert must route through INSERT ... ON DUPLICATE KEY UPDATE. Explicit multi-row API support is still requested (#5278). The cross-provider INSERT and UPSERT umbrella (#2558, open) names the same route.
 - **MariaDB vs MySQL Dialect Split** -- One MariaDB dialect (`MySqlVersion.MariaDB10`, "MariaDB 10+") covers all MariaDB releases. MariaDB 13 adds `RETURNING` to `UPDATE`, which needs its own dialect (#5933, open). Related: provider detection (#4124, closed), MariaDB 10.11 KeyNotFoundException (#4207, closed), UUID support (#3554).
 - **Connection / Initialization** -- Retry logic, T4 model generation and pooling show stress points. RetryingDataConnection rejects re-open (#3431); T4 scaffold timeouts on large schemas (#3313). MySqlConnector pooling and close-before-dispose behaviour was raised in discussion #5329 (open).
-- **Critical Error: Unresolved Exception** -- #4669 (critical, open) hits UnreachableException in the EF Core MySQL translation path; may indicate cross-provider integration fragility.
 - **netstandard2.0 build on modern runtimes** -- The netstandard2.0 asset misses MySQL conversions that are registered only under net8+ `#if` blocks. #6085 (open): a MySQL VECTOR column cannot be read into `float[]` with MySqlConnector, because the `ReadOnlyMemory<float>` to `float[]` conversion is compiled only for net8+. Same class as reader gaps in other providers still open: DuckDB TIMETZ (#6084) and ClickHouse parameterised insert (#6086). (#6085, #6084, #6086)
 
 ## Resolved themes
 
+- **EF Core MySQL translator provider lifetime (UnreachableException)** -- #4669 (critical) hit UnreachableException in the EF Core MySQL translation path. EFCoreMetadataReader is cached per IModel and kept the first DbContext's scoped Pomelo method-call translator provider, which reads a QueryCompilationContext from that provider. Fixed by PR #6464 (merged 2026-11-26; #4669 closed 2026-11-26).
 - **UPSERT via Merge API** -- The Merge-API UPSERT route for databases without MERGE (#1480) closed 2026-06-14.
 - **netstandard2.0 reader gap, PostgreSQL sibling** -- Npgsql 10 date, time and daterange values were not readable on the netstandard2.0 asset (PROV-POSTGRES #6077, closed 2026-11-10). Same class as #6085 (open, this area).
 - **mysql** -- 38 closed issues share this keyword. Sample: #45, #121, #168, #218, #350, #220, #558, #443.
@@ -43,17 +43,17 @@ last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
 
 ## Stats
 
-- Open issues: 12 (all index-tagged PROV-MYSQL)
-- Closed issues: 60 (index-tagged PROV-MYSQL)
+- Open issues: 11 (index-tagged PROV-MYSQL)
+- Closed issues: 61 (index-tagged PROV-MYSQL)
 - Open PRs: 0
-- Total PRs: 47 (index-tagged; #6054 is cited above and tagged PROV-MYSQL)
+- Total PRs: 48 (index-tagged; #6054 and #6464 are cited above)
 - Discussions: 8 (7 index-tagged, plus #5329 tagged GLOBAL)
-- Last fetched: 2026-11-11
+- Last fetched: 2026-12-06
 
 <details><summary>Coverage</summary>
 
-- Index entries scanned: 127 (72 issues + 47 PRs + 8 discussions)
-- Delta items reviewed: #6049, #6085, #5933 (issues, open); #6084, #6086 (other areas, open, cited as siblings); #6077 (PROV-POSTGRES, closed, moved to resolved); #1480 (closed, moved to resolved); #6054 (PR, merged); #2558, #5329 (new citations); #6167 (dropped, see audit)
-- Themes extracted: 7 open + 7 resolved
+- Index entries scanned: 128 (72 issues + 48 PRs + 8 discussions)
+- Delta items reviewed: #4669 (issue, closed 2026-11-26, moved to resolved); #6464 (PR, merged 2026-11-26, new citation); #6049, #6085, #5933 (issues, open); #6084, #6086 (other areas, open, cited as siblings); #6077 (PROV-POSTGRES, closed, moved to resolved); #1480 (closed, moved to resolved); #6054 (PR, merged); #2558, #5329 (new citations); #6167 (dropped, see audit)
+- Themes extracted: 6 open + 9 resolved
 
 </details>

@@ -3,15 +3,15 @@ area: PROV-ACCESS
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 11/11
-coverage_tier_2: 16/16
+coverage_tier_2: 21/21
 ---
 
 # PROV-ACCESS
 
-Microsoft Access provider. Wraps two distinct ADO.NET driver families -- OLE DB and ODBC -- and two engine generations (JET / ACE), yielding four concrete providers. Access is a file-based, single-user database engine with significant SQL dialect restrictions that drive most of the complexity in this area.
+Microsoft Access provider. Wraps three ADO.NET driver families -- OLE DB, ODBC and the managed LibRed engine (`AccessProvider.LibRed`, .NET 10+) -- and two Microsoft engine generations (JET / ACE), yielding five concrete providers. Access is a file-based, single-user database engine with significant SQL dialect restrictions that drive most of the complexity in this area. The LibRed flavour accepts a superset of Jet SQL and switches many of those restrictions off (see "LibRed flavour").
 
 ## Provider matrix
 
@@ -21,8 +21,9 @@ Microsoft Access provider. Wraps two distinct ADO.NET driver families -- OLE DB 
 | `OleDb` | `Ace` | `AccessAceOleDbDataProvider` | `ProviderName.AccessAceOleDb` |
 | `ODBC`  | `Jet` | `AccessJetODBCDataProvider`  | `ProviderName.AccessJetOdbc`  |
 | `ODBC`  | `Ace` | `AccessAceODBCDataProvider`  | `ProviderName.AccessAceOdbc`  |
+| `LibRed` | `Ace` (fixed, selects only the translator) | `AccessLibRedDataProvider` | `ProviderName.AccessLibRed` |
 
-All four are `sealed` primary-constructor classes in `AccessDataProvider.cs:22-25` inheriting `AccessDataProvider`. The abstract base `AccessDataProvider` extends `DynamicDataProviderBase<AccessProviderAdapter>`.
+All five are `sealed` primary-constructor classes in `AccessDataProvider.cs:22-31` inheriting `AccessDataProvider`. The abstract base `AccessDataProvider` extends `DynamicDataProviderBase<AccessProviderAdapter>`. `AccessLibRedDataProvider` is one provider for both file formats (MDB and ACCDB share the engine) and always passes `AccessVersion.Ace`.
 
 ## Public surface
 
@@ -30,54 +31,60 @@ All four are `sealed` primary-constructor classes in `AccessDataProvider.cs:22-2
 - `GetDataProvider(version, provider, connectionString?, ...)` -- returns an `IDataProvider` via `AccessProviderDetector`.
 - `CreateDataConnection(...)` -- three overloads (connection string, `DbConnection`, `DbTransaction`).
 - `CreateDatabase(databaseName, ...)` -- creates an `.mdb` / `.accdb` file via COM ADOX (`ADOX.Catalog`), requires OLE DB + ADOX to be installed. `AccessTools.cs:127-132`.
-- `DropDatabase(databaseName)` -- delegates to `DataTools.DropFileDatabase`.
+- `CreateDatabase(databaseName, AccessProvider provider, deleteIfExists = false, version = Ace)` -- new overload: `AccessProvider.LibRed` creates the file through `LibRedProviderAdapter` (managed, any OS, `.accdb` when version is Ace and no extension given) with connection string `Data Source=<file>`. Any other provider value delegates to the ADOX overload.
+- `DropDatabase(databaseName)` -- delegates to `DataTools.DropFileDatabase`. New overload `DropDatabase(databaseName, AccessProvider provider, extension = null)` drops through the LibRed adapter for `LibRed`, otherwise delegates.
 
-**`AccessVersion`** enum: `AutoDetect`, `Jet`, `Ace`. JET targets `.mdb` (Microsoft.Jet.OLEDB.4.0); ACE targets `.accdb` and `.mdb` (Microsoft.ACE.OLEDB.12.0+). `AccessVersion.cs`.
+**`AccessVersion`** enum: `AutoDetect`, `Jet`, `Ace`. JET targets `.mdb` (Microsoft.Jet.OLEDB.4.0) ; ACE targets `.accdb` and `.mdb` (Microsoft.ACE.OLEDB.12.0+). `AccessVersion.cs`.
 
-**`AccessProvider`** enum: `AutoDetect`, `OleDb`, `ODBC`. `AccessProvider.cs`.
+**`AccessProvider`** enum: `AutoDetect`, `OleDb`, `ODBC`, `LibRed`. `AccessProvider.cs`. `LibRed` is the managed LibRed engine (needs .NET 10 or greater). Its `LibRed.Ado` package is a prerelease, behavior the provider relies on differs between prereleases (GUID literal matching changed between alpha.2 and alpha.3). LibRed keeps no `.ldb` / `.laccdb` lock file, so the same file must not be opened from another process at the same time.
 
 **`AccessOptions`** record: single property `BulkCopyType` (default `BulkCopyType.MultipleRows`). Sealed record implementing `DataProviderOptions<AccessOptions>`. `AccessOptions.cs`.
 
-**`IAccessSpecificQueryable<TSource>`**, **`IAccessSpecificTable<TSource>`** -- provider-specific query/table marker interfaces. Implemented internally by `AccessSpecificQueryable<T>` and `AccessSpecificTable<T>`.
+**`IAccessSpecificQueryable<TSource>`**, **`IAccessSpecificTable<TSource>`** -- provider-specific query/table marker interfaces (now declared with semicolon bodies, no behavior change). Implemented internally by `AccessSpecificQueryable<T>` and `AccessSpecificTable<T>`.
 
 **`AccessSpecificExtensions`** -- `AsAccess<T>(ITable<T>)` and `AsAccess<T>(IQueryable<T>)` to obtain provider-specific wrappers. Both are `[LinqTunnel, Pure, IsQueryable]` with a no-op `Sql.QueryExtension(null, QueryExtensionScope.None, typeof(NoneExtensionBuilder))`, the class is `static partial`. `AccessSpecificExtensions.cs:16-41`.
 
 **`AccessHints`** -- single hint: `WITH OWNERACCESS OPTION` (emitted as a sub-query hint via `Sql.QueryExtensionScope.SubQueryHint`). No table hints, no join hints.
 
-**`AccessFactory`** -- `DataProviderFactoryBase` subclass for configuration-driven instantiation. Reads `AssemblyName` and `Version` attributes, maps to `AccessProvider` / `AccessVersion`, then calls `AccessTools.GetDataProvider`.
+**`AccessFactory`** -- `DataProviderFactoryBase` subclass for configuration-driven instantiation. Reads `AssemblyName` and `Version` attributes, maps to `AccessProvider` / `AccessVersion` (assembly `LibRedProviderAdapter.AssemblyName` now maps to `AccessProvider.LibRed`), then calls `AccessTools.GetDataProvider`.
 
 ## Key types
 
 | Type | File | Role |
 |---|---|---|
-| `AccessDataProvider` | `Internal/DataProvider/Access/AccessDataProvider.cs` | Abstract provider base; 4 concrete subclasses; `SqlProviderFlags` incl. Upsert-merge-lowering gate; dispatch to OleDb/ODBC SQL builders and schema providers |
-| `AccessSqlBuilderBase` | `Internal/DataProvider/Access/AccessSqlBuilderBase.cs` | Abstract SQL builder; TOP syntax, IIF-based conditionals (identity retrieval and IDENTITY reset no longer here, moved to `AccessDmlService`); `RequiresUniqueRootColumnNames = true` (#5599 / #5657); `SqlParameterCastExpression` rendered as `CVar`/`CSng`; sub-second `DateTime` values forced to parameters |
-| `AccessOleDbSqlBuilder` | `...AccessOleDbSqlBuilder.cs` | Concrete OLE DB builder; passes through to base, adds `GetProviderTypeName` via OLE DB type enum |
-| `AccessODBCSqlBuilder` | `...AccessODBCSqlBuilder.cs` | Concrete ODBC builder; overrides `Convert` to emit `?` placeholders; forces GUID values to parameters |
-| `AccessSqlOptimizer` | `...AccessSqlOptimizer.cs` | Statement rewriter: multi-table query correction, inner-join normalization, EXISTS/IN rewrite, parameter wrapping |
-| `AccessSqlExpressionConvertVisitor` | `...AccessSqlExpressionConvertVisitor.cs` | Expression-level rewrites: function names, COALESCE->IIF chain, LIKE escaping, bitwise ops, type casts; `SupportsNullIf = false`; interval-part lowering through `DateDiff`/`DateAdd` (second resolution, no tick counts, interval shifts refused), `Fix`-based `TruncateDivide`; `ConvertDefaultValue` raises default dates to the Access floor (0100-01-01) |
-| `AccessMappingSchema` | `...AccessMappingSchema.cs` | Type mappings; date literals as `#yyyy-MM-dd#`; string concatenation via `+`; decimal/float as `AnsiString`; string->numeric and string->bool parsers scoped to `ConversionType.FromDatabase` |
-| `AccessProviderAdapter` | `...AccessProviderAdapter.cs` | Thin wrapper unifying OleDb/ODBC adapter instances; exposes `GetOleDbSchemaTable` for schema introspection |
-| `AccessProviderDetector` | `...AccessProviderDetector.cs` | Auto-detect from connection string tokens, `ProviderName`, config string, or fallback to file probing |
-| `AccessBulkCopy` | `...AccessBulkCopy.cs` | `BasicBulkCopy` subclass; caps at 767 parameters and 64 000-character SQL |
-| `AccessDmlService` | `...AccessDmlService.cs` | `DmlServiceBase` subclass; owns `BuildCommandScenario` (`SELECT @@IDENTITY` identity retrieval, per-identity-column `ALTER COLUMN COUNTER(1, 1)` truncate reset) plus `IsTableNotFoundException` matching for OleDb `DB_E_NOTABLE` (0x80040E37) and ODBC SQLSTATE 42S02 |
+| `AccessDataProvider` | `Internal/DataProvider/Access/AccessDataProvider.cs` | Abstract provider base ; 5 concrete subclasses (incl. `AccessLibRedDataProvider`) ; `SqlProviderFlags` incl. Upsert-merge-lowering gate and a `LibRed` flag override block ; dispatch to OleDb/ODBC/LibRed SQL builders, schema providers, optimizers and member translators |
+| `AccessSqlBuilderBase` | `Internal/DataProvider/Access/AccessSqlBuilderBase.cs` | Abstract SQL builder ; TOP syntax, IIF-based conditionals (identity retrieval and IDENTITY reset no longer here, moved to `AccessDmlService`) ; `RequiresUniqueRootColumnNames = true` (#5599 / #5657) ; `SqlParameterCastExpression` rendered as `CVar`/`CSng` ; sub-second `DateTime` values forced to parameters ; virtual `IsCaseExpressionSupported` / `IsCommentSupported` hooks (false by default, true on LibRed) ; `^` power and negated-power parenthesization |
+| `AccessOleDbSqlBuilder` | `...AccessOleDbSqlBuilder.cs` | Concrete OLE DB builder ; passes through to base, adds `GetProviderTypeName` via OLE DB type enum |
+| `AccessODBCSqlBuilder` | `...AccessODBCSqlBuilder.cs` | Concrete ODBC builder ; overrides `Convert` to emit `?` placeholders ; forces GUID values to parameters |
+| `AccessLibRedSqlBuilder` | `...AccessLibRedSqlBuilder.cs` | LibRed builder: CASE and SQL comments enabled, `VALUES` and source column aliases enabled, standard `IS [NOT] DISTINCT FROM`, `OFFSET n ROWS` / `FETCH NEXT n ROWS ONLY` when a skip exists (TOP otherwise), `BuildObjectName` emits the bare object name (no database component, its grammar has no qualified-name production) |
+| `AccessSqlOptimizer` | `...AccessSqlOptimizer.cs` | Statement rewriter: multi-table query correction, inner-join normalization, EXISTS/IN rewrite (`CorrectExistsAndIn` now `protected virtual`), parameter wrapping |
+| `AccessLibRedSqlOptimizer` | `...AccessLibRedSqlOptimizer.cs` | Extends `AccessSqlOptimizer`: creates `AccessLibRedSqlExpressionConvertVisitor` and overrides `CorrectExistsAndIn` to a no-op (LibRed evaluates EXISTS / IN as a projected value) |
+| `AccessSqlExpressionConvertVisitor` | `...AccessSqlExpressionConvertVisitor.cs` | Expression-level rewrites: function names, COALESCE->IIF chain, LIKE escaping, bitwise ops (incl. `^` XOR -> `BXOR`), type casts ; `SupportsNullIf = false` ; interval-part lowering through `DateDiff`/`DateAdd` (second resolution, no tick counts, interval shifts refused unless `IsTickArithmeticSupported`), `Fix`-based `TruncateDivide` ; `ConvertDefaultValue` raises default dates to the Access floor (0100-01-01) |
+| `AccessLibRedSqlExpressionConvertVisitor` | `...AccessLibRedSqlExpressionConvertVisitor.cs` | LibRed overrides: millisecond interval resolution, `DateDiff_Big` boundary counting, tick arithmetic and interval shifts enabled, `REPLACE`-based `EscapeLikeCharacters`, `CanNegateSortKeyUnderDistinct = true` |
+| `AccessMappingSchema` | `...AccessMappingSchema.cs` | Type mappings ; date literals as `#yyyy-MM-dd#` ; string concatenation via `+` ; decimal/float as `AnsiString` ; string->numeric and string->bool parsers scoped to `ConversionType.FromDatabase` ; nested `LibRedMappingSchema` (OLE DB-style `{guid {...}}` literal set directly) |
+| `AccessProviderAdapter` | `...AccessProviderAdapter.cs` | Thin wrapper unifying OleDb/ODBC/LibRed adapter instances (new ctor over `LibRedProviderAdapter`, no OLE DB schema table helper for LibRed) ; exposes `GetOleDbSchemaTable` for schema introspection |
+| `AccessProviderDetector` | `...AccessProviderDetector.cs` | Auto-detect from connection string tokens, `ProviderName`, config string (a name containing `LibRed` selects LibRed), or fallback to file probing |
+| `AccessBulkCopy` | `...AccessBulkCopy.cs` | `BasicBulkCopy` subclass ; caps at 767 parameters and 64 000-character SQL |
+| `AccessDmlService` | `...AccessDmlService.cs` | `DmlServiceBase` subclass ; owns `BuildCommandScenario` (`SELECT @@IDENTITY` identity retrieval, per-identity-column `ALTER COLUMN COUNTER(1, 1)` truncate reset) plus `IsTableNotFoundException` matching for OleDb `DB_E_NOTABLE` (0x80040E37), ODBC SQLSTATE 42S02 and LibRed `SqlBindException` / `InvalidOperationException` messages |
 | `AccessSchemaProviderBase` | `...AccessSchemaProviderBase.cs` | Shared data-type mapping, database-name from file path, `GetSystemType` text-length->char specialization |
-| `AccessOleDbSchemaProvider` | `...AccessOleDbSchemaProvider.cs` | OLE DB schema: uses `GetOleDbSchemaTable` for FKs, separate connection workaround (`ExecuteOnNewConnection`) for provider bug; procedures from `GetSchema("Procedures")` |
-| `AccessODBCSchemaProvider` | `...AccessODBCSchemaProvider.cs` | ODBC schema: no FKs (runtime bug), no PKs (runtime bug); views merged with tables via `TABLE_TYPE` |
-| `AccessMemberTranslator` | `...Translation/AccessMemberTranslator.cs` | ACE/base translator; date functions (`DatePart`/`DateAdd`/`DateSerial`/`Now`), math (`Round`/`Int`/`^`), string (`Mid`, `String`, `InStr`, whitespace-only `TrimStart`/`TrimEnd`, `IsNullOrWhiteSpace`, `Join`), GUID (`IIF` null-guard + `CStr`+`Mid`+`LCase`), nested window-translator stub |
-| `AccessJetMemberTranslator` | `...Translation/AccessJetMemberTranslator.cs` | JET override; `TranslateReplace` returns `null` (JET has no `REPLACE` function) |
+| `AccessOleDbSchemaProvider` | `...AccessOleDbSchemaProvider.cs` | OLE DB schema: uses `GetOleDbSchemaTable` for FKs, separate connection workaround (`ExecuteOnNewConnection`) for provider bug ; procedures from `GetSchema("Procedures")` |
+| `AccessODBCSchemaProvider` | `...AccessODBCSchemaProvider.cs` | ODBC schema: no FKs (runtime bug), no PKs (runtime bug) ; views merged with tables via `TABLE_TYPE` |
+| `AccessLibRedSchemaProvider` | `...AccessLibRedSchemaProvider.cs` | LibRed schema (~250 lines): static `DataTypes` list (no `CreateFormat` from `GetSchema`), `GetDataType` adds `bigint` / `datetime2`, tables exclude `MSys*` objects, Yes/No column nullability from the declaration, PKs, FKs, stored queries reported as views (row-returning) or procedures, procedure result columns shaped like the OLE DB flavour but reading `IsAutoIncrement`, bracket-quoted parameter names stripped |
+| `AccessMemberTranslator` | `...Translation/AccessMemberTranslator.cs` | ACE/base translator ; date functions (`DatePart`/`DateAdd`/`DateSerial`/`Now`), math (`Round`/`Int`/`^` via virtual `Power`), string (`Mid`, `String`, `InStr`, whitespace-only `TrimStart`/`TrimEnd`, `IsNullOrWhiteSpace`, `Join`), GUID (`IIF` null-guard + `CStr`+`Mid`+`LCase`), nested window-translator stub |
+| `AccessJetMemberTranslator` | `...Translation/AccessJetMemberTranslator.cs` | JET override ; `TranslateReplace` returns `null` (JET has no `REPLACE` function) |
+| `AccessLibRedMemberTranslator` | `...Translation/AccessLibRedMemberTranslator.cs` | LibRed translator over the ACE one (~190 lines): DISTINCT inside aggregates, real window-function translator (variance, correlation, regression, FILTER, null treatment, `NTH_VALUE FROM`), date part / date add overrides, UTC now not via `SYSUTCDATETIME`, trim overrides, `STRING_AGG` / `CONCAT_WS` string join |
 
 ## SqlProviderFlags highlights
 
-Set in `AccessDataProvider.cs:37-67`:
+Set in the `AccessDataProvider` constructor (block shifted by roughly +2 and extended by a `LibRed` branch since the previous run, was `:37-67`). The flags below describe the Jet / ACE / OLE DB / ODBC flavours unless marked LibRed:
 
-- `IsParameterOrderDependent = true` -- forced for both drivers (OLE DB has complex-query parameter order bugs; `AccessDataProvider.cs:52-55`).
-- `IsSkipSupported = false`, `IsSubQuerySkipSupported = false` -- no `OFFSET` in Access.
+- `IsParameterOrderDependent = provider != AccessProvider.LibRed` -- true for OLE DB and ODBC (OLE DB has complex-query parameter order bugs, see the comment above the assignment), false for LibRed, which binds parameters by name so the same name may repeat in a statement.
+- `IsSkipSupported = false`, `IsSubQuerySkipSupported = false` -- no `OFFSET` in Jet / ACE.
 - `TakeHintsSupported = TakeHints.Percent` -- `TOP {n} PERCENT` is the only limit form.
-- `IsCrossJoinSupported = false`, `IsNestedJoinSupported = false` (builder, `AccessSqlBuilderBase.cs:25`), `IsMultiTablesSupportsJoins = false`.
+- `IsCrossJoinSupported = false`, `IsNestedJoinSupported = false` (builder, `AccessSqlBuilderBase.cs:25`) and now also `SqlProviderFlags.IsNestedJoinsSupported = false` in the provider, `IsMultiTablesSupportsJoins = false`.
 - `IsInsertOrUpdateSupported = false` -- no MERGE or `INSERT OR REPLACE`.
-- `IsUpsertWithMergeLoweringSupported = false` -- Access has no MERGE statement; `Upsert` shapes that need two-branch MERGE lowering (bulk source, non-PK match, conditional Insert, or SkipInsert) are rejected up front by `UpsertBuilder` (`Internal/Linq/Builder/UpsertBuilder.cs:262`) via `ErrorHelper.Error_Upsert_MergeLowering_NotSupported` rather than reaching `BuildMergeStatement`. `AccessDataProvider.cs:43-45`. Cross-provider flag -- also `false` on MySQL, PostgreSQL, SAP HANA, SQLite, SqlCe, SQL Server.
-- `IsWindowFunctionsSupported = false`.
+- `IsUpsertWithMergeLoweringSupported = false` -- Access has no MERGE statement ; `Upsert` shapes that need two-branch MERGE lowering (bulk source, non-PK match, conditional Insert, or SkipInsert) are rejected up front by `UpsertBuilder` (`Internal/Linq/Builder/UpsertBuilder.cs:262`) via `ErrorHelper.Error_Upsert_MergeLowering_NotSupported` rather than reaching `BuildMergeStatement`. Cross-provider flag -- also `false` on MySQL, PostgreSQL, SAP HANA, SQLite, SqlCe, SQL Server.
+- `IsWindowFunctionsSupported = false` (true on LibRed).
 - `SupportedCorrelatedSubqueriesLevel = 1`.
 - `IsOuterJoinSupportsInnerJoin = false`, `WrapJoinCondition = true` -- parenthesized join conditions always emitted.
 - `IsAccessBuggyLeftJoinConstantNullability = true` -- provider-specific flag for a known Access LEFT JOIN NULL propagation bug.
@@ -85,29 +92,43 @@ Set in `AccessDataProvider.cs:37-67`:
 - `IsSubqueryExpressionInsidePredicateSupported = false`, `IsSubqueryJoinOnOuterReferenceSupported = false`.
 - `IsSubQueryOrderBySupported = false` -- subquery ORDER BY not permitted.
 - `IsUnionAllOrderBySupported = true`.
-- `DefaultNullsOrdering = NullsDefaultOrdering.Smallest` -- Access sorts NULL as the smallest value. `AccessDataProvider.cs:39`.
-- `IsDistinctSetOperationsSupported = false`.
+- `DefaultNullsOrdering = NullsDefaultOrdering.Smallest` -- Access sorts NULL as the smallest value.
+- `IsDistinctSetOperationsSupported = false` (true on LibRed).
 - `IsOrderByAggregateSubquerySupported = false`.
 - `DefaultMultiQueryIsolationLevel = IsolationLevel.Unspecified`.
 - `SupportsPredicatesComparison = true`.
 - `IsUpdateFromSupported = false`.
-- `AcceptsTakeAsParameter = false`.
-- `IsSupportsJoinWithoutCondition = false`.
+- `AcceptsTakeAsParameter = false` (true on LibRed).
+- `IsSupportsJoinWithoutCondition = false` (true on LibRed).
+
+### LibRed flavour (`AccessProvider.LibRed`)
+
+LibRed's engine accepts a superset of Jet SQL, so the provider constructor overrides a block of flags when `provider == AccessProvider.LibRed`: `IsWindowFunctionsSupported`, `IsSkipSupported`, `IsSubQuerySkipSupported`, `AcceptsTakeAsParameter`, `IsApplyJoinSupported`, `IsCrossJoinSupported`, `IsSupportsJoinWithoutCondition`, `IsDistinctSetOperationsSupported` and `IsDistinctFromSupported` all become `true`, and `TakeHintsSupported = TakeHints.Percent | TakeHints.WithTies`. Per-component selection (all keyed on `Provider`):
+- SQL builder `AccessLibRedSqlBuilder`, optimizer `AccessLibRedSqlOptimizer`, schema provider `AccessLibRedSchemaProvider`, member translator `AccessLibRedMemberTranslator` (checked before the Jet/ACE split), mapping schema `MappingSchemaInstance.LibRedMappingSchema` (for any version), adapter `AccessProviderAdapter` over `LibRedProviderAdapter`.
+- `GetQueryParameterNormalizer` returns `NoopQueryParametersNormalizer` for ODBC only (was: everything but OLE DB), since LibRed emits `@name` placeholders like OLE DB.
+- Char fields: `SetCharField("Char", ...)` (LibRed names the store type as the engine spells it) instead of `DBTYPE_WCHAR` (OLE DB) / `CHAR` (ODBC).
+- `SetParameter` converts a `bool` value bound to a `Byte` / `Int16` / `Int32` data type into 1 / 0 (LibRed would bind -1 and overflow a Byte). `SetParameterType` ODBC-specific mappings now run only for `Provider == ODBC` (was a bare `else`).
+- Detector: `ProviderName.AccessLibRed` and a `Data Source=<file>` connection string carry no marker, so the configuration name containing `LibRed` is the only discriminator ; `GetDataProvider` returns the single LibRed provider regardless of version (`AccessProviderDetector.IsLibRed` helper, `CreateConnection` handles LibRed).
+- Expression visitor: `FinestDateUnit` / `IntervalResolution = Millisecond`, `CanLowerIntervalDifference`, `CanMeasureDifferenceInTicks`, `CanLowerIntervalShift`, `IsTickArithmeticSupported` all true, `DatePartName(Millisecond)` = `"ms"`, `CountDateBoundaries` uses the 64-bit `DateDiff_Big`, `EscapeLikeCharacters` builds nested `Replace` calls (so the Jet "throws for dynamic patterns" limitation does not apply), `CanNegateSortKeyUnderDistinct = true`.
+- `AccessLibRedSqlOptimizer.CorrectExistsAndIn` is a no-op.
 
 ## SQL dialect specifics
 
+Line citations into `AccessSqlBuilderBase.cs` below predate this delta, which inserted about 40 lines (power parenthesization, `IsCaseExpressionSupported`, `IsCommentSupported`) between the IS DISTINCT and `BuildSqlComment` members, so citations at or after `:104` are now offset by up to roughly +40. `AccessDataProvider.cs` citations are offset by roughly +2 to +10.
+
 ### Identifier quoting
-Square brackets `[name]` for all identifiers (fields, tables, aliases, databases). `AccessSqlBuilderBase.cs:132-166`. No schema component emitted -- `BuildObjectName` strips schema, supports only database + name (`:181-197`).
+Square brackets `[name]` for all identifiers (fields, tables, aliases, databases). `AccessSqlBuilderBase.cs:132-166`. No schema component emitted -- `BuildObjectName` strips schema, supports only database + name (`:181-197`). On LibRed `AccessLibRedSqlBuilder.BuildObjectName` drops the database component too and emits only the (quoted) object name.
 
 ### Parameters
 - OLE DB: `@name` placeholders, named parameters (inherits `BasicSqlBuilder` default). `AccessSqlBuilderBase.cs:137-140`.
-- ODBC: positional `?` placeholders, all parameter names collapsed. `AccessODBCSqlBuilder.cs:30-37`. `GetQueryParameterNormalizer` returns `NoopQueryParametersNormalizer` for ODBC to suppress name-based normalization. `AccessDataProvider.cs:123-126`.
+- ODBC: positional `?` placeholders, all parameter names collapsed. `AccessODBCSqlBuilder.cs:30-37`. `GetQueryParameterNormalizer` returns `NoopQueryParametersNormalizer` for ODBC only to suppress name-based normalization.
+- LibRed: named `@name` placeholders, bound by name (`IsParameterOrderDependent = false`).
 
 ### Date literals
 `#yyyy-MM-dd#` for date-only values; `#yyyy-MM-dd HH:mm:ss#` for datetime. `AccessMappingSchema.cs:15-30`. Sub-second precision not representable as literals -- a `DateTime` with non-zero `Millisecond` is rendered as a parameter in `BuildValue` (`AccessSqlBuilderBase.cs:280-290`) and `TryConvertParameterToSql` returns `false` for it (`:270-278`), so inlined parameters stay parameters.
 
 ### Conditional expressions
-`CASE` is absent; `SqlCaseExpression` is converted to `ConvertCaseToConditions` chains (reduces to nested `IIF`). `AccessSqlBuilderBase.cs:112-115`. `SqlConditionExpression` -> `IIF(cond, t, f)` (`:117-120`). `SupportsNullIf = false` override in `AccessSqlExpressionConvertVisitor` prevents NULLIF emission. `AccessSqlExpressionConvertVisitor.cs:311`.
+`CASE` is absent on Jet / ACE; `SqlCaseExpression` is converted to `ConvertCaseToConditions` chains (reduces to nested `IIF`). `AccessSqlBuilderBase.cs:112-115`. `SqlConditionExpression` -> `IIF(cond, t, f)` (`:117-120`). Both now gate on the virtual `IsCaseExpressionSupported` (false in the base, true in `AccessLibRedSqlBuilder`, which uses standard `CASE`). `SupportsNullIf = false` override in `AccessSqlExpressionConvertVisitor` prevents NULLIF emission. `AccessSqlExpressionConvertVisitor.cs:311`.
 
 ### NULL column typization
 `IIF(False, <typed-default>, NULL)` for NULL literals in SELECT, ensuring UNION column type resolution. `AccessSqlBuilderBase.cs:50-87`. The default's type is taken from the value's declared `DataType` (the stored type) when it is set and not `object`, rather than from the CLR model type -- a converted column (e.g. a duration stored as seconds) would otherwise get `default(TimeSpan)`, which the Access driver cannot bind (`:59-69`). Strings default to an empty string.
@@ -116,30 +137,36 @@ Square brackets `[name]` for all identifiers (fields, tables, aliases, databases
 `RequiresUniqueRootColumnNames => true` (`AccessSqlBuilderBase.cs:37`). Access renders duplicate root result-column names fine (auto-qualifies as `p.ID` / `d.ID`), but a raw `ToSqlQuery` -> `Query<T>` round-trip maps by name and cannot map the qualified columns back, returning defaults. Forcing final aliases on any root collision (`PersonID` / `PersonID_1`) fixes that. Only matters for exported SQL (normal execution reads by ordinal), but there is no builder signal to scope it, so it is forced on every root collision.
 
 ### IS DISTINCT FROM
-Emitted as `IIF(e1 = e2 OR e1 IS NULL AND e2 IS NULL, 0, 1) = 0/1`. `AccessSqlBuilderBase.cs:89-102`.
+Jet / ACE: emitted as `IIF(e1 = e2 OR e1 IS NULL AND e2 IS NULL, 0, 1) = 0/1`. `AccessSqlBuilderBase.cs:89-102`. LibRed overrides `BuildIsDistinctPredicate` to the standard `IS [NOT] DISTINCT FROM` form.
 
 ### MERGE / CTE / window functions
-All unsupported. `BuildMergeStatement` throws `LinqToDBException`. `AccessSqlBuilderBase.cs:199-202`. No CTE support in Access JET/ACE engine. Most non-trivial `Upsert` call shapes never reach this throw -- `SqlProviderFlags.IsUpsertWithMergeLoweringSupported = false` (see SqlProviderFlags highlights) makes `UpsertBuilder` fail fast with a descriptive error before SQL generation; the builder-level throw here only covers a direct `Merge()`-API statement. `IsValuesSyntaxSupported` and `SupportsColumnAliasesInSource` are also `false` (`:27-28`).
+All unsupported on Jet / ACE. `BuildMergeStatement` throws `LinqToDBException`. `AccessSqlBuilderBase.cs:199-202`. No CTE support in Access JET/ACE engine. Most non-trivial `Upsert` call shapes never reach this throw -- `SqlProviderFlags.IsUpsertWithMergeLoweringSupported = false` (see SqlProviderFlags highlights) makes `UpsertBuilder` fail fast with a descriptive error before SQL generation; the builder-level throw here only covers a direct `Merge()`-API statement. `IsValuesSyntaxSupported` and `SupportsColumnAliasesInSource` are `false` on Jet / ACE (`:27-28`) and `true` in `AccessLibRedSqlBuilder`. Window functions are available on LibRed only.
 
 ### Comments
-SQL comments stripped entirely -- `BuildSqlComment` returns without appending. `AccessSqlBuilderBase.cs:204-208`.
+SQL comments stripped entirely on Jet / ACE -- `BuildSqlComment` returns without appending unless the virtual `IsCommentSupported` is true (it is on LibRed, which then defers to the base). `AccessSqlBuilderBase.cs:204-208`.
+
+### Skip / take on LibRed
+`AccessLibRedSqlBuilder`: when `SkipValue` is set, no `TOP` is emitted (`BuildSkipFirst` suppressed), the offset is `OFFSET {0} ROWS` (`OffsetFirst = true`) and the count goes to `FETCH NEXT {0} ROWS ONLY`; without a skip it keeps `TOP`.
+
+### Power operator (`^`) parenthesization
+Access evaluates `^` before negation, `*`, `/` and `MOD`, and left to right. `AccessMemberTranslator.MathMemberTranslator.Power` (virtual) builds the `^` binary expression at `Precedence.Unary + 1`. `AccessSqlBuilderBase.BuildBinaryExpression` wraps a right-nested power (`a ^ (b ^ c)`) in parentheses (decided at build time because the convert visitor drops numeric casts that can hide a nested power) and `BuildUnaryExpression` renders a negated power as `-(x ^ y)` since Access lexes `-2 ^ x` as `(-2) ^ x`. A nullability wrapper (`Sql.AsNotNull`) is unwrapped via `QueryHelper.UnwrapNullablity`.
 
 ### IDENTITY reset after TRUNCATE / identity retrieval
 Moved out of the SQL builder: `AccessSqlBuilderBase` no longer overrides `CommandCount` / `BuildCommand`. `AccessDmlService.BuildCommandScenario` (`AccessDmlService.cs:19-39`) now decides the command sequence. For `SqlTruncateTableStatement { ResetIdentity: true }` with identity fields it returns `PerFieldResetScenario`: the truncate plus one `SqlRawStatement` per identity field, `ALTER TABLE {table} ALTER COLUMN {field} COUNTER(1, 1)` (names rendered through `SqlObjectNameExpression`, `NameToQueryTable` / `NameToQueryField`). For any statement with `NeedsIdentity` it returns `IdentitySelectScenario` with a `long`-typed `@@IDENTITY` expression, i.e. the non-query insert followed by a scalar `SELECT @@IDENTITY`. Everything else falls through to `base.BuildCommandScenario`.
 
 ### UPDATE syntax
-`BuildUpdateClause` builds `FROM` clause then rewrites prefix to `UPDATE` (Access uses `UPDATE t ... FROM t ...` style). `AccessSqlBuilderBase.cs:104-110`.
+`BuildUpdateClause` builds `FROM` clause then rewrites prefix to `UPDATE` (Access uses `UPDATE t ... FROM t ...` style). The rewrite now records `fromPosition = StringBuilder.Length` before `BuildFromClause` and replaces the 4 characters at that position instead of at index 0, so an UPDATE rendered into a non-empty builder (e.g. after a preceding statement or comment) is patched in the right place. `AccessSqlBuilderBase.cs:104-110`.
 
 ### Boolean ORDER BY keys (`AccessSqlExpressionConvertVisitor`)
 Access stores True as -1, so an ascending sort on a Yes/No column puts True first, the reverse of .NET order. The visitor (`AccessSqlExpressionConvertVisitor.cs:538-596`) rewrites boolean sort keys through `VisitSqlOrderByClause` (`:544`, tracks `_isDistinctOrderBy` from `Select.IsDistinct`), `VisitSqlOrderByItem` (`:557`) and `VisitSqlWindowOrderItem` (`:570`):
 - `IsBooleanSortKey` (`:583`) applies only to `bool` / `bool?` expressions that are not a value or parameter, have no column `ValueConverter`, and whose `DbDataType` is `Boolean` or `Undefined` (converted or differently typed columns already sort in CLR order).
-- Non-nullable key (or any key under DISTINCT): the direction is flipped (`IsDescending != flip`) and the key is wrapped as `({0})` so it leaves as an int (Jet accepts the parenthesized form, DISTINCT would reject a bare expression).
-- Nullable key outside DISTINCT: the key is negated (`Factory.Negate` as `int?`), direction unchanged, keeping NULL first.
+- Non-nullable key (or any key under DISTINCT unless the engine allows negation under DISTINCT): the direction is flipped (`IsDescending != flip`) and the key is wrapped as `({0})` so it leaves as an int (Jet accepts the parenthesized form, DISTINCT would reject a bare expression). The flip decision is now `(isDistinct && !CanNegateSortKeyUnderDistinct) || !CanBeNullable`.
+- Nullable key outside DISTINCT (or under DISTINCT when `CanNegateSortKeyUnderDistinct`, true on LibRed): the key is negated (`Factory.Negate` as `int?`), direction unchanged, keeping NULL first.
 - Window `ORDER BY` items use only the non-nullable flip decision (`:570-581`).
 - Keys always leave as `int`, so the second convert pass of the remote path leaves them alone. Introduced by #6203 (commit ab0264e86).
 
 ### Bitwise operations
-`&` -> `BAND`, `|` -> `BOR`, bitwise NOT `~x` -> `-1 - x`. `AccessSqlExpressionConvertVisitor.cs:531-534`, `:484-490`.
+`&` -> `BAND`, `|` -> `BOR`, bitwise NOT `~x` -> `-1 - x` (the replacement `SqlBinaryExpression` now carries `Precedence.Subtraction` explicitly), and the C# XOR `^` (a `^` binary expression at `Precedence.Bitwise`, distinct from a power at `Precedence.Unary + 1`) -> `BXOR` at `Precedence.Bitwise - 2` (looser than `BOR`). `AccessSqlExpressionConvertVisitor.cs:531-534`, `:484-490` (both shifted by about +10).
 
 ### Function remapping (`AccessSqlExpressionConvertVisitor`)
 | linq2db pseudo | Access |
@@ -148,9 +175,9 @@ Access stores True as -1, so an ascending sort on a Yes/No column puts True firs
 | `TO_UPPER` | `UCase` |
 | `LENGTH`   | `Len`  |
 | `CharIndex(p,s)` | `InStr(1, s, p, 1)` |
-| `%` modulo | `MOD` |
+| `%` modulo | `MOD` (now `Precedence.Multiplicative`, was `Precedence.Additive - 1`) |
 
-(`ConvertSqlFunction` `:460-482`, `ConvertSqlBinaryExpression` `:527-536`.)
+(`ConvertSqlFunction` `:460-482`, `ConvertSqlBinaryExpression` `:527-536`, both shifted by about +10.)
 
 ### Type casts (`ConvertConversion`)
 `CStr`, `CBool`, `CDate`, `DateValue`, `TimeValue` -- all wrapped in `IIF(x IS NOT NULL, CFunc(x), NULL)` to preserve nullability. `AccessSqlExpressionConvertVisitor.cs:492-525`.
@@ -162,23 +189,23 @@ Access stores True as -1, so an ascending sort on a Yes/No column puts True firs
 
 ### LIKE escaping
 Access LIKE metacharacters: `_`, `?`, `*`, `%`, `#`, `-`, `!`. Escape via bracket notation `[c]`. No `ESCAPE` clause support. `AccessSqlExpressionConvertVisitor.cs:305-333`.
-`EscapeLikeCharacters` (for dynamic patterns with `REPLACE`) throws `LinqToDBException` -- Access ACE lacks `REPLACE` in this code path; `TODO` exists for ACE. `:335-339`.
+`EscapeLikeCharacters` (for dynamic patterns with `REPLACE`) throws `LinqToDBException` on Jet / ACE -- Access ACE lacks `REPLACE` in this code path; `TODO` exists for ACE. `:335-339`. `AccessLibRedSqlExpressionConvertVisitor` overrides it with nested `Replace` calls (`[` -> `[[]`, then each `LikeCharactersToEscape` entry -> `[c]`).
 
 ### Case-sensitive string search
 `InStr(1, expr, pattern, 0)` with `Compare = 0` (binary) used for case-sensitive `StartsWith`/`EndsWith`/`Contains`. `AccessSqlExpressionConvertVisitor.cs:341-418`.
 
 ### Interval / date-difference lowering (`AccessSqlExpressionConvertVisitor`)
-Access has no tick-resolution date arithmetic, so the visitor opts into the shared interval-lowering hooks with a second-resolution profile (`AccessSqlExpressionConvertVisitor.cs:17-303`):
+Access has no tick-resolution date arithmetic, so the visitor opts into the shared interval-lowering hooks with a second-resolution profile (`AccessSqlExpressionConvertVisitor.cs:17-303`). Line numbers below are the pre-delta ones, the delta only touched the `ElapsedTicks` / `LowerTemporalArithmetic` bodies and made `DatePartName` `protected virtual`. The profile applies to Jet / ACE / OLE DB / ODBC; `AccessLibRedSqlExpressionConvertVisitor` switches it to millisecond resolution (see "LibRed flavour"):
 - `FinestDateUnit` and `IntervalResolution` are `SqlIntervalUnit.Second` (`:40`, `:53`); `CanLowerIntervalPart = true` (`:68`).
-- `ElapsedTicks` returns `null` and `CanMeasureDifferenceInTicks = false` (`:65`, `:78-81`) because `DateDiff` returns a 32-bit count and scaling seconds to ticks overflows after about 3.5 minutes (driver error `Numeric value out of range`). `ElapsedTicksResolveMembers = false` (`:59`) so interval members are counted directly, not derived from ticks. Only this provider overrides it to `false`.
-- Interval shifts are refused: `CanLowerIntervalShift = false` (`:88`) and `LowerTemporalArithmetic` returns `null` (`:102-105`), because the amount reaches a shift as a tick count. Declining during expression building lets a projection fall back to client-side .NET evaluation.
+- `ElapsedTicks` returns `null` unless the new virtual `IsTickArithmeticSupported` is true (it is false here, true on LibRed) and `CanMeasureDifferenceInTicks = false` (`:65`, `:78-81`) because `DateDiff` returns a 32-bit count and scaling seconds to ticks overflows after about 3.5 minutes (driver error `Numeric value out of range`). `ElapsedTicksResolveMembers = false` (`:59`) so interval members are counted directly, not derived from ticks. Only this provider overrides it to `false`.
+- Interval shifts are refused: `CanLowerIntervalShift = false` (`:88`) and `LowerTemporalArithmetic` returns `null` unless `IsTickArithmeticSupported` (`:102-105`), because the amount reaches a shift as a tick count. Declining during expression building lets a projection fall back to client-side .NET evaluation.
 - `TruncateDivide` is `Fix(value / divisor)` (`:25-30`) -- `Fix` truncates toward zero, `Int` would round down.
 - `ShiftDate` maps `Day`/`Hour`/`Minute`/`Second` to `DateAdd("d"/"h"/"n"/"s", amount, date)` (`:235-242`); other units return `null`.
 - `CountDateBoundaries` (`:277-303`) uses `DateDiff(part, start, end)` cast to long for all units except `Second`. For seconds it counts days first, anchors with `DateAdd("d", days, start)`, counts the sub-day remainder, and sums `CDbl(days) * 86400 + remainder`, avoiding the 32-bit overflow after about 68 years. `CDbl` prevents the 32-bit product overflow.
 - `LowerIntervalPart` (`:148-221`) does two things. First, if either difference operand may be null (checked bare and in-query via `MayBeNull`), it substitutes `IIF(IsNull(x), #1899-12-30#, x)` built from `DoNotOptimize` `SqlFunction`s, lowers the guarded difference, and wraps the result in a condition returning typed `NULL` when either operand is null. Reason: Access raises "Data type mismatch in criteria expression" on a derived null passed into `DateAdd`/`DateDiff`/`IS NULL`, and the optimizer would otherwise fold a plain guard away beside a `.Value` filter IS NOT NULL. Second, for `Hour`/`Minute`/`Second` components of a difference it first moves the start by the elapsed whole-day count (`IntervalLowering.ElapsedUnits` + `ShiftDate`) so the remaining span is under a day and `MOD` stays within 32 bits.
 
 ### Decimal / VarNumeric parameters
-Passed as `DbType.AnsiString` (OLE DB) or `DbType.AnsiString` (ODBC) to avoid culture-aware decimal separator bugs. `AccessDataProvider.cs:201-202`, `237-240`. Corresponding `SetConvertExpression` calls in `AccessMappingSchema.cs:57-63` parse strings back using culture-default `Parse` (no `IFormatProvider`) and are scoped to `ConversionType.FromDatabase` -- see PR #5520 / issue #5519.
+Passed as `DbType.AnsiString` (OLE DB) or `DbType.AnsiString` (ODBC) to avoid culture-aware decimal separator bugs. `AccessDataProvider.cs:201-202`, `237-240` (offset by roughly +10 after the delta). Corresponding `SetConvertExpression` calls in `AccessMappingSchema.cs:57-63` parse strings back using culture-default `Parse` (no `IFormatProvider`) and are scoped to `ConversionType.FromDatabase` -- see PR #5520 / issue #5519.
 
 ### String-to-numeric and string-to-bool read parsers (PR #5520 / issue #5519)
 `AccessMappingSchema` registers four `SetConvertExpression` converters for read-back of culture-specific decimal string forms:
@@ -190,11 +217,12 @@ Passed as `DbType.AnsiString` (OLE DB) or `DbType.AnsiString` (ODBC) to avoid cu
 All four carry `conversionType: ConversionType.FromDatabase`. Without this constraint, a bool-typed column with a `ValueConverter` could pick up the `string->bool` parser during write-side parameter prep (`ParametersContext.PrepareParameterCacheEntry`), routing a closure-captured storage-form string through bool and back and losing the value. `ConversionType.FromDatabase` restricts these converters to the read path only; the write-side `Common` lookup is unaffected. `AccessMappingSchema.cs:44-63`.
 
 ### ODBC / OLE DB parameter type additions
-`SetParameterType` now maps `DataType.Text` / `DataType.NText` to `OdbcType.Text` / `OdbcType.NText` on ODBC (`AccessDataProvider.cs:217-218`), and `DataType.DateTime2` joins `DateTimeOffset` in setting `DbType.DateTime` on the ODBC path (`:233-234`). The OLE DB `DateTime2` -> `OleDbType.Date` mapping (`:181`) is unchanged.
+`SetParameterType` now maps `DataType.Text` / `DataType.NText` to `OdbcType.Text` / `OdbcType.NText` on ODBC (`AccessDataProvider.cs:217-218`), and `DataType.DateTime2` joins `DateTimeOffset` in setting `DbType.DateTime` on the ODBC path (`:233-234`). The OLE DB `DateTime2` -> `OleDbType.Date` mapping (`:181`) is unchanged. The ODBC branch is now guarded by `Provider == AccessProvider.ODBC` so LibRed skips it.
 
 ### GUID literals
 - OLE DB: `{guid {B-format}}` with NETFX/NETCORE difference. `AccessMappingSchema.cs:98-103`.
 - ODBC: forced to parameter always (`{}` conflicts with ODBC escape syntax). `AccessODBCSqlBuilder.cs:52-77`.
+- LibRed: `AccessMappingSchema.LibRedMappingSchema` (`AccessMappingSchema.cs:127-142`) sets the OLE DB-style `{guid {...}}` value-to-SQL converter directly on a `LockedMappingSchema` over the shared `Instance`, rather than chaining `OleDbInstance` (which would also pick up mappings configured for `Access.OleDb`). The base quoted string form would make a GUID column of a set operation binary, as on ACE.
 
 ### Parameter type casting (`BuildSqlParameterCastExpression`)
 Access has no `CAST`, so `AccessSqlBuilderBase` overrides `BuildSqlParameterCastExpression` (`AccessSqlBuilderBase.cs:245-268`) instead of using the base type hook. A parameter that a later conversion turned into a non-query parameter is rendered as its literal via `BuildExpression` (re-parameterising it inside `CVar` would diverge from base). Otherwise the parameter value is read from `RenderContext.EvaluationContext.ParameterValues` and wrapped in `CSng(...)` when the provider value is non-null and the type is `DataType.Single` (single loses precision through `CVar`), else `CVar(...)` (only `CVar` accepts NULL).
@@ -205,7 +233,7 @@ Access has no `CAST`, so `AccessSqlBuilderBase` overrides `BuildSqlParameterCast
 1. `base.TransformStatement` -- standard rewrite.
 2. `CorrectMultiTableQueries` -- inherited (re-aliases tables for multi-table queries).
 3. `CorrectInnerJoins` -- promotes INNER JOINs with mis-bound or unbound conditions to old-style comma-join + WHERE. `AccessSqlOptimizer.cs:88-151`. This handles Access's unusual parenthesized-join ordering requirements.
-4. `CorrectExistsAndIn` -- rewrites `EXISTS`/`IN` subqueries (from a `SELECT <condition>` form) to `SELECT COUNT(*) > 0` / `= 0` because Access has limited subquery predicate support. `AccessSqlOptimizer.cs:154-222`.
+4. `CorrectExistsAndIn` -- rewrites `EXISTS`/`IN` subqueries (from a `SELECT <condition>` form) to `SELECT COUNT(*) > 0` / `= 0` because Access has limited subquery predicate support. `AccessSqlOptimizer.cs:154-222`. Now `protected virtual`; `AccessLibRedSqlOptimizer` overrides it to return the statement unchanged.
 5. `GetAlternativeDelete` / `CorrectAccessUpdate` -- for `DELETE`/`UPDATE` statements.
 
 `CorrectAccessUpdate`: strips `ORDER BY`, calls `CorrectUpdateTable` with `leaveUpdateTableInQuery: true`. Throws if the update has `LIMIT`/`TOP`. `AccessSqlOptimizer.cs:75-87`.
@@ -214,7 +242,7 @@ Access has no `CAST`, so `AccessSqlBuilderBase` overrides `BuildSqlParameterCast
 
 ## Mapping schema hierarchy
 
-`AccessMappingSchema` (base) -> `AccessOleDbMappingSchema` (GUID format override) -> four leaf schemas one per `(version, provider)` combination. `AccessMappingSchema.cs:107-114`. Date literals, string concatenation via `+` with `chr(N)` for non-printable chars, binary as `0x...` hex.
+`AccessMappingSchema` (base) -> `AccessOleDbMappingSchema` (GUID format override) -> four leaf schemas one per `(version, provider)` combination, plus a fifth `LibRedMappingSchema` selected for `(_, AccessProvider.LibRed)` by `MappingSchemaInstance.Get`. `AccessMappingSchema.cs:107-114`. Date literals, string concatenation via `+` with `chr(N)` for non-printable chars, binary as `0x...` hex.
 
 ## Bulk copy strategy
 
@@ -237,17 +265,22 @@ Access has no `CAST`, so `AccessSqlBuilderBase` overrides `BuildSqlParameterCast
 
 OLE DB separate-connection detail (`AccessOleDbSchemaProvider.cs:27-44`): `ExecuteOnNewConnection` is used by `GetTables`, `GetPrimaryKeys`, `GetColumns`, `GetProcedures` and `GetDataTypes`. It falls back to the caller's connection when a transaction is active or when the new connection resolves to the same `DbConnection` instance (user-supplied external connection). `GetForeignKeys` instead uses the caller's provider connection via `GetOleDbSchemaTable` (`:46-70`). `GetProcedureSchemaExecutesProcedure => true` (`:20`), required by the `KeyInfo` reader path (`:324-330`).
 
+The LibRed flavour (`AccessLibRedSchemaProvider : AccessSchemaProviderBase`) is a third column: it identifies objects by unqualified name (Access has no catalogs or schemas), serves a static `DataTypes` list with `CreateFormat` spellings in LibRed casing (`Char(20)`, `VarBinary(20)`), treats `MSys*` names as system tables (its `TABLE_TYPE` marks only four catalog tables as system), reports table-column Yes/No nullability as declared (OLE DB / ODBC report every Yes/No as not nullable), supports primary and foreign keys, reports stored queries as views (row-returning) or procedures, strips bracket quoting from parameter names Access itself wrote, and reads `IsAutoIncrement` (not `IsIdentity`) for procedure result columns.
+
 ## DML service (`AccessDmlService`)
 
-`AccessDmlService` (`AccessDmlService.cs:11`) overrides `BuildCommandScenario` (identity select / truncate identity reset, see "IDENTITY reset after TRUNCATE / identity retrieval") and `IsTableNotFoundExceptionCore` (`:44-61`). It carries no upsert logic: Access has no MERGE / INSERT OR UPDATE, see `IsUpsertWithMergeLoweringSupported`. The table-not-found override covers both driver paths:
+`AccessDmlService` (`AccessDmlService.cs:11`) overrides `BuildCommandScenario` (identity select / truncate identity reset, see "IDENTITY reset after TRUNCATE / identity retrieval") and `IsTableNotFoundExceptionCore` (`:44-61`, now extended to `:44-80`). It carries no upsert logic: Access has no MERGE / INSERT OR UPDATE, see `IsUpsertWithMergeLoweringSupported`. The table-not-found override covers all three driver paths:
 - OLE DB: `OleDbException` with HResult `0x80040E37` (`DB_E_NOTABLE`) or message containing "does not exist". `AccessDmlService.cs:13-17`.
 - ODBC: `OdbcException` with SQLSTATE `42S02` or message containing "does not exist". `AccessDmlService.cs:20-23`.
+- LibRed (no error number, shape differs per statement): a `SqlBindException` (SELECT) matches when the message contains "does not exist"; an `InvalidOperationException` (DROP TABLE) matches "no such table" / "no such procedure" (up to 11.0.0-alpha.4) or, from beta.1, the wording `Table '<name>' does not exist` via `IsMissingTableMessage` (matched on the table wording only, so a missing database file is not swallowed). Exception types are matched by name through `TypeOrMessageContains`.
 
 Access commands still execute one statement at a time at the ADO.NET level; multi-command sequences (identity select, per-column counter reset) are now expressed as a scenario of separate statements rather than builder-level `CommandCount` / `BuildCommand` overrides. Table-existence detection serves create-table-if-not-exists patterns.
 
 ## Member translation (`AccessMemberTranslator` / `AccessJetMemberTranslator`)
 
-`AccessMemberTranslator` (used for ACE and as base for JET):
+Citations from the Math section onward are offset by +7 lines after this delta (a virtual `Power` helper was inserted at `AccessMemberTranslator.cs:216-220`), e.g. `isEven` is now at `:244`, `AccessAggregateFunctionsMemberTranslator` at `:457`, `AccessWindowFunctionsMemberTranslator` at `:463`.
+
+`AccessMemberTranslator` (used for ACE and as base for JET and LibRed):
 
 ### Date/time
 
@@ -258,35 +291,36 @@ Access commands still execute one statement at a time at the ADO.NET level; mult
 - **DateTime.Date truncation**: `CAST(expr AS Date)` -- emits a direct SQL `CAST` to the `Date` data type. `AccessMemberTranslator.cs:180-186`. Added in PR #5517.
 - **DateTime.TimeOfDay**: `TimeValue(expr)`. `AccessMemberTranslator.cs:188-194`.
 - **Now / DateTime.Now**: `TranslateNow` and `TranslateServerNow` both emit the no-arg `Now` function. `AccessMemberTranslator.cs:196-206`. `TranslateServerNow` delegates directly to `TranslateNow` -- no separate server-clock override.
-- **UTC now / DateTimeOffset.UtcNow**: `TranslateZonedNow` also emits `Now` (Access has no UTC clock function; `DateTimeOffset` "zoned now" is silently local time). `AccessMemberTranslator.cs:208-211`. Added/clarified in PR #5467.
+- **UTC now / DateTimeOffset.UtcNow**: `TranslateZonedNow` also emits `Now` (Access has no UTC clock function; `DateTimeOffset` "zoned now" is silently local time). `AccessMemberTranslator.cs:208-211`. Added/clarified in PR #5467. The LibRed translator overrides `TranslateUtcNow` and deliberately avoids `SYSUTCDATETIME` because LibRed reads that value back as `DateTimeKind.Utc`, unlike every other provider.
 
 ### Math
 
-- **Round (banker's, precision 0)**: `TranslateRoundToEven` builds `IIF(Abs(v*10 Mod 10) = 5 And Int(v) Mod 2 = 0, Int(v), Round(v))` per its source comment (`AccessMemberTranslator.cs:224-229`), but the generated `isEven` predicate at `AccessMemberTranslator.cs:237` literally compares `Int(v) Mod 2` to the value `2`, not `0` -- see Known issues / debt.
-- **Round (away-from-zero, precision 0)**: `IIF(v >= 0, Int(v + 0.5), Int(v - 0.5))`. `AccessMemberTranslator.cs:262-282`.
-- **Round (away-from-zero, non-zero precision)**: `Int(v * 10^p + IIF(v >= 0, 0.5, -0.5)) / 10^p`. `AccessMemberTranslator.cs:283-313`.
-- **Pow**: `x ^ y` binary expression; `decimal` base is cast to `double` first. `AccessMemberTranslator.cs:316-344`.
+- **Power helper**: `MathMemberTranslator.Power(factory, type, x, y)` (virtual) builds `x ^ y` at `Precedence.Unary + 1` and is used by both `Pow` and the non-zero-precision away-from-zero rounding (`10 ^ precision`). Parenthesization of nested / negated powers happens in the SQL builder (see "Power operator").
+- **Round (banker's, precision 0)**: `TranslateRoundToEven` builds `IIF(Abs(v*10 Mod 10) = 5 And Int(v) Mod 2 = 0, Int(v), Round(v))` per its source comment (`AccessMemberTranslator.cs:231-236`), but the generated `isEven` predicate at `AccessMemberTranslator.cs:244` literally compares `Int(v) Mod 2` to the value `2`, not `0` -- see Known issues / debt.
+- **Round (away-from-zero, precision 0)**: `IIF(v >= 0, Int(v + 0.5), Int(v - 0.5))`. `AccessMemberTranslator.cs:269-289`.
+- **Round (away-from-zero, non-zero precision)**: `Int(v * 10^p + IIF(v >= 0, 0.5, -0.5)) / 10^p`. `AccessMemberTranslator.cs:290-320`.
+- **Pow**: `x ^ y` binary expression (via `Power`); `decimal` base is cast to `double` first. `AccessMemberTranslator.cs:323-351`.
 
 ### String
 
-- **LPad**: `String(n, char) + value`. `AccessMemberTranslator.cs:366-381`.
-- **Join**: `Mid`-based concat-with-separator emulation via `AggregateFunctionBuilder` + `ConfigureConcatWsEmulation` when a separator is present; the no-separator overload (e.g. `string.Concat`-style Join) instead configures plain `ConfigureConcat(wrapByCoalesce: true)`. `AccessMemberTranslator.cs:383-405`.
-- **TrimStart / TrimEnd (whitespace-only)**: delegates to `StringMemberTranslatorBase`; returns `null` when a `trimChars` argument is present (custom char-set trim is unsupported). `AccessMemberTranslator.cs:350-364`. Added in PR #5515.
-- **IsNullOrWhiteSpace**: `{value} IS NULL OR LTRIM({value}) = <empty string literal>` -- uses Access `LTRIM` (space-only trim, full Unicode whitespace handling is not available without REPLACE chains). `AccessMemberTranslator.cs:407-419`.
+- **LPad**: `String(n, char) + value`. `AccessMemberTranslator.cs:373-388`.
+- **Join**: `Mid`-based concat-with-separator emulation via `AggregateFunctionBuilder` + `ConfigureConcatWsEmulation` when a separator is present; the no-separator overload (e.g. `string.Concat`-style Join) instead configures plain `ConfigureConcat(wrapByCoalesce: true)`. `AccessMemberTranslator.cs:390-412`. LibRed overrides `TranslateStringJoin`: aggregate form `STRING_AGG` (as SQL Server 2017), item form `CONCAT_WS` with a separator, Access concatenation without one.
+- **TrimStart / TrimEnd (whitespace-only)**: delegates to `StringMemberTranslatorBase`; returns `null` when a `trimChars` argument is present (custom char-set trim is unsupported). `AccessMemberTranslator.cs:357-371`. Added in PR #5515. `AccessLibRedStringMemberTranslator` overrides both.
+- **IsNullOrWhiteSpace**: `{value} IS NULL OR LTRIM({value}) = <empty string literal>` -- uses Access `LTRIM` (space-only trim, full Unicode whitespace handling is not available without REPLACE chains). `AccessMemberTranslator.cs:414-426`.
 
 ### GUID
 
-- **ToString()**: `IIF(IsNull(g), NULL, LCase(Mid(CStr(g), 2, 36)))`. Explicit null-guard via `IIF` because Access `CStr(NULL)` throws Invalid use of Null at the ODBC layer rather than propagating NULL. Jet/ACE SQL `IIF` short-circuits (only evaluates the selected branch), so the false branch `CStr(g)` is skipped when `g IS NULL`. `AccessMemberTranslator.cs:424-447`.
+- **ToString()**: `IIF(IsNull(g), NULL, LCase(Mid(CStr(g), 2, 36)))`. Explicit null-guard via `IIF` because Access `CStr(NULL)` throws Invalid use of Null at the ODBC layer rather than propagating NULL. Jet/ACE SQL `IIF` short-circuits (only evaluates the selected branch), so the false branch `CStr(g)` is skipped when `g IS NULL`. `AccessMemberTranslator.cs:431-454`.
 
 ### Aggregates
 
-- `COUNT DISTINCT` and aggregation `DISTINCT` both unsupported (`IsCountDistinctSupported = false`, `IsAggregationDistinctSupported = false`). `AccessMemberTranslator.cs:450-454`.
+- `COUNT DISTINCT` and aggregation `DISTINCT` both unsupported on Jet / ACE (`IsCountDistinctSupported = false`, `IsAggregationDistinctSupported = false`). `AccessMemberTranslator.cs:457-461`. `AccessLibRedAggregateFunctionsMemberTranslator` flips both to `true`.
 
 ### Window functions
 
-`CreateWindowFunctionsMemberTranslator` returns a nested `AccessWindowFunctionsMemberTranslator : WindowFunctionsMemberTranslator` overriding `IsWindowFunctionsSupported => false`, consistent with `SqlProviderFlags.IsWindowFunctionsSupported = false` set in the provider constructor. `AccessMemberTranslator.cs:456-464`.
+`CreateWindowFunctionsMemberTranslator` returns a nested `AccessWindowFunctionsMemberTranslator : WindowFunctionsMemberTranslator` overriding `IsWindowFunctionsSupported => false`, consistent with `SqlProviderFlags.IsWindowFunctionsSupported = false` set in the provider constructor. `AccessMemberTranslator.cs:463-471`. LibRed instead supplies `AccessLibRedWindowFunctionsMemberTranslator`, which enables variance (`Var`), correlation, linear regression, window / ordered-set FILTER, ordered-set windowed, lead/lag and value null treatment, `NTH_VALUE ... FROM` and aggregate DISTINCT.
 
-`AccessJetMemberTranslator` overrides string translator: `TranslateReplace` returns `null` (JET has no `REPLACE`). `AccessJetMemberTranslator.cs:17-21`.
+`AccessJetMemberTranslator` overrides string translator: `TranslateReplace` returns `null` (JET has no `REPLACE`). `AccessJetMemberTranslator.cs:17-21`. LibRed uses `AccessVersion.Ace` for the version and has its own translator, so the Jet arm is bypassed (LibRed has `REPLACE` even against an MDB file).
 
 ## Inbound / outbound dependencies
 
@@ -299,7 +333,7 @@ Access commands still execute one statement at a time at the ADO.NET level; mult
 - [INTERNAL-API](../INTERNAL-API/INDEX.md) -- `DynamicDataProviderBase`, `ProviderDetectorBase`, `BasicBulkCopy`, `DmlServiceBase`, `MemberTranslatorBase`, `ProviderMemberTranslatorDefault`, `UpsertBuilder` (Upsert-with-merge-lowering gating via `IsUpsertWithMergeLoweringSupported`), `IntervalLowering`.
 - [MAPPING](../MAPPING/INDEX.md) -- `LockedMappingSchema`, `MappingSchema`.
 - [METADATA](../METADATA/INDEX.md) -- `SchemaProviderBase`.
-- Framework adapters: `OleDbProviderAdapter`, `OdbcProviderAdapter` -- both defined in `Internal/DataProvider/` root (INTERNAL-API area).
+- Framework adapters: `OleDbProviderAdapter`, `OdbcProviderAdapter` and `LibRedProviderAdapter` (`LibRed.Ado` wrapper, supplies connection / command types plus `CreateDatabase` / `DropDatabase` / `DatabaseExists`) -- all defined in `Internal/DataProvider/` root (INTERNAL-API area).
 
 ## Known issues / debt
 
@@ -307,19 +341,21 @@ Access commands still execute one statement at a time at the ADO.NET level; mult
 
 2. **ODBC FK and PK gaps**: `AccessODBCSchemaProvider.GetForeignKeys` and `GetPrimaryKeys` return empty collections due to a .NET runtime bug (`dotnet/runtime#35442`). Schema scaffolding produces no FK/PK metadata over ODBC. `AccessODBCSchemaProvider.cs:26-29`, `:70-73`.
 
-3. **`EscapeLikeCharacters` throws for dynamic patterns**: A `TODO` comment in `AccessSqlExpressionConvertVisitor.cs:337` notes ACE does have `REPLACE`, so dynamic LIKE escaping could be supported for ACE but is not yet implemented.
+3. **`EscapeLikeCharacters` throws for dynamic patterns on Jet / ACE**: A `TODO` comment in `AccessSqlExpressionConvertVisitor.cs:337` notes ACE does have `REPLACE`, so dynamic LIKE escaping could be supported for ACE but is not yet implemented. The LibRed visitor already implements it with nested `Replace`.
 
 4. **`DeleteIfExists` overload on `CreateDatabase` deprecated**: The `string provider` overload is marked `[Obsolete]` for removal in v7. `AccessTools.cs:102`.
 
-5. **`IsParameterOrderDependent = true` applies to both drivers**: The comment at `AccessDataProvider.cs:52-55` acknowledges OLE DB has complex-query parameter order bugs. A stricter per-driver flag (`should be: provider == ODBC`) was traded for a blanket `true`.
+5. **`IsParameterOrderDependent = true` applies to both Microsoft drivers**: The comment above the assignment in `AccessDataProvider` acknowledges OLE DB has complex-query parameter order bugs. A stricter per-driver flag (`should be: provider == ODBC`) was traded for a blanket `true` for OLE DB and ODBC; only LibRed opts out (`provider != AccessProvider.LibRed`).
 
 6. **OLE DB `GetOleDbSchemaTable` hard-crash risk**: The comment at `AccessOleDbSchemaProvider.cs:53-55` notes this call can trigger an unhandled native AV (issue #23 in linq2db.LINQPad). No mitigation is possible in managed code.
 
-7. **UTC now silently returns local time**: `TranslateZonedNow` in `AccessMemberTranslator.cs:208-211` emits `Now` for `DateTimeOffset.UtcNow`/zoned-now queries because Access has no UTC clock function. Callers expecting UTC semantics get local system time instead. No warning or fallback is emitted. Added in PR #5467.
+7. **UTC now silently returns local time (Jet / ACE)**: `TranslateZonedNow` in `AccessMemberTranslator.cs:208-211` emits `Now` for `DateTimeOffset.UtcNow`/zoned-now queries because Access has no UTC clock function. Callers expecting UTC semantics get local system time instead. No warning or fallback is emitted. Added in PR #5467.
 
-8. **`TranslateRoundToEven` isEven predicate compares against the wrong literal**: the source comment at `AccessMemberTranslator.cs:224-228` documents the tie-break as `Int(v) Mod 2 = 0`, but the generated predicate at `AccessMemberTranslator.cs:237` is `factory.Equal(factory.Mod(intCast, factory.Value(2)), factory.Value(2))` -- comparing to the literal `2`, a value `Mod 2` never produces. The `Int(v)` tie-break branch is therefore never selected. Execution always falls through to the `Round(v)` false-branch. Likely benign in practice -- Access/Jet native `Round()` already implements round-half-to-even -- but the custom tie-break code path is dead. Not confirmed against a failing test, flagged for `kb-issue-detector` triage. Still present at sha 05150894e.
+8. **`TranslateRoundToEven` isEven predicate compares against the wrong literal**: the source comment at `AccessMemberTranslator.cs:231-235` documents the tie-break as `Int(v) Mod 2 = 0`, but the generated predicate at `AccessMemberTranslator.cs:244` is `factory.Equal(factory.Mod(intCast, factory.Value(2)), factory.Value(2))` -- comparing to the literal `2`, a value `Mod 2` never produces. The `Int(v)` tie-break branch is therefore never selected. Execution always falls through to the `Round(v)` false-branch. Likely benign in practice -- Access/Jet native `Round()` already implements round-half-to-even -- but the custom tie-break code path is dead. Not confirmed against a failing test, flagged for `kb-issue-detector` triage. Still present at sha 50e1a763f.
 
-9. **No interval shifts and no tick counts on Access**: `LowerTemporalArithmetic` returns `null`, `CanLowerIntervalShift = false` and `ElapsedTicks` returns `null` (`AccessSqlExpressionConvertVisitor.cs:78-105`), because `DateDiff` is 32-bit and a tick-scaled amount overflows. Queries shifting a date by an interval, or measuring sub-second / tick totals, are refused with a named error (or fall back to client-side evaluation in a projection). Sub-second `DateTime` constants always travel as parameters since literals have second precision (`AccessSqlBuilderBase.cs:270-290`).
+9. **No interval shifts and no tick counts on Jet / ACE**: `LowerTemporalArithmetic` returns `null`, `CanLowerIntervalShift = false` and `ElapsedTicks` returns `null` (`AccessSqlExpressionConvertVisitor.cs:78-105`), because `DateDiff` is 32-bit and a tick-scaled amount overflows. Queries shifting a date by an interval, or measuring sub-second / tick totals, are refused with a named error (or fall back to client-side evaluation in a projection). Sub-second `DateTime` constants always travel as parameters since literals have second precision (`AccessSqlBuilderBase.cs:270-290`). The LibRed flavour lifts both limits.
+
+10. **LibRed prerelease dependency**: `LibRed.Ado` is a prerelease package with behavior drift between alphas / betas (GUID literal matching, DROP TABLE missing-table message wording), which is why `AccessDmlService` matches several message shapes and the mapping schema pins the `{guid {...}}` form. LibRed writes no `.ldb` / `.laccdb` lock file, so concurrent access from another process is undetected. The provider needs .NET 10 or greater.
 
 ## See also
 
@@ -334,43 +370,48 @@ Access commands still execute one statement at a time at the ADO.NET level; mult
 
 | File | Role |
 |---|---|
-| `Internal/DataProvider/Access/AccessDataProvider.cs` | Abstract provider base; 4 concrete subclasses; `SqlProviderFlags` incl. Upsert-merge-lowering gate; dispatch; `CreateDmlService` returns `AccessDmlService` |
-| `Internal/DataProvider/Access/AccessSqlBuilderBase.cs` | SQL generation base; TOP/IIF/UPDATE/JOIN/parameter quirks, unique root column names, `CVar`/`CSng` parameter casts, sub-second DateTime parameters |
-| `Internal/DataProvider/Access/AccessSqlOptimizer.cs` | Statement rewriting pipeline |
-| `DataProvider/Access/AccessTools.cs` | Public entry point; `CreateDatabase` via ADOX |
+| `Internal/DataProvider/Access/AccessDataProvider.cs` | Abstract provider base ; 5 concrete subclasses incl. LibRed ; `SqlProviderFlags` incl. Upsert-merge-lowering gate and LibRed override block ; dispatch ; `CreateDmlService` returns `AccessDmlService` |
+| `Internal/DataProvider/Access/AccessSqlBuilderBase.cs` | SQL generation base ; TOP/IIF/UPDATE/JOIN/parameter quirks, unique root column names, `CVar`/`CSng` parameter casts, sub-second DateTime parameters, power parenthesization, LibRed capability hooks |
+| `Internal/DataProvider/Access/AccessSqlOptimizer.cs` | Statement rewriting pipeline (`CorrectExistsAndIn` virtual) |
+| `DataProvider/Access/AccessTools.cs` | Public entry point ; `CreateDatabase` via ADOX or LibRed, `DropDatabase` provider overload |
 | `DataProvider/Access/AccessVersion.cs` | Engine version enum |
-| `DataProvider/Access/AccessProvider.cs` | ADO.NET driver family enum |
+| `DataProvider/Access/AccessProvider.cs` | ADO.NET driver family enum (now incl. `LibRed`) |
 | `DataProvider/Access/AccessOptions.cs` | Provider options record |
-| `Internal/DataProvider/Access/AccessProviderAdapter.cs` | OleDb/ODBC adapter unifier |
-| `Internal/DataProvider/Access/AccessProviderDetector.cs` | Auto-detection from connection string / config |
-| `Internal/DataProvider/Access/AccessMappingSchema.cs` | Date/string/decimal/GUID literal converters; FromDatabase-scoped string->numeric/bool parsers |
+| `Internal/DataProvider/Access/AccessProviderAdapter.cs` | OleDb/ODBC/LibRed adapter unifier |
+| `Internal/DataProvider/Access/AccessProviderDetector.cs` | Auto-detection from connection string / config (LibRed by configuration name) |
+| `Internal/DataProvider/Access/AccessMappingSchema.cs` | Date/string/decimal/GUID literal converters ; FromDatabase-scoped string->numeric/bool parsers ; `LibRedMappingSchema` |
 | `Internal/DataProvider/Access/AccessBulkCopy.cs` | Multi-row INSERT with Access parameter/length caps |
 
-### Tier 2 (16 files, all visited)
+### Tier 2 (21 files, all visited)
 
 | File | Role |
 |---|---|
 | `Internal/DataProvider/Access/AccessOleDbSqlBuilder.cs` | OLE DB concrete builder |
-| `Internal/DataProvider/Access/AccessODBCSqlBuilder.cs` | ODBC concrete builder; `?` parameters; GUID->parameter |
-| `Internal/DataProvider/Access/AccessSqlExpressionConvertVisitor.cs` | Expression rewrites (functions, LIKE, COALESCE->IIF with NULL-strip, casts, bitwise); `SupportsNullIf = false`; second-resolution interval lowering (`DateDiff`/`DateAdd`, null guard, no ticks / shifts) |
-| `Internal/DataProvider/Access/AccessDmlService.cs` | `BuildCommandScenario` (identity select, truncate identity reset) and table-not-found exception detection |
-| `Internal/DataProvider/Access/AccessSchemaProviderBase.cs` | Shared schema provider base; data-type map |
+| `Internal/DataProvider/Access/AccessODBCSqlBuilder.cs` | ODBC concrete builder ; `?` parameters ; GUID->parameter |
+| `Internal/DataProvider/Access/AccessLibRedSqlBuilder.cs` | LibRed concrete builder (CASE, comments, VALUES, standard DISTINCT FROM, OFFSET/FETCH, unqualified object names) |
+| `Internal/DataProvider/Access/AccessLibRedSqlOptimizer.cs` | LibRed optimizer (own convert visitor, no EXISTS/IN rewrite) |
+| `Internal/DataProvider/Access/AccessSqlExpressionConvertVisitor.cs` | Expression rewrites (functions, LIKE, COALESCE->IIF with NULL-strip, casts, bitwise incl. BXOR) ; `SupportsNullIf = false` ; second-resolution interval lowering (`DateDiff`/`DateAdd`, null guard, no ticks / shifts unless `IsTickArithmeticSupported`) |
+| `Internal/DataProvider/Access/AccessLibRedSqlExpressionConvertVisitor.cs` | LibRed visitor: millisecond intervals, `DateDiff_Big`, tick arithmetic, REPLACE-based LIKE escape, DISTINCT negated sort keys |
+| `Internal/DataProvider/Access/AccessDmlService.cs` | `BuildCommandScenario` (identity select, truncate identity reset) and table-not-found exception detection (OLE DB, ODBC, LibRed) |
+| `Internal/DataProvider/Access/AccessSchemaProviderBase.cs` | Shared schema provider base ; data-type map |
 | `Internal/DataProvider/Access/AccessOleDbSchemaProvider.cs` | OLE DB schema introspection (`ExecuteOnNewConnection` workaround) |
 | `Internal/DataProvider/Access/AccessODBCSchemaProvider.cs` | ODBC schema introspection |
-| `Internal/DataProvider/Access/Translation/AccessMemberTranslator.cs` | ACE/base member translations; whitespace-only TrimStart/TrimEnd (PR #5515); IsNullOrWhiteSpace via LTRIM; GUID null-guard IIF; Join no-separator branch; nested window-translator override |
+| `Internal/DataProvider/Access/AccessLibRedSchemaProvider.cs` | LibRed schema introspection (types, tables, columns, PK, FK, stored queries) |
+| `Internal/DataProvider/Access/Translation/AccessMemberTranslator.cs` | ACE/base member translations ; whitespace-only TrimStart/TrimEnd (PR #5515) ; IsNullOrWhiteSpace via LTRIM ; GUID null-guard IIF ; Join no-separator branch ; virtual `Power` ; nested window-translator override |
 | `Internal/DataProvider/Access/Translation/AccessJetMemberTranslator.cs` | JET override (no REPLACE) |
+| `Internal/DataProvider/Access/Translation/AccessLibRedMemberTranslator.cs` | LibRed member translator (aggregate DISTINCT, window functions, date, string, UTC now) |
 | `Internal/DataProvider/Access/AccessSpecificQueryable.cs` | Internal implementation of `IAccessSpecificQueryable<T>` |
 | `Internal/DataProvider/Access/AccessSpecificTable.cs` | Internal implementation of `IAccessSpecificTable<T>` |
 | `DataProvider/Access/AccessHints.cs` | `WITH OWNERACCESS OPTION` hint |
 | `DataProvider/Access/AccessSpecificExtensions.cs` | `AsAccess<T>` extension methods |
 | `DataProvider/Access/IAccessSpecificQueryable.cs` | Public marker interface |
 | `DataProvider/Access/IAccessSpecificTable.cs` | Public marker interface |
-| `DataProvider/Access/AccessFactory.cs` | Configuration-driven factory |
+| `DataProvider/Access/AccessFactory.cs` | Configuration-driven factory (maps LibRed assembly) |
 
 <details><summary>Coverage</summary>
 
 - Tier 1 (visited / total): 11 / 11
-- Tier 2 (visited / total): 16 / 16 (100%)
+- Tier 2 (visited / total): 21 / 21 (100%)
 - Tier 3 (skipped, logged): 0
 
 Read (prior run -- delta sha 4a478ff14):
@@ -409,5 +450,25 @@ Read (this run -- delta):
 - `Internal/DataProvider/Access/AccessSqlBuilderBase.cs` -- `CommandCount` / `BuildCommand` overrides (identity select, truncate reset) removed, now served by the DML service scenario; `BuildSqlParameterCastExpression` reads parameter values via `RenderContext.EvaluationContext` instead of `OptimizationContext.EvaluationContext`; all file citations shifted by about -29 and refreshed.
 - `Internal/DataProvider/Access/AccessDataProvider.cs` -- `CreateDmlService` returns `AccessDmlService` (`:102`); ODBC `SetParameterType` adds `Text`/`NText` -> `OdbcType.Text`/`NText` and `DateTime2` -> `DbType.DateTime`; `SqlProviderFlags` unchanged (block now `:37-67`).
 - `Internal/DataProvider/Access/AccessSqlExpressionConvertVisitor.cs` -- new boolean ORDER BY key handling (`VisitSqlOrderByClause`/`VisitSqlOrderByItem`/`VisitSqlWindowOrderItem`, `IsBooleanSortKey`, `ToSortKey`, `:538-596`, #6203); earlier citations unchanged.
+
+Read (this run -- delta, sha 50e1a763f, previous cursor 1732302e2):
+- `DataProvider/Access/AccessProvider.cs` -- new `LibRed` enum member with doc remarks (prerelease package, .NET 10+, no lock file).
+- `DataProvider/Access/AccessFactory.cs` -- `LibRedProviderAdapter.AssemblyName` maps to `AccessProvider.LibRed`.
+- `DataProvider/Access/AccessTools.cs` -- new `CreateDatabase(name, AccessProvider, deleteIfExists, version)` and `DropDatabase(name, AccessProvider, extension)` overloads backed by `LibRedProviderAdapter`.
+- `DataProvider/Access/IAccessSpecificQueryable.cs`, `DataProvider/Access/IAccessSpecificTable.cs` -- 2 files, interface bodies rewritten as semicolon declarations, no behavior change.
+- `Internal/DataProvider/Access/AccessDataProvider.cs` -- fifth concrete provider `AccessLibRedDataProvider`; `IsParameterOrderDependent = provider != LibRed`; `IsNestedJoinsSupported = false`; LibRed flag override block; LibRed char-field type name, bool parameter normalization, `SetParameterType` ODBC branch scoped, builder / schema / optimizer / translator / mapping dispatch, parameter normalizer now Noop for ODBC only.
+- `Internal/DataProvider/Access/AccessDmlService.cs` -- LibRed table-not-found detection (`SqlBindException`, `InvalidOperationException` wording across LibRed alpha / beta, `IsMissingTableMessage`).
+- `Internal/DataProvider/Access/AccessLibRedSchemaProvider.cs` (new) -- LibRed schema provider, about 248 lines.
+- `Internal/DataProvider/Access/AccessLibRedSqlBuilder.cs` (new) -- LibRed SQL builder (CASE, comments, VALUES, IS DISTINCT FROM, OFFSET/FETCH, unqualified names).
+- `Internal/DataProvider/Access/AccessLibRedSqlExpressionConvertVisitor.cs` (new) -- millisecond interval profile, `DateDiff_Big`, REPLACE-based LIKE escaping.
+- `Internal/DataProvider/Access/AccessLibRedSqlOptimizer.cs` (new) -- LibRed optimizer, no-op `CorrectExistsAndIn`.
+- `Internal/DataProvider/Access/AccessMappingSchema.cs` -- new nested `LibRedMappingSchema` with OLE DB-style GUID literal.
+- `Internal/DataProvider/Access/AccessProviderAdapter.cs` -- LibRed adapter instance, constructor and `GetInstance` arm.
+- `Internal/DataProvider/Access/AccessProviderDetector.cs` -- LibRed provider lazy instance, detection by `ProviderName` and by configuration name containing `LibRed`, `IsLibRed` helper, `CreateConnection` LibRed arm.
+- `Internal/DataProvider/Access/AccessSqlBuilderBase.cs` -- `^` right-nested and negated-power parenthesization, `BuildUpdateClause` rewrites at the recorded `FROM` position instead of index 0, `IsCaseExpressionSupported` / `IsCommentSupported` virtual hooks.
+- `Internal/DataProvider/Access/AccessSqlExpressionConvertVisitor.cs` -- `IsTickArithmeticSupported` virtual gating `ElapsedTicks` / `LowerTemporalArithmetic`, `DatePartName` made `protected virtual`, `CanNegateSortKeyUnderDistinct` virtual in boolean sort-key flip, `BXOR` mapping for C# XOR, `MOD` precedence now `Multiplicative`, bitwise-NOT expression carries explicit precedence.
+- `Internal/DataProvider/Access/AccessSqlOptimizer.cs` -- `CorrectExistsAndIn` made `protected virtual`.
+- `Internal/DataProvider/Access/Translation/AccessLibRedMemberTranslator.cs` (new) -- LibRed translator, about 190 lines.
+- `Internal/DataProvider/Access/Translation/AccessMemberTranslator.cs` -- virtual `Power` helper used by `Pow` and precision rounding; citations after line 213 shifted by +7; `isEven` literal `2` defect (item 8) still present, now at line 244.
 
 </details>

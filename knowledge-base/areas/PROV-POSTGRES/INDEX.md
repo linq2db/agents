@@ -3,10 +3,10 @@ area: PROV-POSTGRES
 kind: area-index
 sources: [code]
 confidence: medium
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 11/11
-coverage_tier_2: 21/21
+coverage_tier_2: 20/20
 ---
 
 # PROV-POSTGRES
@@ -27,7 +27,7 @@ Nine concrete sealed subclasses of `PostgreSQLDataProvider` are defined in `Post
 | `PostgreSQLDataProvider11` | `PostgreSQL11` | `PostgreSQL11MemberTranslator`: window-frame `GROUPS` mode and frame `EXCLUDE` clause (new this delta) |
 | `PostgreSQLDataProvider12` | `PostgreSQL12` | `AS [NOT] MATERIALIZED` CTE hint (`PostgreSQL12SqlBuilder`); reuses the v11 member translator (new this delta) |
 | `PostgreSQLDataProvider13` | `PostgreSQL13` | `gen_random_uuid()` (`PostgreSQL13MemberTranslator`) |
-| `PostgreSQLDataProvider15` | `PostgreSQL15` | `MERGE` statement (`PostgreSQLSql15Builder`); `IsUpsertWithMergeLoweringSupported` |
+| `PostgreSQLDataProvider15` | `PostgreSQL15` | `MERGE` statement (emitted by the base builder Merge partial, the former `PostgreSQLSql15Builder` was deleted); `IsUpsertWithMergeLoweringSupported` |
 | `PostgreSQLDataProvider18` | `PostgreSQL18` | `OUTPUT`/`RETURNING` via special table; native `uuidv7()` (`PostgreSQL18MemberTranslator`) |
 | `PostgreSQLDataProvider19` | `PostgreSQL19` | Window `IGNORE`/`RESPECT NULLS` on value/offset functions (`PostgreSQL19MemberTranslator`) |
 
@@ -37,13 +37,13 @@ All versions also set `SqlProviderFlags.IsMultiStatementBatchSupported = true` a
 
 ### SQL builder hierarchy
 
-Three classes:
+Two classes (`PostgreSQLSql15Builder` was deleted this delta):
 
 - `PostgreSQLSqlBuilder` -- base for all versions. Handles `RETURNING` for identity, `LIMIT`/`OFFSET`, `LATERAL` joins, identifier quoting, `SERIAL`/`SMALLSERIAL`/`BIGSERIAL` for `CREATE TABLE`, `ON CONFLICT` for upsert, PostgreSQL-flavored cast syntax (`::type`), `RECURSIVE` CTE keyword, sequence `nextval(...)` expressions. File: `PostgreSQLSqlBuilder.cs`. As of PR #5504, the builder declares `ConcatStyle => ConcatBuildStyle.Pipes` (`PostgreSQLSqlBuilder.cs:43`), delegating string concatenation to the base `BasicSqlBuilder` `SqlConcatExpression` path rather than handling `+` -> `||` conversion in the expression visitor. `SupportsMaterializedCteHint` defaults to `false` here (`PostgreSQLSqlBuilder.cs:41`) -- `AS [NOT] MATERIALIZED` requires PostgreSQL 12+, which pre-v12 providers do not have.
 - `PostgreSQL12SqlBuilder` -- v12+ only (renamed from `PostgreSQL13SqlBuilder`, R050, this delta), selected by `PostgreSQLDataProvider.CreateSqlBuilder`. Overrides `SupportsMaterializedCteHint => true` (`PostgreSQL12SqlBuilder.cs:24`), enabling the `AS [NOT] MATERIALIZED` CTE hint, which PostgreSQL added in 12. Now that `PostgreSQLVersion.v12` exists the builder is gated on the exact dialect that introduced the hint instead of the lowest enum entry `>= 12` (formerly v13). Support lives in the builder *type* rather than a runtime `Version` check so it stays consistent when SQL is built remotely via LinqService (`PostgreSQL12SqlBuilder.cs:7--10`). File: `PostgreSQL12SqlBuilder.cs`.
-- `PostgreSQLSql15Builder` -- v15+ only. Overrides `BuildInsertOrUpdateQuery` to emit `MERGE` via `BuildInsertOrUpdateQueryAsMerge` instead of `ON CONFLICT`. File: `PostgreSQLSql15Builder.cs:24--27`.
+- ~~`PostgreSQLSql15Builder`~~ -- **deleted** (`PostgreSQLSql15Builder.cs` removed since the previous cursor). It was an unreachable v15+ subclass whose only override routed `BuildInsertOrUpdateQuery` to `BuildInsertOrUpdateQueryAsMerge`. No version ever constructed it, so removal changes no behavior.
 
-**Correction (delta 2026-10-09):** `PostgreSQLDataProvider.CreateSqlBuilder` (`PostgreSQLDataProvider.cs:267--272`) now branches on `Version >= PostgreSQLVersion.v12` (previously `>= v13`), returning `PostgreSQL12SqlBuilder` for v12+ and the base `PostgreSQLSqlBuilder` below it. The branch exists for the CTE-materialization-hint builder, not for `PostgreSQLSql15Builder`: `PostgreSQL12SqlBuilder` extends `PostgreSQLSqlBuilder` directly. So the underlying known issue still holds -- `PostgreSQLSql15Builder`'s `MERGE` override remains unreachable from `CreateSqlBuilder` for any version, v15 included; `PostgreSQLDataProvider15` still does not override `CreateSqlBuilder`. The Merge partial (`PostgreSQLSqlBuilder.Merge.cs`) contains `BuildMergeOperationDeleteBySource` and `BuildMergeOperationUpdateBySource` annotated "available since PGSQL17" -- these are enabled in the base builder class to allow per-query dialect negotiation without requiring a version-specific builder.
+**Correction (delta 2026-10-09, updated 2026-12-06):** `PostgreSQLDataProvider.CreateSqlBuilder` (`PostgreSQLDataProvider.cs:267--272`) branches on `Version >= PostgreSQLVersion.v12` (previously `>= v13`), returning `PostgreSQL12SqlBuilder` for v12+ and the base `PostgreSQLSqlBuilder` below it. The branch exists for the CTE-materialization-hint builder: `PostgreSQL12SqlBuilder` extends `PostgreSQLSqlBuilder` directly. The former dead-code `PostgreSQLSql15Builder` MERGE override no longer exists, and `PostgreSQLDataProvider15` does not override `CreateSqlBuilder`. The Merge partial (`PostgreSQLSqlBuilder.Merge.cs`) contains `BuildMergeOperationDeleteBySource` and `BuildMergeOperationUpdateBySource` annotated "available since PGSQL17" -- these are enabled in the base builder class to allow per-query dialect negotiation without requiring a version-specific builder.
 
 The `PostgreSQLSqlBuilder.Merge.cs` partial also defines `IsSqlValuesTableValueTypeRequired`, which forces explicit type annotation on the first row of a `VALUES` table for `long`, `float`, `double`, `decimal`, `NULL`-only columns, and JSON/JSONB columns (`PostgreSQLSqlBuilder.Merge.cs:16--37`).
 
@@ -89,9 +89,9 @@ Singleton (`NpgsqlProviderAdapter.GetInstance()`, locked double-check, `NpgsqlPr
 - Float/double special values: `NaN`, `Infinity` quoted and cast (`'NaN'::float4`, `'NaN'::float8`).
 - Unsigned integer workarounds: `ushort` -> `int`, `uint` -> `long`, `ulong` -> `decimal(20,0)`.
 - Native array types registered as scalars (enables correct query cache keying and parameter detection): all primitive CLR arrays, `List<T>`, `IReadOnlyList<T>` for ~20 element types.
-- Seven per-version sealed subclasses (`PostgreSQL92MappingSchema` ... `PostgreSQL19MappingSchema`) extend from `NpgsqlProviderAdapter.GetInstance().MappingSchema` and the base `PostgreSQLMappingSchema.Instance` (`PostgreSQLMappingSchema.cs:202--214`; `PostgreSQL19MappingSchema` added this delta).
+- Nine per-version sealed subclasses (`PostgreSQL92MappingSchema`, `93`, `95`, `11`, `12`, `13`, `15`, `18`, `19`) extend from `NpgsqlProviderAdapter.GetInstance().MappingSchema` and the base `PostgreSQLMappingSchema.Instance` (`PostgreSQLMappingSchema.cs:202--224`). `PostgreSQL11MappingSchema` and `PostgreSQL12MappingSchema` were added this delta, `PostgreSQL19MappingSchema` earlier.
 
-**Note:** `PostgreSQLDataProvider.GetMappingSchema` (`PostgreSQLDataProvider.cs:613--618`) has arms only for v19, v18, v15, v92 and v93 -- v11, v12 and v13 providers fall through to `_` and receive `PostgreSQL95MappingSchema`, not the dedicated `PostgreSQL13MappingSchema` class (no `PostgreSQL11MappingSchema` / `PostgreSQL12MappingSchema` exist). See Known issues.
+**Note (corrected this delta):** `PostgreSQLDataProvider.GetMappingSchema` (`PostgreSQLDataProvider.cs:620--631`) now has an arm for every dialect: v19, v18, v15, v13, v12, v11, v92, v93, with `_` (v95) as the fallback. Previously v11/v12/v13 fell through to `PostgreSQL95MappingSchema`. Each now reports its own provider name in `ConfigurationList`.
 
 **TimeOnly / DateOnly resolved at runtime (#6077).** Npgsql 10 returns `TimeOnly` / `DateOnly` for `time` / `date`, but modern runtimes also load the `netstandard2.0` build, which cannot name those types, so the `#if SUPPORTS_DATEONLY` registrations were replaced by `Type.GetType("System.TimeOnly")` / `Type.GetType("System.DateOnly")` probes. In `PostgreSQLMappingSchema.cs:73--82` the backward-compat `TimeOnly` -> `DateTime` `FromDatabase` convert expression is built by hand from `TimeOnly.Ticks` and `new DateTime(long)` (the `DateTime(DateOnly, TimeOnly)` ctor is .NET 8+ only). The `DateOnly` value-to-SQL converter and `IPNetwork` scalar types stay under `#if SUPPORTS_DATEONLY`. The same probes in `PostgreSQLDataProvider.cs:95--105` register `SetProviderField<DbDataReader, TimeSpan>(timeOnly, ...)` and the `NpgsqlRange<DateTime>` -> `NpgsqlRange<DateOnly>` `SetGetFieldValueReader`.
 
@@ -197,7 +197,7 @@ Selected via `CreateMemberTranslator` in `PostgreSQLDataProvider` (`PostgreSQLDa
 
 - Lock modes: `FOR UPDATE`, `FOR NO KEY UPDATE`, `FOR SHARE`, `FOR KEY SHARE`.
 - Modifiers: `NOWAIT`, `SKIP LOCKED`.
-- `SubQueryTableHintExtensionBuilder`: emits the hint fragment; comments out `FOR NO KEY UPDATE` / `FOR KEY SHARE` on v92 (not supported, `PostgreSQLHints.cs:36--37`); suppresses `SKIP LOCKED` unless the mapping schema's `ConfigurationList` reports v95/v13/v15/v18/v19 (`PostgreSQLHints.cs:56--63`; the `PostgreSQL19` arm was added this delta).
+- `SubQueryTableHintExtensionBuilder`: emits the hint fragment; comments out `FOR NO KEY UPDATE` / `FOR KEY SHARE` on v92 (not supported, `PostgreSQLHints.cs:36--37`); suppresses `SKIP LOCKED` only when the mapping schema `ConfigurationList` reports `PostgreSQL92` or `PostgreSQL93` (`PostgreSQLHints.cs:56--63`). This delta inverted the check from a positive allow-list (v95/v13/v15/v18/v19) to a deny-list of the two pre-9.5 dialects, so new dialects (v11, v12, ...) need no further edits here.
 - `PostgreSQLHints.generated.cs`: T4-generated typed overloads (`ForUpdateHint`, `ForUpdateNoWaitHint`, `ForUpdateSkipLockedHint`, ...), one per hint x modifier combination (12 methods).
 
 ### Public extensions
@@ -223,7 +223,6 @@ Selected via `CreateMemberTranslator` in `PostgreSQLDataProvider` (`PostgreSQLDa
 | `PostgreSQLDataProvider` (abstract) | `PostgreSQLDataProvider.cs` | Core provider; 9 sealed subclasses |
 | `PostgreSQLSqlBuilder` | `PostgreSQLSqlBuilder.cs` | SQL generation for all versions |
 | `PostgreSQL12SqlBuilder` | `PostgreSQL12SqlBuilder.cs` | v12+ CTE `AS [NOT] MATERIALIZED` hint builder (renamed from `PostgreSQL13SqlBuilder`) |
-| `PostgreSQLSql15Builder` | `PostgreSQLSql15Builder.cs` | MERGE override for v15+ (unreachable, see Known issues) |
 | `PostgreSQLSqlBuilder` (Merge partial) | `PostgreSQLSqlBuilder.Merge.cs` | MERGE operations, VALUES table typing |
 | `PostgreSQLSqlOptimizer` | `PostgreSQLSqlOptimizer.cs` | Statement rewrite: DELETE/UPDATE/OUTPUT |
 | `PostgreSQLSqlExpressionConvertVisitor` | `PostgreSQLSqlExpressionConvertVisitor.cs` | Operator/function mapping, type coercion |
@@ -264,12 +263,11 @@ Selected via `CreateMemberTranslator` in `PostgreSQLDataProvider` (`PostgreSQLDa
 | `Internal/.../PostgreSQLMappingSchema.cs` | Type converters, array registration, per-version subclasses |
 | `Internal/.../PostgreSQLBulkCopy.cs` | Binary COPY strategy |
 
-### Tier 2 (read in full -- 21 files)
+### Tier 2 (read in full -- 20 files)
 
 | File | Notes |
 |---|---|
 | `Internal/.../PostgreSQL12SqlBuilder.cs` | v12+ CTE materialization hint (renamed from `PostgreSQL13SqlBuilder.cs` this delta) |
-| `Internal/.../PostgreSQLSql15Builder.cs` | v15 MERGE builder (unreachable, see Known issues) |
 | `Internal/.../PostgreSQLSqlBuilder.Merge.cs` | MERGE operations partial |
 | `Internal/.../PostgreSQLSqlExpressionConvertVisitor.cs` | Expression transforms (updated PR #5504) |
 | `Internal/.../PostgreSQLSchemaProvider.cs` | pg_catalog schema introspection |
@@ -309,8 +307,8 @@ Selected via `CreateMemberTranslator` in `PostgreSQLDataProvider` (`PostgreSQLDa
 
 ## Known issues / debt
 
-- `PostgreSQLSql15Builder` exists but is unreachable through the normal builder creation path: `PostgreSQLDataProvider.CreateSqlBuilder` (`PostgreSQLDataProvider.cs:267--272`) branches by version (`>= v12` -> `PostgreSQL12SqlBuilder`, for the unrelated CTE-hint concern -- see SQL builder hierarchy above), but neither branch constructs `PostgreSQLSql15Builder`, and `PostgreSQLDataProvider15` does not override `CreateSqlBuilder` itself. The v15 builder's `MERGE` override (`BuildInsertOrUpdateQuery` via `BuildInsertOrUpdateQueryAsMerge`) is therefore still dead code. The MERGE partial in the base builder (`PostgreSQLSqlBuilder.Merge.cs`) provides `MERGE` support directly from the base class -- this appears to be intentional (comment "we enable MERGE in base pgsql builder class intentionally"), but the v15 builder's role remains ambiguous.
-- `PostgreSQLDataProvider.GetMappingSchema` (`PostgreSQLDataProvider.cs:613--618`) has no arms for `PostgreSQLVersion.v11`, `v12` or `v13` -- those providers fall through to the `_` default and receive `PostgreSQL95MappingSchema`, not the dedicated `PostgreSQL13MappingSchema` sealed class (`PostgreSQLMappingSchema.cs:208`), and v11/v12 have no mapping-schema class at all. Same shape as the `PostgreSQLSql15Builder` issue above: a version-specific type exists but the dispatch point does not select it. Practical consequence: a v11/v12/v13-configured connection's `MappingSchema.ConfigurationList` reports `ProviderName.PostgreSQL95` instead of its own provider name -- code that branches on `ConfigurationList.Contains(ProviderName.PostgreSQL13, ...)` (e.g. the `SubQueryTableHintExtensionBuilder` SkipLocked check in `PostgreSQLHints.cs`) would miss such a connection on that specific check, though in the observed `PostgreSQLHints.cs` case the same `||` chain also checks `ProviderName.PostgreSQL95`, so the visible behavior happens to still be correct there by coincidence.
+- ~~`PostgreSQLSql15Builder` unreachable~~ -- **resolved this delta by deletion**: `PostgreSQLSql15Builder.cs` was removed. `MERGE` support comes from the base `PostgreSQLSqlBuilder` Merge partial (comment "we enable MERGE in base pgsql builder class intentionally"), and `PostgreSQLDataProvider.CreateSqlBuilder` (`PostgreSQLDataProvider.cs:267--272`) only selects `PostgreSQL12SqlBuilder` (v12+) or the base builder.
+- ~~`GetMappingSchema` has no v11/v12/v13 arms~~ -- **resolved this delta**: `PostgreSQLDataProvider.GetMappingSchema` now has arms for v13, v12 and v11 returning the dedicated `PostgreSQL13MappingSchema` / `PostgreSQL12MappingSchema` / `PostgreSQL11MappingSchema` (new sealed classes in `PostgreSQLMappingSchema.cs:213--217`), so `ConfigurationList` reports the connection own provider name. The `SubQueryTableHintExtensionBuilder` SKIP LOCKED check was rewritten as a deny-list (v92/v93) so it is correct for these schemas.
 - `TODO` in `PostgreSQLSqlBuilder.Convert`: identifier quoting does not handle embedded double-quotes in identifiers or surrogate pairs (`PostgreSQLSqlBuilder.cs:165--167`).
 - `float(N)` precision mapping in `GetNativeType` has a copy-paste error: both `precision 1--24` and `25--53` branches assign `"real"` instead of `"double precision"` for the second range (`PostgreSQLDataProvider.cs:558--561`).
 - `NpgsqlCidr` type handling has TFM-conditional branches (`#if NET8_0_OR_GREATER`) with hardcoded assembly-qualified type strings for older TFMs (`PostgreSQLSchemaProvider.cs:127--134`).
@@ -406,5 +404,17 @@ Changed files verified against current SHA `2e67bafc9bfc8ae8ba573b93bde8671d9920
 - `Source/LinqToDB/Internal/DataProvider/PostgreSQL/Translation/PostgreSQLMemberTranslator.cs` -- PR #5467 now/utcnow rework + PR #5517 Date_Trunc truncation fix confirmed.
 - `Source/LinqToDB/Internal/DataProvider/PostgreSQL/PostgreSQLDataProvider.cs` -- PR #5467 DateTimeOffset reader field change confirmed.
 - `Source/LinqToDB/Internal/DataProvider/PostgreSQL/PostgreSQLMappingSchema.cs` -- PR #5467 TIMESTAMPTZ_FORMAT + BuildDateTimeOffset addition confirmed.
+
+### Read (this run -- delta): MERGE builder removal, per-dialect mapping schemas, SKIP LOCKED deny-list
+
+Changed files verified against current SHA `50e1a763fdf3a4d90d0a3226c225a12e4ed32545` (diff against `1732302e2365c87b9465ab754b768a149308a537`):
+
+- `Source/LinqToDB/Internal/DataProvider/PostgreSQL/PostgreSQLSql15Builder.cs` -- **deleted** (status D). Unreachable v15 MERGE builder. Removed from Key types, Tier 2 list and Known issues.
+- `Source/LinqToDB/Internal/DataProvider/PostgreSQL/PostgreSQLDataProvider.cs` -- `GetMappingSchema` gained v13, v12 and v11 arms (new known-issue resolution).
+- `Source/LinqToDB/Internal/DataProvider/PostgreSQL/PostgreSQLMappingSchema.cs` -- new sealed `PostgreSQL11MappingSchema` and `PostgreSQL12MappingSchema`.
+- `Source/LinqToDB/DataProvider/PostgreSQL/PostgreSQLHints.cs` -- SKIP LOCKED gate inverted to a deny-list (`PostgreSQL92` / `PostgreSQL93`).
+- `Source/LinqToDB/DataProvider/PostgreSQL/IPostgreSQLExtensions.cs`, `IPostgreSQLSpecificQueryable.cs`, `IPostgreSQLSpecificTable.cs` -- 3 files, cosmetic: empty-body interfaces rewritten with C# 12 style semicolon bodies, no behavior change.
+
+Tier count change: Tier 1 unchanged at 11/11. Tier 2 21/21 -> 20/20 because the deleted `PostgreSQLSql15Builder.cs` left both numerator and denominator.
 
 </details>

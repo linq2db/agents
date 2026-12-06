@@ -3,8 +3,8 @@ area: PROV-SQLSERVER
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-06
+last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 11/11
 coverage_tier_2: 49/49
 ---
@@ -235,13 +235,15 @@ Each member translator's `CreateWindowFunctionsMemberTranslator()` override sele
 
 `SqlServerExtensions` (`Source/LinqToDB/DataProvider/SqlServer/SqlServerExtensions.cs`) -- FTS extensions: `FreeTextTable<TTable,TKey>` and `ContainsTable<TTable,TKey>` overloads map to `FREETEXTTABLE(...)` / `CONTAINSTABLE(...)` via `[ExpressionMethod]` + `FromSql` raw queries.
 
-`SqlServerSpecificExtensions` -- `AsSqlServer<T>(ITable<T>)` and `AsSqlServer<T>(IQueryable<T>)` return `ISqlServerSpecificTable<T>` / `ISqlServerSpecificQueryable<T>` for hint-scoped extension chaining.
+`SqlServerSpecificExtensions` -- `AsSqlServer<T>(ITable<T>)` and `AsSqlServer<T>(IQueryable<T>)` return `ISqlServerSpecificTable<T>` / `ISqlServerSpecificQueryable<T>` for hint-scoped extension chaining. The marker interfaces `ISqlServerExtensions`, `ISqlServerSpecificTable<T>` and `ISqlServerSpecificQueryable<T>` are now declared with the bodyless form (`interface X` ending in a semicolon instead of an empty `{ }` body) -- syntax only, no API change.
 
 ### SQL Server 2025 additions
 
 `SqlFn` (`Source/LinqToDB/DataProvider/SqlServer/SqlFn.cs:19`) -- `[PublicAPI]` static class of server-side-only T-SQL function mappings via `[Sql.Expression(ProviderName.SqlServer, ...)]`. Covers configuration functions (`@@DBTS`, `@@LANGID`, etc.), cursor functions, date/time, JSON functions, string functions, and more. This is an older pattern (pre-member-translator); new SQL-2025-era functions should use the member translator instead. The class is large but functionally pure -- each member is a `ServerSideOnly` expression.
 
-`SqlType` (`Source/LinqToDB/DataProvider/SqlServer/SqlType.cs:9`) -- `abstract` base; `SqlType<T>` generic subclass. Static factory properties/methods expose all T-SQL type literals as `[Sql.Expression]`-annotated `SqlType<T>` instances for use in `Cast<T>` expressions. Covers all type families including `VECTOR(n)`, `JSON`, `HIERARCHYID`.
+New in this delta -- query-cache keying for lambda data types. The `Func<SqlType<T>> data_type` overloads of `Cast`, `Convert` (with/without style), `Parse` (with/without culture), `TryCast`, `TryConvert` (with/without style) and `TryParse` (with/without culture) now annotate the `data_type` parameter with a new private `SqlTypeFunction` attribute (a `SqlQueryDependentAttribute` subclass, `Source/LinqToDB/DataProvider/SqlServer/SqlFn.cs:166--194`) instead of plain `[SqlQueryDependent]`. A lambda (`() => SqlType.Int`) is a new delegate per query, so it would never hit the query cache. `ObjectsEqual` compares two `Func<SqlType>` by reference or by the `SqlType` each returns. `PrepareForCache` evaluates a zero-parameter lambda's body when it can be evaluated and replaces it with a constant function (`SqlType.ToFunction()`) returning the resulting `SqlType`, so the lambda is not compiled and called on every cache lookup. The `SqlType<T>` (non-function) overloads keep `[SqlQueryDependent]`.
+
+`SqlType` (`Source/LinqToDB/DataProvider/SqlServer/SqlType.cs:9`) -- `abstract` base; `SqlType<T>` generic subclass. Static factory properties/methods expose all T-SQL type literals as `[Sql.Expression]`-annotated `SqlType<T>` instances for use in `Cast<T>` expressions. Covers all type families including `VECTOR(n)`, `JSON`, `HIERARCHYID`. New in this delta: `SqlType` now has value equality -- `Equals` compares runtime type and the `_dataType` string ordinally, `GetHashCode` hashes the string -- because each call creates a fresh instance and the instance is a query-cache key when passed to `SqlFn`. It also gains `internal virtual Delegate? ToFunction()` (returns `null` on the base), overridden in `SqlType<T>` to return `new Func<SqlType<T>>(() => this)`. `SqlFn`'s `SqlTypeFunction` attribute uses it to replace a lambda data type with a cacheable constant (`Source/LinqToDB/DataProvider/SqlServer/SqlType.cs:24--36`, `:136`).
 
 ### Spatial type support
 
@@ -277,8 +279,8 @@ New in this delta. `GetSqlDecimalAttribute` (`Source/LinqToDB/DataProvider/SqlSe
 | `SqlServerTools` | `DataProvider/SqlServer/SqlServerTools.cs` | Public static entry point |
 | `SqlServerOptions` | `DataProvider/SqlServer/SqlServerOptions.cs` | Options record; `BulkCopyType`, `GenerateScopeIdentity` |
 | `SqlServerHints` | `DataProvider/SqlServer/SqlServerHints.cs` | Hint constant catalog |
-| `SqlFn` | `DataProvider/SqlServer/SqlFn.cs` | Server-side T-SQL function library |
-| `SqlType` | `DataProvider/SqlServer/SqlType.cs` | Type-safe T-SQL type constructors for CAST |
+| `SqlFn` | `DataProvider/SqlServer/SqlFn.cs` | Server-side T-SQL function library. Private `SqlTypeFunction` attribute keys lambda data types in the query cache |
+| `SqlType` | `DataProvider/SqlServer/SqlType.cs` | Type-safe T-SQL type constructors for CAST. Value equality plus `ToFunction()` for cache keying |
 | `SystemDataSqlServerAttributeReader` | `DataProvider/SqlServer/SystemDataSqlServerAttributeReader.cs` | Spatial-type metadata reader |
 | `SqlServerTransientExceptionDetector` | `DataProvider/SqlServer/SqlServerTransientExceptionDetector.cs` | Transient SQL error classification |
 | `SqlServerRetryPolicy` | `DataProvider/SqlServer/SqlServerRetryPolicy.cs` | Exponential-backoff retry policy |
@@ -424,4 +426,14 @@ Read (this run -- delta):
 - Source/LinqToDB/Internal/DataProvider/SqlServer/Translation/SqlServer2005MemberTranslator.cs -- SqlTypes2005Translation ConvertDate override removed (now empty subclass); contradicted prior claim updated in place in the translator table
 - Source/LinqToDB/Internal/DataProvider/SqlServer/Translation/SqlServer2017MemberTranslator.cs -- PadLeft REPLICATE typed through GetReplicateType
 - Source/LinqToDB/Internal/DataProvider/SqlServer/Translation/SqlServerMemberTranslator.cs -- new GetReplicateType helper (NVarChar when padding char is Unicode and value is not)
+
+Read (this run -- delta):
+- Source/LinqToDB/DataProvider/SqlServer/SqlFn.cs -- new private SqlTypeFunction attribute (ObjectsEqual + PrepareForCache) applied to all Func<SqlType<T>> data_type overloads of Cast/Convert/Parse/TryCast/TryConvert/TryParse
+- Source/LinqToDB/DataProvider/SqlServer/SqlType.cs -- value Equals/GetHashCode on _dataType, internal virtual ToFunction() (overridden in SqlType<T>)
+- Source/LinqToDB/DataProvider/SqlServer/ISqlServerExtensions.cs -- bodyless interface syntax only
+- Source/LinqToDB/DataProvider/SqlServer/ISqlServerSpecificQueryable.cs -- bodyless interface syntax only
+- Source/LinqToDB/DataProvider/SqlServer/ISqlServerSpecificTable.cs -- bodyless interface syntax only
+- Source/LinqToDB/DataProvider/SqlServer/SqlServerTools.cs -- XML-doc FAQ URL changed to linq2db.github.io/documentation/faq.html, no code change
+- Source/LinqToDB/DataProvider/SqlServer/SystemDataSqlServerAttributeReader.cs -- XML-doc FAQ URL change only
+- Source/LinqToDB/Internal/DataProvider/SqlServer/SqlServerProviderDetector.cs -- XML-doc FAQ URL change only
 </details>

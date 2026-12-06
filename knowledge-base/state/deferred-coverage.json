@@ -1,4 +1,15 @@
 {
   "schema": 1,
-  "areas": {}
+  "areas": {
+    "CLI": {
+      "deferred_at": "2026-12-06",
+      "deferred_at_sha": "",
+      "files": [
+        {
+          "path": "Tests/LinqToDB.CLI/WindowsImpersonationSessionTests.cs",
+          "reason": "not read, count only (5 cases)"
+        }
+      ]
+    }
+  }
 }
