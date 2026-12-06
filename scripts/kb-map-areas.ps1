@@ -21,11 +21,19 @@
   { "from": "<sha>", "to": "origin/master" }          # required: delta bounds
   { ..., "outDir": ".build/.agents" }                  # optional (default shown)
   { ..., "areasFile": ".claude/docs/kb-areas.md" }     # optional (default shown)
+  { ..., "owned": true }                               # optional (default false)
+
+  `owned`: additionally writes `<outDir>/kb-refresh-files-<AREA>-owned.txt` (same line
+  format), where every matched path lands in exactly ONE area -- the first area, in
+  alphabetical order with the catch-alls INTERNAL-API, LINQ, CORE moved last (in that
+  order), whose globs match it. Feed these to parallel kb-issue-detectors so overlapping
+  areas never patch the same DI-* entry.
 
 .OUTPUT (JSON)
   { "ok": true, "total": N, "excluded": N, "areaCount": N,
     "areas": [ { "area": "CORE", "count": 7, "file": ".build/.agents/kb-refresh-files-CORE.txt" }, ... ],
     "unmatched": [ "path", ... ] }
+  With `owned`, also: "owned": [ { "area": "CORE", "count": 3, "file": ".build/.agents/kb-refresh-files-CORE-owned.txt" }, ... ]
 #>
 param([string]$ManifestFile)
 
@@ -65,6 +73,9 @@ foreach ($l in $lines) {
 
 $changes = @(git -C $repoRoot diff --name-status $m.from $m.to)
 $map = [ordered]@{}
+$ownedMap = [ordered]@{}
+$catchAll = @('INTERNAL-API', 'LINQ', 'CORE')
+$ownerOrder = @(@($areas.Keys | Where-Object { $_ -notin $catchAll } | Sort-Object) + @($catchAll | Where-Object { $areas.Contains($_) }))
 $unmatched = @()
 $excludedCount = 0
 foreach ($c in $changes) {
@@ -78,6 +89,11 @@ foreach ($c in $changes) {
 		if (-not $map.Contains($h)) { $map[$h] = [System.Collections.Generic.List[string]]::new() }
 		$map[$h].Add($c)
 	}
+	if ($m.owned) {
+		$owner = @($ownerOrder | Where-Object { $_ -in $hit })[0]
+		if (-not $ownedMap.Contains($owner)) { $ownedMap[$owner] = [System.Collections.Generic.List[string]]::new() }
+		$ownedMap[$owner].Add($c)
+	}
 }
 
 $result = foreach ($k in ($map.Keys | Sort-Object)) {
@@ -86,11 +102,22 @@ $result = foreach ($k in ($map.Keys | Sort-Object)) {
 	[ordered]@{ area = $k; count = $map[$k].Count; file = [System.IO.Path]::GetRelativePath($repoRoot, $f).Replace('\', '/') }
 }
 
-Write-Output ([ordered]@{
+$output = [ordered]@{
 	ok        = $true
 	total     = $changes.Count
 	excluded  = $excludedCount
 	areaCount = $map.Count
 	areas     = @($result)
 	unmatched = $unmatched
-} | ConvertTo-Json -Depth 4)
+}
+
+if ($m.owned) {
+	$ownedResult = foreach ($k in ($ownedMap.Keys | Sort-Object)) {
+		$f = Join-Path $outDir "kb-refresh-files-$k-owned.txt"
+		[System.IO.File]::WriteAllLines($f, $ownedMap[$k])
+		[ordered]@{ area = $k; count = $ownedMap[$k].Count; file = [System.IO.Path]::GetRelativePath($repoRoot, $f).Replace('\', '/') }
+	}
+	$output['owned'] = @($ownedResult)
+}
+
+Write-Output ($output | ConvertTo-Json -Depth 4)
