@@ -15,6 +15,8 @@
          before the next fence header (unclosed artifacts apply as 0 artifacts, ok=true);
        - a `DEFERRED-COVERAGE` body written as `<path> -- <reason>` lines -> the JSON
          `{"files":[{path,reason}]}` form apply-fences parses;
+       - a `DEFERRED-COVERAGE` / `-CLEAR` block closed by `=== END ARTIFACT ===` -> its own
+         `=== END DEFERRED-COVERAGE[-CLEAR] ===` (otherwise the block is skipped: ok=true, 0 cleared);
        - a `DEFERRED-COVERAGE-CLEAR` body written as plain path lines -> `{"paths":[...]}`;
        - an `ARTIFACT` / `INDEX-PATCH` path prefixed `.claude/knowledge-base/` -> KB-relative;
        - a `COVERAGE-SUMMARY` wrapped inside an `ARTIFACT` fence -> a bare
@@ -63,6 +65,10 @@ function Repair-Envelope([string]$t) {
     $t = [regex]::Replace($t, '(?m)^(=== (?:ARTIFACT|INDEX-PATCH|INDEX-WRITE): )\.claude/knowledge-base/', '$1')
     $t = [regex]::Replace($t, '(?ms)^=== ARTIFACT: [^\r\n]+ ===\r?\n(=== COVERAGE-SUMMARY ===\r?\n.*?)\r?\n=== END ARTIFACT ===', {
         param($c) $c.Groups[1].Value.TrimEnd() + "`n=== END COVERAGE-SUMMARY ==="
+    })
+    $t = [regex]::Replace($t, '(?ms)^(=== DEFERRED-COVERAGE(?:-CLEAR)?: [^\r\n=]+? ===\r?\n(?:(?!^=== ).)*?)^=== END ARTIFACT ===', {
+        param($d) $kind = if ($d.Value -match '^=== DEFERRED-COVERAGE-CLEAR: ') { 'DEFERRED-COVERAGE-CLEAR' } else { 'DEFERRED-COVERAGE' }
+        $d.Groups[1].Value + "=== END $kind ==="
     })
     $t = [regex]::Replace($t, '(?ms)^(?<open>=== DEFERRED-COVERAGE-CLEAR: [^\r\n=]+? ===\r?\n)(?<body>.*?)(?<close>\r?\n=== END DEFERRED-COVERAGE-CLEAR ===)', {
         param($d)
