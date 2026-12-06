@@ -210,7 +210,7 @@ Step 4's scope gate confirms *what* the PR does. It never asks whether linq2db s
 
 Each such round makes the mechanism more complete without asking whether it is needed. (#5995: three rounds extended `ImpersonationPreload`'s lists, and its premise was never tested. The goal check first ran in round 4, forced, and returned `rescope`.)
 
-**Otherwise ask in one prompt:** *"Analyze the PR's goals before reviewing (scope, does the problem exist, point fix vs. design fix)? [y / n]"*. When the goal-check config has no model for this host, fold the goal-check model question (its step 3) into the **same** prompt.
+**Otherwise ask in one prompt:** *"Analyze the PR's goals before reviewing (scope, does the problem exist, point fix vs. design fix)? [y / n]"*. When the goal-check config has no model for this host, fold the goal-check model question (its step 3) into the **same** prompt. Never recommend `n`. Leave the options neutral, or recommend `y` when the PR changes more than a few hundred product lines or its premise is not self-evident — even a `sound` verdict feeds the review master-line citations and leads (#6532).
 
 On `y`, invoke `Skill(goal-check)` with the PR number and pass it the context already loaded. A `sound` verdict continues to 3b. Any other verdict stops at goal-check's disposition. Only **continue** re-enters this skill, at 3b, and the verdict then travels with the review:
 - into the step-6 `code-reviewer` briefing, as a `goalCheck` lead routed into its *Architectural decisions* flag-and-defer channel;

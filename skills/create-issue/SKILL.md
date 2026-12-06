@@ -42,6 +42,8 @@ Follow the search discipline in [`.claude/docs/issue-search.md`](../../docs/issu
 
 Alternatively, the user can run `/find-issues <topic>` first for the full interactive lookup and come back with an answer.
 
+**Found during undisclosed advisory work? Check it against every open advisory's root cause before filing.** Grep the advisories' technical details for the function and fault class, not only their titles, and say in the proposal (step 7) whether any advisory touches it. A "plain" bug in the same function as an embargoed one discloses it: [`security.md`](../../docs/security.md).
+
 ### 3. Classify issue type
 
 Pick exactly one. Ask the user if ambiguous:
