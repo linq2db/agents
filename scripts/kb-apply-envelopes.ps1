@@ -39,6 +39,7 @@
 
 .OUTPUT (JSON)
   { "ok": <all applied cleanly>, "count": N, "results": [ {file, ok, artifacts, patches, gate, gateFailures?}, ... ] }
+  A glob matching no file is an error (exit 1): a relative glob resolves against the current directory.
 #>
 param([string]$ManifestFile)
 
@@ -96,6 +97,7 @@ function Repair-Envelope([string]$t) {
 }
 
 $files = @(Get-ChildItem -Path $m.glob -File -ErrorAction SilentlyContinue | Sort-Object Name)
+if ($files.Count -eq 0) { Write-Output (@{ ok = $false; count = 0; error = "no file matches '$($m.glob)' relative to '$((Get-Location).Path)'" } | ConvertTo-Json -Compress); exit 1 }
 $results = @()
 $allOk = $true
 
