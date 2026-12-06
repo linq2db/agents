@@ -1,6 +1,6 @@
 ---
 name: goal-checker
-description: Judges whether a linq2db PR or issue should be taken at all, before any code review. It checks that the problem exists on master, that the work belongs in linq2db, and that the fix sits at the right altitude, and it looks for duplicates or conflicting decisions. Returns sound / rescope / reject / unclear with evidence. Dispatched by `goal-check`. Read-only.
+description: 'Judges whether a linq2db PR or issue should be taken at all, before code review: problem exists on master, work belongs in linq2db, fix at the right altitude, no duplicate or conflicting decision. Returns sound / rescope / reject / unclear with evidence. Dispatched by `goal-check`. Read-only.'
 tools: Read, Grep, Glob, Bash, WebFetch
 model: fable
 ---

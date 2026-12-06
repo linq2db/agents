@@ -1,6 +1,6 @@
 ---
 name: rename-session
-description: 'Rename the current Claude Code desktop session to "PR #<pr> (#<issue>): <PR title>" from the branch''s linq2db pull request and the issues it closes. Use when the user says "/rename-session", "rename the session", "переіменуй сесію", "назви сесію за PR", and also run it unasked right after `gh pr create` opens a PR for this session''s branch, so the sidebar shows which PR and issue the session works on.'
+description: 'Rename the desktop session to "PR #<pr> (#<issue>): <title>" from the branch''s linq2db PR. Use on "/rename-session", "rename the session", "переіменуй сесію", "назви сесію за PR"; also run it unasked right after `gh pr create` opens a PR for this session''s branch.'
 ---
 
 # /rename-session

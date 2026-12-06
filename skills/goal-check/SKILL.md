@@ -1,6 +1,6 @@
 ---
 name: goal-check
-description: Judge whether a linq2db PR or issue should be taken at all before reviewing its code. Checks whether the problem exists, whether it is in scope, whether the fix is a point fix where a design fix is needed, and whether it duplicates earlier work, then returns sound / rescope / reject / unclear with evidence. Use when the user says "goal-check", "/goal-check <ref>", "check the goals", or "does this PR make sense". Opt-in from /review-pr. Read-only until a confirmed comment.
+description: 'Judge whether a linq2db PR or issue should be taken at all, before review: does the problem exist, is it in scope, is a point fix hiding a design fix, is it a duplicate. Returns sound / rescope / reject / unclear. Use on "goal-check", "does this PR make sense". Read-only until a confirmed comment.'
 ---
 
 # goal-check

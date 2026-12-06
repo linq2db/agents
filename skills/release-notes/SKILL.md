@@ -1,6 +1,6 @@
 ---
 name: release-notes
-description: Draft and publish linq2db release notes — per-PR draft files in the corpus, the version's docs-site page written at release prep, orphan sweep and the GitHub-release brief (modes draft, refresh, apply, sweep, harvest); keeps a PR and the issues it closes on one milestone. Every GitHub write and every page write is user-confirmed.
+description: 'Draft and publish linq2db release notes: per-PR drafts in the corpus, the version''s docs-site page, orphan sweep, GitHub-release brief (modes draft, refresh, apply, sweep, harvest); keeps a PR and its closed issues on one milestone. Every GitHub and page write is user-confirmed.'
 ---
 
 # /release-notes

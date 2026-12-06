@@ -20,11 +20,11 @@ After adding or changing an analyzer rule (the final step of `/create-analyzer`)
 
 ## Steps
 
-Everything runs in a **throwaway worktree** and is **never committed** — the code-fix pass mutates tracked test source and can regenerate SQL baselines. Confirm worktree creation per [`worktree.md`](../../docs/worktree.md).
+Everything runs in a **throwaway worktree** and is **never committed** — the code-fix pass mutates tracked test source and can regenerate SQL baselines. Worktree placement and mechanics: [`worktree.md`](../../docs/worktree.md).
 
 ### 1. Scratch worktree
 
-`git worktree add --detach ../<clone>.dogfood origin/<analyzer-branch>` (base on the *remote* ref so it includes the latest pushed commits). Work there.
+`git worktree add --detach <worktrees-root>/dogfood-<rule-id> origin/<analyzer-branch>` (base on the *remote* ref so it includes the latest pushed commits; `<worktrees-root>` per [`worktree.md`](../../docs/worktree.md) → *`<worktrees-root>` — where worktrees go*). Work there.
 
 ### 2. Pack + attach the analyzer
 

@@ -1,6 +1,6 @@
 ---
 name: version-bump
-description: Bump product and integration-package (EF Core, NHibernate) versions in Directory.Build.props to match the next release milestone. Creates an infra/bump-versions branch from origin/master, sets <Version> to the next milestone version, increments each <EFxVersion> / <NHxVersion> minor by 1, and requires explicit user confirmation of the proposed diff.
+description: 'Bump product and integration-package (EF Core, NHibernate) versions in Directory.Build.props to the next release milestone, on an infra/bump-versions branch from origin/master: <Version> to the milestone, each <EFxVersion> / <NHxVersion> minor +1. The diff is user-confirmed.'
 ---
 
 # version-bump
