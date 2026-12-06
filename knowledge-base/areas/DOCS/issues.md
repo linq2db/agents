@@ -33,11 +33,12 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - [About Change-Tracking](https://github.com/linq2db/linq2db/discussions/5722) -- [General] asks where the change-tracking plug-in mentioned in the README is.
 
 ## Stats
-- Open issues: 5 (#4645, #6001, #6267, #6475, #6476)
-- Closed issues: 14 cited above (#6300 closed in this refresh); 66 index entries carry the area: documentation label in the issues index (62 at the prior full scan)
-- Open PRs: 1 (#6488, DOCS tag)
-- Total PRs: 17 cited (docs content, merged or closed, plus open #6488)
-- Discussions: 5 open (#4288, #4432, #4555, #5374, #5722)
+- Open issues: 5 cited in the themes above (#4645, #6001, #6267, #6475, #6476); 6 cited in the file including #4707 (open, Not themed). Index-derived: each cited state is read from the issues index.
+- Closed issues: 16 cited (#384, #650, #1379, #1500, #1674, #2616, #2830, #3335, #4141, #4388, #4484, #4941, #5059, #5494, #5830, #6300); #6300 closed 2026-11-11. Index-derived.
+- Open PRs: 1 cited (#6488, DOCS tag). Index-derived: the PR index holds 1 open PR with area DOCS (#6488).
+- Total PRs: 23 cited (index-derived): 20 merged, 2 closed unmerged (#5376 closed 2026-11-20, #5693 closed 2026-07-31), 1 open (#6488).
+- Discussions: 5 open cited in Active discussions (#4288, #4432, #4555, #5374, #5722); also #4703 (open) and #4491, #4774 (closed) cited in Not themed. Index-derived.
+- Index-wide counts (index-derived, not limited to the cited set): issues index has 66 entries carrying the area: documentation label (6 open, 60 closed; 62 at the prior full scan); the DOCS area tag covers 5 issues (3 open) and 6 PRs (1 open). Area tags are lossy, so these are context, not the theme count.
 - Last fetched: 2026-12-06
 
 <details><summary>Coverage</summary>
@@ -46,5 +47,5 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - Content keyword matches: 194 in the prior full scan, plus #6300 in an earlier delta (195), plus #6309, #6475, #6476, #6482 and #6488 in this delta (200). No full keyword re-scan was run.
 - Themes extracted: 4 open, 8 resolved.
 - Items classified by content, not by the area tag: DOCS-tagged #5494, #6264, #6265, #6267, #6274, #6300, #6309, #6475, #6476, #6482 and #6488, plus GLOBAL-, EFCORE- and DATA-tagged documentation items.
-- Not themed: #5376 (open PR with the documentation label, AGENTS-INFRA, ships an agent skill in the NuGet package) ; #5736 and #5693 (agent-corpus docs, not site content) ; #5786 (LINQPad driver docs) ; #4707 and #4703 (PostgreSQL ltree mapping, not docs) ; #4491 and #4774 (closed discussions that cite the docs only as context) ; #5516 (BUILD gating PR).
+- Not themed: #5376 (closed unmerged 2026-11-20, PR with the documentation label, AGENTS-INFRA, ships an agent skill in the NuGet package) ; #5736 and #5693 (agent-corpus docs, not site content) ; #5786 (LINQPad driver docs) ; #4707 and #4703 (PostgreSQL ltree mapping, not docs) ; #4491 and #4774 (closed discussions that cite the docs only as context) ; #5516 (BUILD gating PR).
 </details>

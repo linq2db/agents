@@ -3799,3 +3799,261 @@ Job B notes:
 - DI-3653: the first TODO at PostgreSQLSchemaProviderTests.cs:78 was not in the earlier file list and was added.
 - Possible catalog refinement: add timing assertions in tests (Elapsed.ShouldBeLessThan outside SkipCI and Performance) and context-name substring provider checks to kb-issue-categories.md, so they stop being task-brief heuristics.
 
+## 2026-12-06T22:10:02Z — agent audit notes
+- State changes made (all verified against github/issues-index.json and github/prs-index.json):
+1. Theme "F# output for the scaffolder": was open with #5707 and #6037 as draft. Index: #5707 closed/merged 2026-11-28; #6037 closed/merged 2026-11-30; #1553 closed 2026-11-28. No open issue remains, so the theme moved to Resolved. Removed the "stacked on that branch" claim for #6037: index base_ref is master (head feature/6021-scaffold-codegen-harness). C#-only T4 template fact kept.
+2. Theme "Golden output regenerated only by hand": was open, with #6037 as draft. #6021 is a closed issue (closed 2026-11-30, area SCAFFOLD), not open, so the theme moved to Resolved. #6037 described as merged 2026-11-30. Uncertainty: the index does not record whether committed goldens are still hand-regenerated after #6037; the move rests only on #6021 being closed.
+3. Theme "Template customization errors": was open, with #6036 as draft. Index: #6036 closed/merged 2026-11-28 (not draft). No open item remains, so the theme moved to Resolved. Judgement call: revert to Open if a merged PR should keep a theme open.
+4. Theme "Culture-dependent generated names" (stays open, #6471 open): added "(merged 2026-11-29)" to #6346. No other change.
+5. Item "F# record generation question": "no closing PR recorded" replaced with a note that PR #5707 (title references #1553) merged 2026-11-28. Index does not carry a closing-reference field.
+6. Stats recomputed from the index: Open issues 4 -> 3 (#6021 closed); Closed issues 68 -> 69 (added #6021); Open PRs 3 -> 0 (all cited PRs merged); Total PRs 28 -> 29 (#6346 added to the cross-referenced list; it is cited in the culture theme but was missing from the prior count); Index entries scanned 101 -> 102; Themes 18 (6 open, 12 resolved) -> 18 (3 open, 15 resolved). Discussions 1 unchanged (#4367, closed).
+Citations: every prior issue/PR number is kept (2037, 5183, 6471, 6021, 1553, 5861, 6163, 6036, 6037, 5707, 6346, plus keyword sample lists unchanged).
+
+## 2026-12-06T22:10:53Z — agent audit notes
+- SQL-PROVIDER themes refresh (mode github-themes, area SQL-PROVIDER). State changes, each checked against prs-index.json or issues-index.json:
+- PR #5959: open to merged 2026-10-22 (Date/time theme).
+- PR #5943: open to merged 2026-10-22 (Numeric theme).
+- PR #5949: open to merged 2026-10-26 (Unclustered list).
+- PR #6039: open to merged 2026-11-04 (Identifier theme; index head_ref issue/6023, body "Fixes #6023").
+- PR #6057: draft to merged 2026-11-29 (DbDataType theme; issue #6055 closed in index).
+- PR #5708: Stats "drafts" note removed; index shows merged 2026-12-02, draft false. Resolved theme text already said merged and is unchanged.
+- PR #5982: draft to closed without merge 2026-10-24 (INSERT/UPSERT theme; merged_at null).
+- PR #5931 and PR #6033: open, confirmed; wording unchanged.
+- Issue #6023: open to closed (Identifier theme wording).
+- Issue #6064: closed per index; parenthetical added to Decimal theme. Citation kept.
+- Issue #6055: closed per index; parenthetical added to DbDataType theme. Citation kept.
+- Issue #5717: open per index; mentioned in INSERT theme prose only, not added to the Issues list.
+Theme placement: no theme moved. Every open theme still has at least one open issue (for example #1510, #5527, #2558, #506, #5997, #6028, #6041, #6044). Resolved themes unchanged.
+Stats: recomputed from the indexes with a read-only parse (scratch script .build/.agents/kb-r1206d-sqlp-stats.ps1). The old counts (40 issues, 3 open, 8 open PRs) were stale. Index now shows 50 SQL-PROVIDER-tagged issues (12 open, 38 closed), 18 PRs (all closed), 0 discussions. The area tag is lossy, so these are a floor for this area and do not describe the cited items.
+Citations: none dropped. Every issue or PR number in the previous file is still present.
+Uncertain: the Open issues/Closed issues counts depend on the area tag alone. Items cited here that carry another tag (for example #5931 as PROV-SQLITE, #6033 as GLOBAL) are counted under their own area, not SQL-PROVIDER.
+
+## 2026-12-06T22:14:03Z — agent audit notes
+- COMPAT issues.md regeneration at currentSha 50e1a763fdf3a4d90d0a3226c225a12e4ed32545. State wording changed (index source: issues-index.json / prs-index.json):
+- PR #6083: "draft" wording replaced. Index: state closed, merged_at null, draft true. Now "closed unmerged 2026-11-25".
+- PR #6092: "draft fix PR" replaced. Index: state closed, merged_at 2026-11-10. Now "merged 2026-11-10".
+- PR #6082: "draft fix PR" replaced. Index: state closed, merged_at 2026-11-14. Now "merged 2026-11-14".
+- PR #6074: "draft fix PR" replaced. Index: state closed, merged_at 2026-11-14. Now "merged 2026-11-14".
+- Issue #6075: state wording added. Index: closed 2026-11-14.
+- Issue #6067: state wording added. Index: closed 2026-11-14.
+- Issue #6076: state wording added. Index: closed 2026-11-25 (linked PR #6083 closed unmerged).
+- Issue #6077: state wording added. Index: closed 2026-11-10 (linked PR #6092 merged).
+- Issues #6084, #6085, #6086: open per index. Wording "open" added. No other change.
+- Unchanged (already matched index): #6042 closed 2026-10-15, #6051 closed 2026-10-19, PR #6053 merged 2026-10-15, PR #6058 merged 2026-10-19.
+- Theme placement: none moved. "netstandard2.0 asset gaps" stays Open (#6084, #6085, #6086 open). "x86 .NET Framework JIT faults" stays Resolved.
+- Stats: Open issues 7 -> 3; Closed issues 2 -> 6; Open PRs 4 -> 0; Total PRs 6 (unchanged); Discussions 0 (unchanged). Index-derived over the cited set; Last fetched not re-derived.
+- Frontmatter: last_verified 2026-10-21 -> 2026-12-06; last_verified_sha -> currentSha (regeneration stamp).
+- Citations: all existing citations kept. None added or removed.
+Uncertain, not changed:
+- Coverage Basis line says index area tag COMPAT covers #6075. Index tags #6075 as EXPR-TRANS; only #6051 carries COMPAT. Left as written (out of scope for this run).
+- Index entries with label area: compatibility that are not cited: #6304 (closed, LINQ; .NET 11 MemoryExtensions.Min/Max over arrays not translated on ns2.0 build), #6305 (open, GLOBAL), #6306 (open, LINQ), #5812 (open, INFRA), and one further issue by jods4 (open, id not extracted). Not added to the theme.
+
+## 2026-12-06T22:14:41Z — agent audit notes
+- State changes (regenerated from github/issues-index.json and github/prs-index.json; no citation removed):
+1. #5707 (PR): was worded as open draft; index state closed, merged_at 2026-11-28. Reworded to merged 2026-11-28.
+2. #1553 (issue): was implied open; index state closed, closed_at 2026-11-28. Reworded to closed 2026-11-28.
+3. Theme "F# code generation": moved Open themes -> Resolved themes. No open issue remains in it (#1553 closed; #5707 merged).
+4. #4718 (issue, area PROV-FIREBIRD): index state open. Theme "SQL Server procedure return value mapping" was in Resolved and cites #4718; moved Resolved themes -> Open themes under "(follow-up open)" per the no-open-issue rule. Judgement call: PR #6026 (head issue/4718-mssql-return-value) is merged 2026-10-12, so #4718 may be stale-open; GitHub state not checked. Revert placement if #4718 is closed upstream.
+5. #5014 (issue): was worded "has-pr" only; index state closed, closed_at 2025-09-06. Added closed 2025-09-06.
+6. #5116 (issue): added closed 2025-09-06.
+7. #6021 (issue): added closed 2026-11-30.
+8. PR #3566 (merged 2022-05-20), PR #3723 (merged 2022-08-21), PR #4087 (merged 2023-04-25), PR #6036 (merged 2026-11-28): merge dates added.
+9. #3578 closed and #3583 merged, both 2022-05-27; #3673 closed 2022-08-29: dates added.
+10. #3564 (closed), #3567, #3612, #3678, #3810, #3762, #4061 closed: wording unchanged.
+11. #6462 and #3603 and other open citations: state wording "open" added; no change in state.
+12. Active discussions #5089, #5148, #5374, #5023: index state open; list unchanged.
+Stats: recomputed from index. Open issues 15, Closed issues 78, Open PRs 1, Total PRs 55, Discussions 14 (4 open) all match prior values. "Last fetched" carried, not re-derived.
+Theme count: 10 (5 open + 5 resolved) unchanged in total.
+Not verified: #5707 head branch and "T4 template mode stays C#-only" description carried from prior file (not checked against PR body or diff).
+
+## 2026-12-06T22:15:23Z — agent audit notes
+- State changes (index = github/prs-index.json and github/issues-index.json, read 2026-12-06):
+1. PR #6083 -- Resolved "Client probing" theme: "(draft)" removed. Index: state closed, merged_at null, closed_at 2026-11-25T14:39:55Z. Now "closed unmerged on 2026-11-25". Citation kept.
+2. PR #629 -- Resolved "Client assembly loading" theme: previously cited as the fix for #239 with no state. Index: state closed, merged_at null, closed_at 2018-05-19. Now "closed unmerged on 2018-05-19"; the #239 fix is restated as PR #1157 (merged 2018-06-02, index). Citation kept.
+3. PR #3165 -- Resolved "SQL feature enablement" theme: previously cited as enabling LATERAL with no state. Index: state closed, merged_at null, closed_at 2024-06-08. Now "closed unmerged 2024-06-08". Citation kept. Index area is PROV-MYSQL; cited under the HANA theme as before.
+4. PR #5565 -- Resolved "Client assembly loading" theme: now "merged 2026-06-02". Index: merged_at 2026-06-02T00:04:11Z. Citation kept.
+5. Unchanged and verified: #6415 open; #6302 open; #5940 open; #3015 open (index area PROV-ORACLE); #3302 open (index area GLOBAL); PR #3303 open draft; #1740 open (index area GLOBAL); #3301 closed (discussion); #6076 closed 2026-11-25; PR #6162 merged 2026-10-28; #5862 closed 2026-10-28; #5535 closed 2026-06-02; PR #1530, #1684, #2423, #2742, #1961, #4887, #1384, #2720, #4566, #4361, #1872, #2323 merged; #1528, #1685, #1779, #3099, #3196, #3154, #1385, #239, #13, #154, #1462, #2443, #3719, #4886, #4270 closed; PR #1530 merged 2019-01-13. Dates in the placement text (#6415 opened 2026-11-19, #6302 opened 2026-11-11) match created_at.
+6. Stats: Open issues 3 (was 6 cited); Closed issues 15 (unchanged); Open PRs 1 (unchanged); Total PRs 18 (unchanged); Discussions 1 (unchanged). Label-based open count 6 added as a second, labelled figure.
+
+Theme placement: no theme moved. Open themes still each contain an open item. Resolved themes contain no open item of their own, with one exception that needs a decision:
+- "Parameter binding and ordering" (Resolved) names open #6415 in its last sentence, as the recurrence of the open positional-binding theme. Per the hard rule (move to Resolved only when no open issue remains), this theme may belong under Open themes or be merged into the open positional-binding theme. Left in Resolved as found; the caller must decide.
+
+Uncertain: "Parameter binding and ordering" placement (above). Not uncertain: all other citations resolve in the indexes; none dropped.
+
+## 2026-12-06T22:15:38Z — agent audit notes
+- State changes (checked every issue/PR citation in the file against github/issues-index.json, github/prs-index.json and github/discussions-index.json):
+1. Coverage > Not themed: #5376 "open PR" reworded to "closed unmerged 2026-11-20" (prs-index: state closed, merged_at null, closed_at 2026-11-20T06:19:01Z). Area tag AGENTS-INFRA kept as written; index area is ANALYZERS.
+2. Stats > Closed issues: "14 cited above (#6300 closed in this refresh)" recomputed to 16 cited issues, listed by number; "closed in this refresh" reworded to "#6300 closed 2026-11-11" (issues-index closed_at 2026-11-11T23:37:53Z). The prior figure of 14 did not match the 16 closed issues cited.
+3. Stats > Total PRs: "17 cited" recomputed to 23 cited PR numbers: 20 merged, 2 closed unmerged (#5376, #5693), 1 open (#6488). Index-derived.
+4. Stats > Open issues, Open PRs, Discussions: counts unchanged (5 / 1 / 5 open in themes); wording now says index-derived. Cited open issue outside the themes: #4707 (open), so 6 open issues appear in the file.
+5. Stats > Discussions: #4703 (open), #4491 and #4774 (closed) are cited in Not themed; added to the stats line. Index-derived.
+6. Stats > index-wide label count: 66 issues carry the area: documentation label (index-derived: 6 open, 60 closed); the DOCS area tag covers 5 issues (3 open) and 6 PRs (1 open). Area tags are lossy.
+All other citations already matched the index: #6265, #6264, #6274, #6309, #6482, #3998, #4787, #5061, #5830, #6300, #5494, #4141, #6488 (open, dates and author match), #6267 and the open discussions and issues listed. Resolved-theme citations are all closed or merged.
+
+Theme placement: no theme moved. All four Open themes still cite at least one open item (#6267, #6488, #6001, and the eight open requests). All six Resolved themes cite only closed or merged items.
+
+Uncertain / not changed (no state claim to reword):
+- XML doc theme says "tagged area: bulk-copy" for #6001; the issue has the label area: bulk-copy but its area field is DATA. Left as written.
+- Usage questions theme says "59 closed issues carry the area: documentation label" (2013-2019). Not recomputed; the index-wide label count is now 66 total, 60 closed, with no per-year breakdown run.
+- Not themed: #4703 is a discussion (index), titled ScaffoldInterceptors GetTypeMapping DatabaseType.Name, not an issue; the "PostgreSQL ltree mapping" topic description was not verified.
+- Coverage block scan counts (6247 / 3247 / 2700 / 293) left as the prior-scan figures. Current index files: 3442 issues, 2805 PRs, 296 discussions.
+- Index dates were checked against raw JSON (UTC); PowerShell display times match.
+
+## 2026-12-06T22:15:48Z — agent audit notes
+- areas/INFRA/issues.md state changes (source: github/issues-index.json, github/prs-index.json; PR number = id)
+- #6082 (PR): stated draft -> merged 2026-11-14 (merged_at 2026-11-14T05:50:57Z).
+- #6074 (PR): stated draft -> merged 2026-11-14.
+- #6083 (PR): stated draft -> closed unmerged 2026-11-25 (merged_at null).
+- #6075 (issue): stated open -> closed 2026-11-14.
+- #6076 (issue): stated open -> closed 2026-11-25.
+- #5676 (PR): no state stated -> closed unmerged 2026-07-04 (wording added).
+- Theme moved Open -> Resolved: "netstandard2.0 build on modern runtimes" (all five items closed or merged; none open). Open themes now hold only "Unclustered open items".
+- Target framework bullet: cross-reference reworded to the moved theme (the open-theme reference no longer exists).
+- Stats: recounted from the INFRA-tagged index entries (issues 37 = 2 open + 35 closed; PRs 14 = 0 open + 13 merged + 1 closed unmerged; discussions 1 open). No value changed; each line marked index-derived.
+- Coverage: index totals corrected to 3442 issues / 2805 PRs / 296 discussions (prior 3245 / 2699 / 296); theme count restated as 7 (0 open, 7 resolved) to match the existing counting rule.
+- Last fetched: the index files carry no fetch timestamp; left at 2026-11-11 for the parent to set. Uncertain.
+- Checked and unchanged: every other issue/PR citation in the file (dates, closing PRs, merged dates) matches the index.
+- Uncertain: #6267 is DOCS-tagged, kept under Unclustered open items as before. #5513 "no linked PR" and #5903 "no linked PR" are taken from the prior file; the index shows no PR link field to re-check them.
+
+## 2026-12-06T22:15:59Z — agent audit notes
+- State changes (index-derived, PROV-YDB area file, regen 2026-12-06):
+1. #6257 (PR, GLOBAL): stated "open" -> merged 2026-11-30 (merged_at 2026-11-30T10:41:46Z). Also corrected in the cross-area list.
+2. #5335 (PR): stated "closed" -> closed unmerged 2026-08-19 (merged_at null, draft). Dateparts theme left in resolved, but its only PROV-YDB PR is closed unmerged; the owner should confirm the behaviour is on master.
+3. #4954 (PR): no state stated -> added closed unmerged 2026-06-07.
+4. #5129 (PR): listed as landed -> added closed unmerged 2025-09-13. The provider-bring-up theme still reads as landed; wording of that sentence was not rewritten beyond the state citations.
+5. #6064 (issue): "closed or merged" -> closed 2026-10-22. #5943 (PR): merged 2026-10-22.
+6. #5987 (PR): "landed" -> merged 2026-10-09. #5574 (PR): "Merged" -> merged 2026-06-04.
+7. #5598 closed 2026-06-27 and #5627 merged 2026-06-27 confirmed; merged date added to #5627.
+8. #5564 (PR): merged 2026-06-15 confirmed from closed_at 2026-06-15T11:18:52Z and summary "[merged]"; merged_at value not visible in the grep output.
+9. Dates added (no state change): #5583 merged 2026-06-05, #5589 merged 2026-06-08, #5705 merged 2026-07-10, #5756 merged 2026-08-11, #5643 merged 2026-08-30, #4194 closed 2026-08-30, #5218 merged 2025-12-04, #5136 merged 2025-11-11, #5137/#5138/#5139/#5141 merged 2025-10-02, #5140 merged 2025-10-14, #6259 merged 2026-11-06, #5763 merged 2026-11-06, #6199 merged 2026-11-04.
+10. #6157 (PR): closed unmerged 2026-11-05 confirmed. #6148, #5590, #5745, #5749, #5591 through #5597, #6041, #6063, #6071, #6080, #6202, #6262, #6289, #6368, #6369, #6503, #5593, #5759 confirmed open. #5598, #5599 confirmed closed.
+Theme moves:
+- "Schema read race" resolved -> open. It cites #5745 (open), which the file says stays open inside it.
+Stats (index-derived): open issues 17, closed issues 1, open PRs 0, total PRs 20 (all PROV-YDB). Discussions 0 was carried over; discussions-index.json was not read.
+Cross-area list: 13 items (added #4194, MAPPING, closed 2026-08-30).
+Themes: 9 open, 6 resolved.
+Uncertain: #5564 merged_at not directly read; #5129 wording left as landed in the bring-up theme.
+
+## 2026-12-06T22:16:03Z — agent audit notes
+- TESTS-INFRA themes r1206e: state wording corrections, checked against github/issues-index.json and github/prs-index.json.
+- #5707 (PR): was draft / still open -> merged 2026-11-28. Theme "Scaffold code-generation test harness" moved to Resolved.
+- #6037 (PR): was draft / still open -> merged 2026-11-30. Theme moved to Resolved.
+- #6296 (PR): was open PR -> merged 2026-11-11 (theme "Gate mechanics and host-dependent gates" stays open on open issue #2107).
+- #6021 (issue): stated open via theme -> closed 2026-11-30 (index closed_at).
+- #6149 (PR): was "(closed)" -> merged 2026-10-25.
+- #5322 (PR): was "(closed)" -> merged 2026-02-03.
+- Theme moved Open -> Resolved: "Scaffold code-generation test harness" (no open issue or PR remains: #6021 closed, #6037 and #5707 merged).
+- Stats recomputed from index over cited items (index-derived): Open issues 6, Closed issues 13, Open PRs 0, Total PRs 47 (46 merged, 1 closed unmerged #6015), Discussions 0 (discussions-index tag count). Previous values were Open issues 7, Closed issues 10, Open PRs 3, Total PRs 46.
+- Themes: 15 total (5 open, 10 resolved). Last fetched and Coverage scan figures carried over, not recomputed.
+- Uncertain: "Flaky tests resolved" (Resolved) still cites open #5745; placement left unchanged, since the move rule covers moves into Resolved only.
+- Uncertain: "Gate mechanics" (Open) cites #6164 (closed 2026-11-24) without a stated state; left unchanged.
+
+## 2026-12-06T22:17:54Z — agent audit notes
+- State pass r1206e for areas/SQL-AST/issues.md, checked against github/issues-index.json and github/prs-index.json. Every #NNNN citation in the old file (168 distinct numbers) is kept in the new file. Only state wording, theme placement and the Stats block changed.
+State changes:
+1. PR #6057 (census case): old text "fix in draft PR #6057" -> "fixed by PR #6057, merged 2026-11-29". Index: closed, merged_at 2026-11-29, draft false. Theme: Type information lost between translation and SQL emission. The link to #6055 rests on the PR body text "Fixes #6055" in the index body_excerpt.
+2. Issue #6055: added "closed 2026-11-29" (index closed_at 2026-11-29). Same theme.
+3. PR #6257 (census case): old "open PR" -> "merged 2026-11-30". Index: closed, merged_at 2026-11-30. Theme: LEFT JOIN ON predicate placement (theme stays open: #6215 and #6148 are open).
+4. PR #6285: old "#6285 (build the parent slots ...)" listed under "Open PRs" -> "merged 2026-12-01". Index: closed, merged_at 2026-12-01. Theme: CteUnion eager-load SQL shape (stays open). Line label changed from "Open PRs:" to "PRs:"; #6282 is marked open.
+5. Issue #5823: old open-theme entry -> "closed 2026-12-01". Index: closed 2026-12-01. Theme: CteUnion eager-load SQL shape (stays open; #6152, #6292, #6293, #6294, #6281 are open).
+6. Issue #6102: old "open" unclustered item -> "closed 2026-12-01". Index: closed 2026-12-01. Section heading "Unclustered open items" kept as the list label; the entry is closed.
+7. PR #5913: old "both draft PRs" -> "open PR, not a draft" (index: open, draft false). #5892 stays "open draft PR" (index: open, draft true). Two places: date/time theme and PR-only coverage.
+8. PR #6119: old "Draft #6119 ... is closed and superseded" -> "PR #6119 (not a draft) closed unmerged and superseded" (index: closed, draft false, merged_at null). Resolved section, Nullable negation.
+9. PR #6133: old "open PR" -> "open draft PR" (index: open, draft true). PR #5982 (closed) now carries "closed unmerged 2026-10-24" (index: closed, draft true, merged_at null). PR-only coverage.
+10. PR #6157: old "closed without merge" -> "closed unmerged 2026-11-05" (index: closed, merged_at null). LEFT JOIN theme.
+11. PR #5901 (cited under unclustered #5787): old "draft PR" -> "open draft PR" (index: open, draft true). Wording only.
+12. PR #6268 (cited under #6213): old "PR #6268 converts it" -> "open PR #6268 converts it" (index: open, draft false). Wording only.
+Unchanged after check (state matches index): #6277 open, #5772 open, #5900 open draft, #5901 open draft, #5892 open draft, #5717 open, #4297 closed unmerged 2025-02-12, #6119 closed, #6039 merged 2026-11-04, #5943 merged 2026-10-22, #5949 merged 2026-10-26, #5983 merged 2026-10-21, #6007 merged 2026-10-13, #6003 merged 2026-10-16, #6008 merged 2026-10-19, #6027 merged 2026-10-12, #6060 merged 2026-10-16, #5978 (6.5.1, no state stated), #6113 merged 2026-11-05, #6146 merged 2026-11-05, #5974 merged 2026-10-09, #6121 merged 2026-11-10, #6159 merged 2026-11-10, #6186 merged 2026-11-04, #6194 merged 2026-11-10, #6023 closed 2026-11-04, #6024 closed 2026-10-12, #5960 and #6064 closed 2026-10-22, #6255 closed 2026-12-02, #6156 closed 2026-11-10, #6120 closed 2026-11-10, #6101 closed 2026-11-05, #5948 closed 2026-10-26, #6000 closed 2026-10-16, #6052 closed 2026-10-16, #5932 and #5923 closed 2026-10-21.
+Theme placement: no theme moved to Resolved. Each Open theme still has at least one open issue. Resolved themes unchanged.
+Stats: numbers recomputed from the index and unchanged. Open issues 15 and closed issues 67 (area SQL-AST, issues index). Total PRs 22 (area SQL-AST, PR index, 0 open). Each stats line is now labelled index-derived. Discussions 0 is carried over and not re-derived, because the discussions index was not an input. Last fetched kept at 2026-12-06.
+Uncertain: the stats scope is the area tag, as in the old file. The cited open PRs that are tagged to other areas are not counted, as before. The frontmatter last_verified and last_verified_sha are set to 2026-12-06 and 50e1a763fdf3a4d90d0a3226c225a12e4ed32545.
+
+## 2026-12-06T22:18:13Z — agent audit notes
+- EXPR-TRANS issues.md state-wording pass (r1206e). 214 distinct #N citations checked against github/issues-index.json and github/prs-index.json; all present, none dropped.
+State changes (stated state was wrong; reworded to index state):
+- PR #6057: open to merged 2026-11-29 (Typed binary/unary theme). Task-named census item.
+- PR #6074: open to merged 2026-11-14 (netstandard2.0 theme; theme moved to Resolved). Task-named census item.
+- PR #6082: "closed per index" to merged 2026-11-14 (netstandard2.0 theme, Resolved).
+- PR #6285: open to merged 2026-12-01 (eager-load CTE union theme; removed from open PR list).
+- Issue #6055: open to closed 2026-11-29 (Typed binary/unary theme; PR #6057 fixes it).
+- Issue #6225: open to closed 2026-12-01 (cache theme).
+- Issue #6231: open to closed 2026-12-01 (cache theme).
+- PR #6258: "closed" to merged 2026-11-13 (cache theme and Resolved).
+- PR #5943: "closed" to merged 2026-10-22 (Resolved, math rounding).
+- PR #5959: "closed" to merged 2026-10-22 (Resolved, ClickHouse date).
+- PR #6069: "closed" to merged 2026-10-22 (Resolved, lifted struct).
+- PR #6091: "closed" to merged 2026-10-22 (Resolved, lifted struct).
+- PR #6349: "closed" to merged 2026-12-02 (Resolved, member translator).
+- PR #6460: "closed" to merged 2026-11-30 (Resolved, block expression comparison).
+Wording only, state unchanged: #5926 "closed without a merge record" to closed unmerged 2026-10-09; #5541 "closed without a merge record" to closed unmerged 2026-07-09.
+Theme placement: netstandard2.0 modern-overload translation moved from Open themes to Resolved themes (citations #6067, #6075 closed; PR #6074 and PR #6082 merged; no open citation remains). Open themes 22 to 21 clusters plus 1 singleton bullet.
+Stats (index-derived): open issues 62 and closed issues 750 unchanged; total PRs 353 to 355 (merged 312, closed unmerged 40, open 3); discussions 68 unchanged. Open PRs cited in themes 15 to 12 (#5397, #5892, #5901, #5913, #5931, #6151, #6170, #6185, #6197, #6268, #6277, #6282; the citation list is citation-derived, the state is index-derived). Index entry counts in Coverage updated to 812 issues + 355 PRs.
+Not verified in this pass: #5716 "open since 2026-07-13" (creation date not checked); draft flags on #5892, #5901, #5913 (state checked, draft flag not re-read); discussion states (discussions are not issue/PR citations, not checked).
+
+## 2026-12-06T22:20:27Z — agent audit notes
+- Scope: areas/GLOBAL/issues.md regenerated at currentSha 50e1a763 (index files read 2026-12-06). Every #NNNN citation (320 distinct) was checked against issues-index.json, prs-index.json and, for #5849, discussions-index.json. All 320 citations are kept; the set of cited numbers is unchanged.
+
+Census PRs, all 17 corrected:
+- #5707 open to merged 2026-11-28 (Scaffold theme moved to Resolved).
+- #5708 open to merged 2026-12-02 (Expression translation line; .NET theme moved).
+- #5942 draft to merged 2026-11-12 (.NET theme moved).
+- #5944 draft to merged 2026-11-12 (.NET theme moved).
+- #5956 draft to merged 2026-11-14 (.NET theme moved).
+- #5969 draft to merged 2026-11-17 (.NET theme moved).
+- #5991 open to merged 2026-11-25 (Scaffold theme moved).
+- #5995 open to merged 2026-11-27 (Scaffold theme moved).
+- #6014 open to merged 2026-11-27 (Remote LinqService line).
+- #6020 open to merged 2026-11-13 (Remote LinqService line).
+- #6036 draft to merged 2026-11-28 (Scaffold theme moved).
+- #6037 draft to merged 2026-11-30 (Scaffold theme moved).
+- #6057 draft to merged 2026-11-29 (Remote line, fix of #6055).
+- #6074 draft to merged 2026-11-14 (netstandard2.0 line).
+- #6082 draft to merged 2026-11-14 (netstandard2.0 line).
+- #5376 open to closed unmerged 2026-11-20 (Documentation theme moved).
+- #6083 draft to closed unmerged 2026-11-25 (netstandard2.0 line).
+
+Further corrections from the full citation check:
+- #5840 "closed PR" to merged 2026-09-04 (Mapping and inheritance).
+- #5723, #5791, #5801, #5841 "Closed PRs" to merged 2026-07-29, 2026-08-18, 2026-08-20, 2026-09-03 (Query cache).
+- #5727, #5809, #5938, #5939 "closed PRs" to merged 2026-08-25, 2026-08-25, 2026-10-07, 2026-10-01 (Associations).
+- #6158 listed under open PRs to merged 2026-12-03 (SQL generation; moved to a Merged clause, citation kept).
+- #6257 listed as an open PR to merged 2026-11-30 (same clause).
+- #6285 listed as a draft to merged 2026-12-01 (same clause).
+- #6282 "draft" to open, not draft (index draft = false).
+- #6111 "draft" to open, not draft (index draft = false).
+- #6277 "draft" to open, not draft (index draft = false).
+- #5913 "draft" to open, not draft (index draft = false), in two places.
+- #3314, #3302, #4412 "PR open" to open issue (index has an open issue with that number and no PR).
+- #6055 closed 2026-11-29 (cited in an open theme; annotated, fix PR #6057 merged 2026-11-29).
+- #4053 closed 2026-11-26 (cited in an open theme; annotated).
+- #4266 closed 2026-12-01 (cited in an open theme; annotated).
+- #6067 and #6075 closed 2026-11-14 (netstandard2.0 line; annotated with their fix PRs #6074 and #6082, both merged 2026-11-14).
+- #6076 closed 2026-11-25; its fix PR #6083 is closed unmerged 2026-11-25 (see uncertain).
+- #4718 cited as fixed in the Scaffold and F# fixes theme; the issue is open (annotated "still open").
+- Date corrections from the index: #5902 2026-10-23 to 2026-09-13; #6109 2026-10-23 to 2026-10-22; #5943 and #5959 2026-10-23 to 2026-10-22 (in two places).
+- Items in the "Also merged" clause with dates outside the stated window were given their index dates (#5919 2026-09-13, #5909 2026-09-12).
+- #1553 "open since 2019; PR #5707 draft" to closed 2026-11-28 (Scaffold theme moved).
+
+Theme placement:
+- Moved to Resolved themes (no open issue remains in them): ".NET version and release-line work" (#5942, #5944, #5956, #5969, #5708 merged; #1475 closed), "Scaffold, CLI and F# code generation" (#1553, #6021 closed; #5707, #6036, #6037, #5991, #5995 merged), "Documentation" (PR #5376 closed unmerged; the only item).
+- Kept open: all other themes. Each still has an open issue (for example #6056 in Remote, #6084-#6086 in netstandard2.0, #6046 in Missed LEFT JOIN).
+- The netstandard2.0 theme keeps its closed items (#6075, #6067, #6076) so their citations remain; the open items are stated as "Still open".
+
+Stats (index-derived, GLOBAL-tagged items; prior values did not reconcile with a recount):
+- Open issues 98 to 143 (issues-index.json, is_pr false, state open).
+- Closed issues 509 to 518.
+- Open PRs 33 to 59, of which 28 draft (prs-index.json, area GLOBAL, state open).
+- Total PRs 1295 to 1362 (1136 merged, 167 closed unmerged, 59 open).
+- Discussions 83 (13 open), unchanged on recount from discussions-index.json.
+- Index entries scanned: 6543 total (3442 issues, 2805 PRs, 296 discussions); GLOBAL subset 2106.
+- Last fetched left at 2026-11-11 (the index files carry no fetch timestamp).
+- Themes extracted: 17 open, 15 resolved.
+
+Frontmatter: last_verified 2026-11-11 to 2026-12-06 and last_verified_sha 1732302e to 50e1a763 (verification metadata, not a state change; revert if undesired).
+
+Uncertain or unfinished:
+- #6076 is closed while its fix PR #6083 was closed unmerged. Confirm whether the issue was fixed another way before relying on the netstandard2.0 wording.
+- Documentation move is a judgment call: the theme's only item is a closed unmerged PR. Revert it to Open themes if you want unmerged work kept visible there.
+- "Dynamic columns ... (merged PR #5946, see resolved)" in the Mapping theme points to a resolved entry that does not mention #5946. Left unchanged.
+- areas/GLOBAL/decisions.md not touched. Nothing was applied to KB files.
+
