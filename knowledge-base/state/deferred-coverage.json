@@ -10,6 +10,176 @@
           "reason": "not read, count only (5 cases)"
         }
       ]
+    },
+    "TESTS-LINQ": {
+      "deferred_at": "2026-12-06",
+      "deferred_at_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
+      "files": [
+        {
+          "path": "Tests/Linq/Common/ChangeTypeTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/ColumnAliasTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/ConstructorTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/DataContextExtensionsTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/DecompositionTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/DynamicWindowFunctionsTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/EntityCreatedTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/ExpandTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/ExplicitInterfaceTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/FullTextTests.MySql.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/GenerateTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/IdlTest.Additional.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/IsDistinctFromTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/JoinToLimitedTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/L2DAAttributeTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/MemberTranslatorTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/MultipleQueryTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/NotMappedTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/NullIfTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/NullableBoolTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/OperatorsTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/OptimizerTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/PaginationExtensions.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/PaginationTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/ParameterTests.FSharp.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/PreprocessorTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/SetOperatorOptimizationTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/SqlExpressionOptimizationTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/SqlOptimizationTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/TableFunctionOldTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/TableFunctionTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/Linq/TagTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/UserTests/CompareNullableCharTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/UserTests/CreateDecimalTableColumnTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/UserTests/FirstOrDefaultNullReferenceExceptionTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/UserTests/IndexOutOfRangeInUnions.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/UserTests/MultiPartIdentifierTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/UserTests/PrePostConversionTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/UserTests/SQLiteDateTime.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/UserTests/SkipOnEntityFetchTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        },
+        {
+          "path": "Tests/Linq/UserTests/UnknownSqlTests.cs",
+          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
+        }
+      ]
     }
   }
 }

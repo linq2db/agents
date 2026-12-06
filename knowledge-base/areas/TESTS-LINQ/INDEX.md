@@ -5,8 +5,8 @@ sources: [code]
 confidence: medium
 last_verified: 2026-12-06
 last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
-coverage_tier_1: 4/4
-coverage_tier_2: 736/736
+coverage_tier_1: 3/3
+coverage_tier_2: 437/478
 ---
 
 # TESTS-LINQ
@@ -1137,7 +1137,7 @@ All files are `[TestFixture] ... : TestBase` in namespace `Tests.UserTests` unle
 | TESTS-INFRA (runner self-tests) | Infrastructure/BaselinesTests.cs *(new 2026-11-11)*, Infrastructure/AssertQueryTests.cs *(new)*, Infrastructure/ReferenceDataTests.cs *(new)*, Infrastructure/DmlScenarioRenderTests.cs *(new, Oracle DML scenario render)*, Infrastructure/ActiveIssueTests.cs, Infrastructure/BaselinesManagerTests.cs, Infrastructure/ParallelExecutionTests.cs, Infrastructure/TestProgressStateTests.cs *(all new)* |
 ## Files (Tier 1 / Tier 2)
 
-**Tier 1: 4/4**
+**Tier 1: 3/3**
 
 | File | Role |
 |---|---|
@@ -1146,7 +1146,7 @@ All files are `[TestFixture] ... : TestBase` in namespace `Tests.UserTests` unle
 | Tests/Linq/ExpectedExceptionAttribute.cs | NUnit IWrapTestMethod that replaces removed ExpectedExceptionAttribute |
 | Tests/Linq/YdbToDoAttributes.cs | **DELETED this delta** (sha b3340aa9d -> 36ee4f82f). Formerly held four Yandex DB-specific ThrowsForProvider attribute subclasses; the last one (YdbMemberNotFoundAttribute) was removed the prior delta and the remaining four now have zero usages, so the whole file was deleted. Retained here at 4/4 per the delta-mode never-regress rule -- see UNCLASSIFIED-FILE block; kb-areas.md needs a human update to drop this Tier-1 entry (no replacement file). |
 
-**Tier 2: 630/692 sampled** (see DEFERRED-COVERAGE fence for the 30 new files not individually read this delta; the pre-existing deferred queue is tracked separately in state/deferred-coverage.json)
+**Tier 2: 437/478** (denominator reset 2026-12-06 at 50e1a763f: #6463 deleted 253 files, so the prior 736 overcounted; 437 = tracked `Tests/Linq/**/*.cs` files outside Tier 1 that this index names. The other 41 are queued in state/deferred-coverage.json.)
 
 Representative reads (prior run): Linq/CteTests.cs, Linq/AnalyticTests.cs, Linq/EagerLoadingTests.cs, Linq/WindowFunctionsTests.cs, Linq/SubQueryTests.cs, Linq/FullTextTests.SqlServer.cs, Linq/ParameterTests.cs, Update/MergeTests.cs, Update/BulkCopyTests.cs, Update/UpdateFromTests.cs, DataProvider/SqlServerTests.cs, DataProvider/PostgreSQLTests.cs, DataProvider/OracleTests.cs, Extensions/QueryHintsTests.cs, Extensions/SqlServerTests.cs, Data/InterceptorsTests.cs, Data/DataConnectionTests.cs, Exceptions/CommonTests.cs, Infrastructure/ActiveIssueConfigurationTests.cs, Infrastructure/AnnotatableTests.cs, Mapping/FluentMappingTests.cs, Microsoft/MicrosoftODataTests.cs, OrmBattle/OrmBattleTests.cs, ThirdParty/LinqKitTests.cs, UserTests/Issue2296Tests.cs, Linq/JoinTests.cs, Linq/GroupByTests.cs, Linq/AssociationTests.cs, Linq/InheritanceTests.cs, DataProvider/MySqlTests.cs, DataProvider/SQLiteTests.cs, DataProvider/FirebirdTests.cs, DataProvider/SapHanaTests.cs, DataProvider/SybaseTests.cs, Update/InsertTests.cs, Update/DeleteTests.cs, Scaffold/NameGenerationTests.cs, TypeMapping/OracleWrappingTests.cs, Infrastructure/DataOptionsTests.cs.
 
@@ -1239,13 +1239,13 @@ Batch 8 reads (2026-05-07): see Coverage block below.
 - [METADATA INDEX](../METADATA/INDEX.md) -- mapping/schema contracts tested in Mapping/, Metadata/.
 <details><summary>Coverage</summary>
 
-**Tier 1: 4/4 read**
+**Tier 1: 3/3 read** (YdbToDoAttributes.cs deleted, dropped from the count 2026-12-06)
 - Tests/Linq/TestsInitialization.cs -- read (prior run)
 - Tests/Linq/TestRetryPolicy.cs -- read (prior run)
 - Tests/Linq/ExpectedExceptionAttribute.cs -- read (prior run)
 - Tests/Linq/YdbToDoAttributes.cs -- read (prior run); **DELETED this delta** (sha b3340aa9d -> 36ee4f82f) -- confirmed via git show at the base sha plus a full-tree search for its four class names (zero remaining usages). See UNCLASSIFIED-FILE block.
 
-**Tier 2: 630/692 sampled**
+**Tier 2: 437/478** (denominator reset 2026-12-06; 41 unnamed files queued in state/deferred-coverage.json)
 
 Read (coverage-fill, 2026-10-10):
 - Tests/Linq/Common/ConvertTests.cs -- read in full (structure, test inventory, production area) -- see Coverage-fill findings
