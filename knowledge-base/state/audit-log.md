@@ -4060,3 +4060,140 @@ Uncertain or unfinished:
 ## 2026-12-06T22:59:47Z — agent audit notes
 - kb-tag-pr-areas: 1362 PRs in GLOBAL, 1209 re-tagged by changed files, 153 left (115 release PRs, the rest with no mapped file). By area: DATA 80, EXPR-TRANS 345, CORE 74, PROV-SQLSERVER 20, PROV-FIREBIRD 5, TESTS-LINQ 115, PROV-SQLITE 14, PROV-POSTGRES 16, SQL-AST 99, PROV-ORACLE 18, BUILD 48, INFRA 51, EXPR 48, PROV-ACCESS 9, METADATA 7, TESTS-FSHARP 2, MAPPING 47, PROV-MYSQL 4, T4-TEMPLATES 44, PROV-SQLCE 2, PROV-SAPHANA 1, SQL-PROVIDER 58, TESTS-INFRA 13, INTERCEPTORS 1, EXAMPLES 4, CLI 7, TOOLS 8, SHARED-INTERNAL 4, ANALYZERS 5, IN-TREE-TOOLS 1, TESTS-BENCHMARKS 5, CODEGEN 3, SCAFFOLD 8, EFCORE 10, FSHARP 4, TESTS-EFCORE 2, COMPAT 1, INTERNAL-API 6, PROV-CLICKHOUSE 1, LINQPAD 2, IDENTITY 3, PROV-DB2 1, AGENTS-INFRA 4, PROV-DUCKDB 2, REMOTE 1, REMOTE-CLIENT 1, DOCS 5. Files capped at 100 for: 298, 450, 561, 653, 758, 1134, 1203, 1247, 1483, 1532, 1597, 1568, 1826, 1936, 2128, 2150, 2147, 2246, 2281, 2311, 2320, 2350, 2419, 2527, 2670, 2510, 2703, 2756, 2915, 3037, 3046, 3263, 3264, 3281, 3290, 3291, 3267, 3337, 3329, 3488, 3410, 2583, 3532, 3555, 3620, 3752, 3711, 3735, 3796, 3881, 3882, 3530, 3904, 3900, 3925, 3551, 4033, 4105, 4159, 4251, 4304, 4380, 4410, 4370, 4451, 4002, 2788, 4517, 2931, 4777, 4741, 4823, 4896, 4937, 4871, 4981, 4754, 5020, 5018, 5032, 4572, 5027, 5055, 5095, 5151, 5161, 5231, 5281, 5408, 5521, 5093, 5735, 5741, 5742, 5907, 5942, 6330, 5969, 6347, 5772, 6595.
 
+## 2026-12-06T23:14:33Z — agent audit notes
+- run: r1207a  mode: github-themes  area: CORE  currentSha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+
+Added citations (43 of the 74 newly CORE-tagged PRs; #5493 was already cited):
+- Parameter naming and sizing: +#4146
+- Query cache raw SQL and captured-argument reuse: +#1467
+- CompiledQuery API surface gaps: +#5813, +#5844
+- DML shape (new open theme): +#2186, +#2203, +#2230, +#2231, +#2914, +#3798, +#1597, +#4239
+- Singletons: +#6299, +#1256
+- Temp table API (new resolved theme): +#1147, +#2407, +#2935, +#5025
+- DataContext and DataConnection lifecycle and configuration (new resolved theme): +#2175, +#1896, +#2860, +#4471, +#3592, +#2051, +#2343, +#2924
+- Async APIs, cancellation and transaction options (new resolved theme): +#1538, +#1784, +#2096, +#3855, +#4577, +#5061
+- Public API compatibility and obsolescence (new resolved theme): +#3942, +#2248, +#5020, +#4781
+- Eager loading LoadWith (new resolved theme): +#2337, +#3924, +#6456
+- Extension hooks, tracing and per-call options (new resolved theme): +#1122, +#1131, +#2291, +#4861
+
+New themes: 7 (1 open: DML shape; 6 resolved: temp table, DataContext lifecycle, async and transactions, compatibility, eager loading, extension hooks). Themes moved between Open and Resolved: none. No existing theme has lost its last open issue.
+
+Existing citations kept: all. States reworded from the indexes:
+- PRs: #1628 merged 2019-03-09; #5493 closed unmerged 2026-10-17; #5942 and #5944 merged 2026-11-12; #6003 merged 2026-10-16; #6007 merged 2026-10-13; #6008 merged 2026-10-19; #6053 merged 2026-10-15; #6058 merged 2026-10-19; #6074 and #6082 merged 2026-11-14; #6442 merged 2026-11-30; #6033 open (unchanged).
+- PR #6083: the prior text said "fixed by #6083". The index has it closed unmerged 2026-11-25, so the text now says no merged fix is recorded for #6076.
+- Issues: #5857 and #6000 closed 2026-10-16; #6051 closed 2026-10-19; #6067 closed 2026-11-14; #6075 closed 2026-11-14; #6076 closed 2026-11-25; #1432 closed 2020-08-08; #1555 closed 2019-03-09; #3644 closed 2024-07-28. Open and unchanged: #6040, #6045, #6059, #6340, #6352, #6353, #6387, #6395, #6414, #6416, #6487, #6489, #6549, #6571.
+
+Stats recomputed from the CORE tag (previous file used the cited set): open issues 14 -> 11; closed issues 9 -> 3; open PRs 1 -> 2; total PRs 14 -> 78 (65 merged, 11 closed unmerged, 2 open). Open issues cited but not CORE-tagged (#6040, #6045, #6059) are outside the count.
+
+Uncertain or unfinished:
+- Discussions count (0) and Last fetched (2026-12-06) carried from the previous file; discussions-index.json was not read in this run.
+- Classification used the index title and summary only; body_excerpt was not read.
+- Not cited, judged routine or too vague to place: #2481 (summary "Correct Parameter usage"), #4830 (net9+ Lock, TFM-specific but not the netstandard2.0 subject), #1846 and #2010 (constant generation), #5109, #3495, #4593, and the other routine fixes.
+- Dates are the UTC dates from the index.
+
+## 2026-12-06T23:14:45Z — agent audit notes
+- Citations added (from the 58 newly tagged PRs unless marked issue):
+- PR #6427 (open draft, provider-driven precedence) -> Operator precedence theme, alongside #5527.
+- #4973 (issue, closed 2025-07-08) and PR #4999 (merged 2025-07-08) -> INSERT/UPSERT theme. Title-based match.
+- PR #720 (WIP regex, closed unmerged 2018-04-07) -> Regex theme.
+- PR #5350 (merged 2026-02-27) and PR #5392 (merged 2026-03-03) -> Date/time theme. Title-based match.
+- PR #5387 (merged 2026-02-28) -> Decimal scale theme. Title-based match.
+- PR #903 (merged 2017-11-05) and PR #2872 (merged 2021-03-05) -> Query-cache theme.
+- PR #4635 (merged 2024-10-11, decimal overload of Power for #4528) -> Numeric theme. Precision link inferred from title.
+- Moved from Unclustered into the new nullable theme: #6065, #6066 (both open).
+
+New themes:
+- Open: Nullable comparisons and three-valued logic -- #6065, #6066 (open); PR #6119 (closed unmerged), PR #6121 (merged).
+- Open: Attribute-built SQL argument and type handling -- PR #2870, #4872, #4911 (merged); #6044 (open, also still cited in the DbDataType theme).
+- Open: UPDATE statement shaping for providers without UPDATE FROM -- PR #3716, #5414 (merged); #6553 (open draft).
+- Resolved: Optimizer visitor rewrites that changed results -- PR #5074, #5802, #5909, #6136, #6201, #6461 (all merged). No open issue cited.
+
+Unclustered additions: PR #6333 (open), PR #6498 (open draft).
+
+Not cited (routine, or no theme subject match; counted in Stats): other newly tagged PRs, e.g. #5783, #5817, #6441, #5504, #2954, #2986.
+
+State changes (reworded to match the indexes):
+- #6023 now "closed 2026-11-04" (was "closed").
+- #6064 closed 2026-10-22; #6055 closed 2026-11-29; #6024 closed 2026-10-12; #6000 and #5857 closed 2026-10-16; #1475 closed 2026-12-02.
+- PR #4406 merged 2024-01-31; PR #5982 closed unmerged 2026-10-24; PR #5949 merged 2026-10-26.
+- PR #4948: was "Fixed via #4948". Index shows closed unmerged 2026-05-10. Reworded; the ISqlBuilder removal claim is not confirmed by the index.
+- PR #6007: was described as a same-week follow-up. Index shows merged 2026-10-13, before #6003 (2026-10-16). Reworded as a related fix.
+- No existing theme moved to Resolved. No open theme had all its issues closed.
+
+Uncertain or not verified:
+- Theme membership for newly cited PRs rests on title and summary only; PR bodies and diffs were not read.
+- Stats "Last fetched" kept at 2026-12-06 (index fetch date not in inputs).
+- Coverage line "Fetched items screened by content: 128" carried over from the prior run, not recomputed.
+- "external" attribution for PR #6039 carried over from the prior file, not checked against the index.
+- #5997 is area GLOBAL in the index and #5931 is area PROV-SQLITE; both kept in the date/time theme as before.
+
+## 2026-12-06T23:15:20Z — agent audit notes
+- Scope: mode github-themes, area DATA, regenerated from the existing areas/DATA/issues.md plus the issues and PRs indexes. No KB files were applied or edited.
+
+Added citations (47 of the 80 newly DATA-tagged PRs, grouped by theme):
+- BulkCopy timeout (open theme): PR #1356, PR #1670 (CommandTimeout property changes).
+- BulkCopy operations: PR #1037 (KeepIdentity, fixes #1036).
+- Async API surface: PR #838, PR #1448, PR #2589 (closed unmerged), PR #4535, PR #4578.
+- Concurrent use and thread safety (new, open): PR #4420 (open draft), PR #2945, PR #4426, plus existing issue #1398 cited as context.
+- Stored procedure output parameters and rebinding (new): PR #188, #369, #489, #1231, #1834 (closed unmerged), #1844, #2412.
+- Retry policy coverage (new): PR #745, #1232, #2724.
+- Tracing and trace events (new): PR #1367 (closed unmerged), #1368, #3011, #3364, #4072, #4978.
+- DataConnection open and command hooks (new): PR #1372, #1607, #1699, #1827, #3590.
+- DataConnection construction, cloning and default settings (new): PR #183, #916, #2176, #4028, #4034, #4035, #4881, #4885.
+- Caching of SQL and mapping schemas (new): PR #863, #2496, #5791; issue #2377 cited as related context.
+- Dispose semantics and async disposal (new): PR #2906, #3864, #4900, #5047.
+
+Themes added: 8 (Concurrent use and thread safety, Stored procedure output parameters and rebinding, Retry policy coverage, Tracing and trace events, DataConnection open and command hooks, DataConnection construction, cloning and default settings, Caching of SQL and mapping schemas, Dispose semantics and async disposal). Total themes now 13: 2 open, 11 resolved.
+Themes moved: none. Existing open theme (BulkCopy timeout and options configuration) stays open; the new Concurrent use theme is open because PR #4420 is open. No existing theme moved to Resolved.
+
+State changes to existing wording (from the indexes):
+- #418: fixed by PR #2383, merged 2020-07-30 (added date).
+- #2843: fixed by PR #2861, merged 2021-03-02 (added date).
+- #4971: fixed by PR #4983, merged 2025-06-29 (added date).
+- #5181: fixed by PR #5205, merged 2025-11-26 (added date).
+- #1540: PR #1582 merged 2019-04-03 (added date).
+- #3354: open, draft (unchanged, now listed in Stats with #4420 and #6556).
+- Closed dates added from the index closed_at field for the issues cited in themes; no issue changed state.
+- #4660, #6001: open, unchanged.
+- Stats recomputed: Open issues 2, Closed issues 75, Open PRs 3, Total PRs 163 (143 merged, 17 closed unmerged, 3 open), Discussions 9 (carried; DATA-tagged count re-checked).
+
+Uncertain or unfinished:
+- 33 newly tagged PRs are counted in Stats only, not cited: #37, #165, #243, #630, #735, #767, #779, #802, #884, #921, #931, #1358, #1424, #1745, #1806, #2090, #2150, #2290, #2523, #2741, #3106, #3336, #3460, #3493, #3496, #3530, #3844, #4133, #4268, #4378, #5067, #5079, #6556. Tracing-adjacent ones (#1358, #3460, #4268) and the open draft #6556 (child of #5772, charset-aware identifiers) were left out on purpose.
+- Judgement calls: #5791 placed in the caching theme; #2906 placed in the dispose theme; #1448 placed in async (it is the CommandBehavior fix for async readers); #1607 placed in hooks.
+- Dates are taken from the raw UTC timestamps in the indexes, not from a local-time conversion.
+- Discussions index was not re-read for state; the open/closed split and the 9 entries are carried over unchanged. Last fetched is kept at 2026-12-06 because no new fetch time was given.
+- Active discussions block was copied verbatim from the existing file.
+
+## 2026-12-06T23:16:13Z — agent audit notes
+- r1207 SQL-AST themes regeneration, 2026-12-07. Input: 99 newly tagged PR ids; all 99 are in prs-index.json with area SQL-AST (index now holds 121 SQL-AST PRs; 22 were tagged before).
+Citations added (40 of the 99 PRs; the other 59 are routine and appear only in Stats):
+- Type theme: #3745, #3091, #5315 (merged); #5339 (closed unmerged draft)
+- Null theme: #2829, #5412, #6451 (merged); #6510 (open)
+- Calculations theme: #3751 (merged)
+- Set operations theme: #2149, #2818, #4522, #5764, #5831, #6490 (merged)
+- Subquery shape theme: #701, #2338, #5203, #6229, #6342, #2962, #4416, #4771, #5386 (merged); #6532 (open)
+- Identifier theme: #1941, #2214 (merged)
+- Constant and redundant nodes theme: #5206, #5774, #6158 (merged)
+- LEFT JOIN ON theme: #4908 (merged); #6597 (open draft)
+- Unclustered list: #2437 (merged, related to #5921); #3770 (open draft)
+- Boolean predicates used as values (new theme, 3 merged PRs): #2706, #4757, #4764
+- Visitor state and cached statements reused across walks (new theme, 2 merged PRs and 1 open draft): #5767, #5723, #6586
+Themes moved to Resolved: none. Every open theme still has an open index issue.
+State changes to existing citations: none. All stated issue and PR states were re-checked against the indexes; the close dates for #6157 (2026-11-05), #5982 (2026-10-24) and #4297 (2025-02-12) were confirmed.
+Stats changed: Total PRs 22 to 121; Open PRs 0 to 5. Open issues (15) and closed issues (67) unchanged.
+Uncertain:
+- #5764 matches open #5822 by title only; the index links no closing reference, so #5822 stays open.
+- Placement of #2962, #4908, #6158, #3091, #5315, #5339, #2214, #1941 and #2437 is judged from title and the 140-character summary, not the PR body.
+- The two new clusters have 3 items each by title and may be re-split on a later pass.
+- Previously tagged SQL-AST PRs not cited before (e.g. #1278, #4201, #4217) were not re-reviewed in this pass.
+
+## 2026-12-06T23:18:03Z — agent audit notes
+- Source: github-themes, area EXPR-TRANS, delta r1207a. Inputs: prior issues.md, issues-index.json, prs-index.json, r1207-newly-tagged-EXPR-TRANS.txt (345 ids; all present in prs-index.json with area EXPR-TRANS).
+Citations added (47 distinct numbers not in the prior file): 2128, 3514, 4624 (issue, in #5727 title), 4868, 5051, 5112, 5332, 5399, 5422, 5692 (issue, in #5711 title), 5711, 5727, 5732, 5737, 5801, 5833, 5841, 5884, 5902, 5919, 5934, 5938, 5939, 6109, 6110, 6190, 6211, 6220, 6314, 6343, 6352 (issue, in #6453 title), 6453, 6483, 6512, 6516, 6517, 6527, 6528, 6529, 6550, 6551, 6563, 6577, 6579, 6580, 6581, 6584.
+Citations placed in existing themes: 2128, 3514, 4868, 5051, 5112, 5332, 5399, 5422, 5711, 5727, 5732, 5737, 5801, 5833, 5841, 5884 (window theme), 5902 (resolved correlated), 5919, 5934, 5938, 5939, 6109 (resolved interface), 6110, 6190 (window theme), 6211, 6220, 6314 (resolved query cache), 6343, 6453, 6483, 6512 (window theme), 6516, 6517, 6527, 6528, 6529, 6550, 6551, 6563, 6577 (window theme), 6579, 6580, 6581, 6584, 4624, 5692, 6352 (titles only).
+New theme: Window functions in subqueries (open; #6512, #6577 open; #6190, #5884 merged).
+Theme cluster additions without new numbers: Keyed-eager-load cluster (#6551 merged, #6579 merged revert, #6580 open draft) placed in Eager-load strategy and ordering; DistinctBy theme gets #6581 (open draft, alternative to open #6170) and #6550 (open) plus merged #5732.
+State changes to existing text: #5913 "open draft" -> "open PR" (index draft=false). #5397, #5901, #6151 "open" -> "open draft" (index draft=true). #5739 "closed" -> "closed unmerged 2026-08-19"; #3994 "closed" -> "closed unmerged 2026-04-01". All other cited states were rechecked against the indexes and match.
+Stats recomputed from index (EXPR-TRANS): issues 62 open / 750 closed; PRs 700 total (599 merged, 76 closed unmerged, 25 open); discussions 68. Prior file had 355 PRs total; the 345 re-tagged PRs account for the difference.
+Uncertain: the Stats line on open PRs counts citations, not index area, so it includes #5728, #5892, #5913, #5931, #6151, #6268 which index-tag to other areas.
+
