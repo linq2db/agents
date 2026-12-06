@@ -3711,3 +3711,15 @@ Index convention note: multi-line empty-catch entries use catch line +1, single-
 ## 2026-12-06T21:03:26Z — manual coverage reset
 - TESTS-LINQ: coverage_tier_2 736/736 -> 437/478. #6463 deleted 253 files; the never-regress rule blocked /kb-refresh from lowering the denominator. Denominator = tracked Tests/Linq/**/*.cs outside Tier 1 at 50e1a763f; numerator = files the INDEX body names (path, file name or class name). The 41 unnamed files are queued in deferred-coverage.json.
 - TESTS-LINQ: coverage_tier_1 4/4 -> 3/3 (YdbToDoAttributes.cs deleted). Body Tier lines (stale 630/692) aligned to the frontmatter.
+## 2026-12-06T21:31:51Z — deferred-coverage queue updated
+- AGENTS-INFRA: -5 cleared
+
+## 2026-12-06T21:33:05Z — deferred-coverage queue updated
+- SCAFFOLD: -39 cleared
+
+## 2026-12-06T21:34:44Z — deferred-coverage queue updated
+- BUILD: -16 cleared
+
+## 2026-12-06T21:34:59Z — deferred-coverage queue updated
+- TESTS-INFRA: -23 cleared
+

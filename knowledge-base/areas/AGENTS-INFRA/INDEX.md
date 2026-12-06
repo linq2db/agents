@@ -6,7 +6,7 @@ confidence: high
 last_verified: 2026-12-06
 last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 coverage_tier_1: 34/34
-coverage_tier_2: 83/83
+coverage_tier_2: 88/88
 ---
 
 # AGENTS-INFRA
@@ -245,6 +245,29 @@ Hook scripts are committed in the corpus; their wiring lives in settings (user-l
 
 The docker hooks are not registered by anything under `.claude/`, so tracking only happens if user-level settings wire them. A user-level hook `~/.claude/hooks/check-bash-chain.js` (not in this repo) enforces the no-compound-Bash rule as a `PreToolUse` gate.
 
+### Git hooks (`.githooks/`)
+
+Superproject-side git hooks, enabled per clone by `git config core.hooksPath .githooks` (root `AGENTS.md` tells agents to run it after `git submodule update --init`). All are POSIX `sh`. They exist because `.claude/` is the `linq2db/agents` submodule whose gitlink is a bootstrap pointer, not a version pin: the working checkout should track the corpus tip, not whatever commit a linq2db branch records (`.githooks/_refresh-corpus.sh:5-7`).
+
+**Refresh chain.** Three thin entry hooks all `unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE` (so nested `git` calls resolve the right repo) and `exec` the shared `.githooks/_refresh-corpus.sh`:
+- `post-checkout` -- runs only for branch checkouts (`$3 = 1`), skipping file checkouts (`git checkout -- <path>`). Also fires for `git clone` and `git worktree add`, which is the point.
+- `post-merge` -- fires after a merge, including `git pull`.
+- `post-rewrite` -- fires after rebase / amend (post-merge does not); must drain stdin (`cat >/dev/null`) because git feeds it the rewritten-commit list.
+
+**`_refresh-corpus.sh` logic.**
+1. If `.claude/.git` is absent (fresh worktree, or a clone that never ran `--init`): proceed only if `git ls-tree HEAD -- .claude` shows a `160000` gitlink, else exit 0. Run `git submodule update --init -- .claude`. When the primary clone corpus (derived from `git rev-parse --git-common-dir`) exists and is not shallow, add `--reference <primary>/.claude --dissociate` to borrow its objects without a download while keeping the new checkout independent (git refuses a shallow reference). After `--init` leaves a detached HEAD, run `git -C .claude switch --quiet master` so corpus commits can be pushed. A failed bootstrap prints a hint to run `git submodule update --init -- .claude` by hand and still exits 0.
+2. Why at checkout time: `git worktree add` runs `reset --hard --no-recurse-submodules`, leaving the worktree `.claude/` empty, and `ignore = all` in `.gitmodules` keeps the tree reading clean. The agent resolves CLAUDE.md `@`-imports against the empty dir before any session hook runs, so it silently loads zero project rules.
+3. If `git -C .claude status --porcelain --untracked-files=no` is non-empty, print a skip notice and exit 0 (never clobbers in-flight corpus edits).
+4. Otherwise `git submodule update --remote --merge -- .claude` (fast-forward to the agents `master` tip). Failure (offline) only prints a skip notice.
+5. Always exit 0: post-checkout exit status becomes the checkout exit status, so a refresh failure must never fail the triggering git operation.
+
+This shell chain is the in-repo counterpart of `.claude/hooks/bootstrap-worktree-corpus.ps1` and the `worktree.md` bootstrap notes. The superproject `git status` stays blind to all of it (`ignore = all`), so check `git -C .claude status`.
+
+**`pre-commit`** -- two guards, both bypassed deliberately with `git commit --no-verify`:
+1. Refuses a staged `.claude` gitlink bump. Compares `git ls-files -s -- .claude` against `git rev-parse -q --verify HEAD:.claude` (not `git diff`, which `ignore = all` mutes). Message directs corpus commits to `git -C .claude commit` / `push` in the agents repo.
+2. Refuses staged edits to root `AGENTS.md` / `CLAUDE.md` (`git diff --cached --quiet -- AGENTS.md CLAUDE.md`) since they are trampolines into the corpus. Documented legitimate exception: adding a new always-loaded corpus file to the CLAUDE.md import list (use `--no-verify`).
+Exits 0 early when HEAD does not exist yet (brand-new repo).
+
 ## Files (Tier 1 / Tier 2)
 
 ### Tier 1 (34 files)
@@ -285,7 +308,7 @@ The docker hooks are not registered by anything under `.claude/`, so tracking on
 | `.claude/skills/copilot-loop/SKILL.md` | Copilot-review response loop |
 | `.claude/skills/enable-disabled-test/SKILL.md` | Enable ActiveIssue-gated test workflow |
 
-### Tier 2 (83 files)
+### Tier 2 (88 files)
 
 | File | Role |
 |---|---|
@@ -382,12 +405,17 @@ The docker hooks are not registered by anything under `.claude/`, so tracking on
 | `.claude/skills/release-milestone-check/SKILL.md` | Release milestone check |
 | `.claude/skills/release-publish/SKILL.md` | NuGet publish |
 | `.claude/skills/release-postpublish/SKILL.md` | Post-publish cleanup |
+| `.githooks/_refresh-corpus.sh` | Shared corpus bootstrap + fast-forward logic (see Git hooks) |
+| `.githooks/post-checkout` | Branch-checkout / clone / worktree-add entry hook for the refresh |
+| `.githooks/post-merge` | Merge / pull entry hook for the refresh |
+| `.githooks/post-rewrite` | Rebase / amend entry hook for the refresh (drains stdin) |
+| `.githooks/pre-commit` | Refuses staged `.claude` gitlink bumps and root AGENTS.md / CLAUDE.md edits |
 
 Files present on disk but not enumerated in the Tier lists above (added to the corpus since the prior index; not counted in the numerators): skills `work-plan`, `split-pr`, `merge-milestone`, `create-analyzer`, `dogfood-analyzer`; agents `plan-critic`, `review-gap-attributor`; hooks `require-test-progress.ps1`, `bootstrap-worktree-corpus.ps1`, `track-kb-usage.js`, `track-session-start.js`; the detail docs listed in the docs table above. These need a `kb-areas.md` update.
 
 ## Inbound / outbound dependencies
 
-**Inbound** -- this area has no code callers; it is loaded by Claude Code at session start (root `CLAUDE.md` imports `.claude/AGENTS.md`, `.claude/CLAUDE.md`, `.claude/docs/agent-rules.md`), by Codex via root `AGENTS.md`, and referenced by every agent and skill in this area. The superproject also depends on it structurally: the submodule entry plus `.githooks/` (pre-commit refusal of gitlink bumps, post-checkout bootstrap).
+**Inbound** -- this area has no code callers; it is loaded by Claude Code at session start (root `CLAUDE.md` imports `.claude/AGENTS.md`, `.claude/CLAUDE.md`, `.claude/docs/agent-rules.md`), by Codex via root `AGENTS.md`, and referenced by every agent and skill in this area. The superproject also depends on it structurally: the submodule entry plus `.githooks/` (`.githooks/` pre-commit refusal of gitlink bumps and trampoline edits, post-checkout / post-merge / post-rewrite corpus refresh -- see the Git hooks subsection).
 
 **Outbound** -- the corpus instructs agents to operate on essentially every other area:
 - `.claude/docs/architecture.md`, `code-design.md` -> describe the `CORE`, `EXPR-TRANS`, `SQL-AST`, `SQL-PROVIDER`, `MAPPING`, `LINQ`, `DATA`, `INFRA` areas.
@@ -407,6 +435,8 @@ Files present on disk but not enumerated in the Tier lists above (added to the c
 7. **Submodule indexing blind spot (new).** Because `.claude/` is a submodule with `submodule.ignore = all`, the superproject `git diff` reports the whole corpus as deleted and hides real corpus edits. `/kb-refresh --source code` delta lists for this area show mass `D` entries after the migration; treat them as an ownership change, not content removal, and diff the corpus with `git -C .claude`. Also, `last_verified_sha` here is a linq2db commit, not a corpus commit.
 8. **Area registry drift (new).** `kb-areas.md` Tier lists still enumerate 33 + 81 files; the corpus has since gained the skills, agents, hooks and docs named above, plus root `AGENTS.md`.
 
+9. **Git hooks need opt-in (new).** `.githooks/` only takes effect after `git config core.hooksPath .githooks` per clone. Without it a fresh worktree gets an empty `.claude/` (no corpus rules loaded, tree reads clean) and the pre-commit guards do not run. The hooks swallow refresh failures (always exit 0, notice on stderr), so an offline or failed refresh leaves a stale corpus without failing the git operation.
+
 ## See also
 
 - `architecture/overview.md` -- codebase architecture that AGENTS-INFRA instructs agents to follow
@@ -417,7 +447,7 @@ Files present on disk but not enumerated in the Tier lists above (added to the c
 <details><summary>Coverage</summary>
 
 - Tier 1 (visited / total): 34 / 34
-- Tier 2 (visited / total): 83 / 83 (100%)
+- Tier 2 (visited / total): 88 / 88 (100%)
 - Tier 3 (skipped, logged): 0
 
 Read (this run -- prior delta):
@@ -449,6 +479,13 @@ Read (this run -- delta, 2026-11-11, agents commit a190215):
 Read (this run -- delta):
 - `.github/copilot-instructions.md` (M) -- read via `git diff`: added rules for `ErrorHelper` const exception messages, ns2.0 recognition (TFM gates), NUnit constraint-form exception assertions (banned `Assert.Throws`/`Catch`/`DoesNotThrow*`, Shouldly `NotThrow*`), `UseTracing` callback forwarding to `DataConnection.DefaultOnTraceConnection`; "Shouldly for value assertions" wording narrowed.
 
+
+Read (this run -- coverage-fill, 2026-12-06): five `.githooks/**` files newly mapped to this area by the kb-areas.md extension, all read in full. Tier 2 83 -> 88 (denominator raised equally).
+- `.githooks/_refresh-corpus.sh` -- shared bootstrap and fast-forward of the `.claude` submodule: init with `--reference --dissociate` from the primary clone, switch off detached HEAD to `master`, skip on dirty corpus, `submodule update --remote --merge`, always exit 0.
+- `.githooks/post-checkout` -- branch checkouts only (`$3 = 1`), also clone and `worktree add`; execs the shared script.
+- `.githooks/post-merge` -- merge / pull; execs the shared script.
+- `.githooks/post-rewrite` -- rebase / amend; drains stdin, execs the shared script.
+- `.githooks/pre-commit` -- refuses a staged `.claude` gitlink bump and staged edits to root AGENTS.md / CLAUDE.md; `--no-verify` overrides.
 
 NOTE (indexer): the `.claude/` tree is its own repo ([linq2db/agents](https://github.com/linq2db/agents), branch `master`), mounted as a submodule -- so this INDEX tracks the corpus repo tip, independently of which linq2db branch the superproject sits on. `last_verified_sha` refers to the **linq2db** commit the rest of the KB was indexed from, not to a corpus commit.
 </details>
