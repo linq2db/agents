@@ -72,6 +72,8 @@ Match against `kb-areas.md` using the following priority:
 3. **Title keywords.** `oracle`, `firebird`, `mysql`, `postgres` → corresponding `PROV-*` area; `efcore`, `ef core` → `EFCORE`; `linq`, `expression`, `translator` → `EXPR-TRANS`.
 4. **Default.** If none of the above match: `area: GLOBAL` and emit an `=== AUDIT-NOTE ===` listing the item; user can later add a label or reclassify.
 
+For PRs left in GLOBAL, `/kb-refresh` then runs `kb-tag-pr-areas.ps1`, which re-tags them from the PR's changed files — so don't guess an area for a PR from weak signals; GLOBAL is the right hand-off.
+
 ### `linked_files[]`
 
 Regex extract `(?:Source|Tests|Build)/[\w./-]+\.(?:cs|csproj|md|json|ps1)` from `body_excerpt`. Cap at 10 entries per item.

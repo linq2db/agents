@@ -624,7 +624,9 @@ function Apply-IndexPatch {
                     $merged = $e.PSObject.Copy()
                     if ($patch.patch) {
                         foreach ($prop in $patch.patch.PSObject.Properties) {
-                            $merged | Add-Member -NotePropertyName $prop.Name -NotePropertyValue $prop.Value -Force
+                            # Set an existing key in place: Add-Member -Force re-adds it at the end, reordering the entry.
+                            if ($merged.PSObject.Properties[$prop.Name]) { $merged.($prop.Name) = $prop.Value }
+                            else { $merged | Add-Member -NotePropertyName $prop.Name -NotePropertyValue $prop.Value }
                         }
                     }
                     $newList += $merged

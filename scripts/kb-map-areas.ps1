@@ -37,7 +37,7 @@
 #>
 param([string]$ManifestFile)
 
-$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/_shared.ps1"
 
 $raw = if ($ManifestFile) { [System.IO.File]::ReadAllText($ManifestFile) } else { [Console]::In.ReadToEnd() }
 $m = $raw | ConvertFrom-Json
@@ -48,39 +48,18 @@ $areasFile = Join-Path $repoRoot ($(if ($m.areasFile) { $m.areasFile } else { '.
 $outDir    = Join-Path $repoRoot ($(if ($m.outDir) { $m.outDir } else { '.build/.agents' }))
 New-Item -ItemType Directory -Force $outDir | Out-Null
 
-function ConvertTo-GlobRegex([string]$g) {
-	$g = $g.Trim().TrimStart('/').Replace('\', '/')
-	$r = [regex]::Escape($g) -replace '\\\*\\\*/', '(?:.*/)?' -replace '\\\*\\\*', '.*' -replace '\\\*', '[^/]*' -replace '\\\?', '.'
-	if ($g.EndsWith('/')) { $r += '.*' }
-	'^' + $r + '$'
-}
-
-$lines = Get-Content $areasFile
-$areas = [ordered]@{}
-foreach ($l in $lines) {
-	if ($l -notmatch '^\|\s*`([A-Z0-9-]+)`\s*\|([^|]*)\|') { continue }
-	$globs = [regex]::Matches($Matches[2], '`([^`]+)`') | ForEach-Object { $_.Groups[1].Value }
-	$areas[$Matches[1]] = @($globs | ForEach-Object { ConvertTo-GlobRegex $_ })
-}
-
-$excluded = @()
-$inExcl = $false
-foreach ($l in $lines) {
-	if ($l -match '^## Excluded paths') { $inExcl = $true; continue }
-	if ($inExcl -and $l -match '^## ') { break }
-	if ($inExcl) { $excluded += [regex]::Matches($l, '`([^`]+)`') | ForEach-Object { ConvertTo-GlobRegex $_.Groups[1].Value } }
-}
+$kb         = Read-KbAreas $areasFile
+$excluded   = $kb.Excluded
+$ownerOrder = $kb.OwnerOrder
 
 $changes = @(git -C $repoRoot diff --name-status $m.from $m.to)
 $map = [ordered]@{}
 $ownedMap = [ordered]@{}
-$catchAll = @('INTERNAL-API', 'LINQ', 'CORE')
-$ownerOrder = @(@($areas.Keys | Where-Object { $_ -notin $catchAll } | Sort-Object) + @($catchAll | Where-Object { $areas.Contains($_) }))
 $unmatched = @()
 $excludedCount = 0
 foreach ($c in $changes) {
 	$path = ($c -split "`t")[-1]
-	$hit = @($areas.Keys | Where-Object { $k = $_; @($areas[$k] | Where-Object { $path -match $_ }).Count -gt 0 })
+	$hit = Get-KbAreaHits $kb $path
 	if ($hit.Count -eq 0) {
 		if (@($excluded | Where-Object { $path -match $_ }).Count) { $excludedCount++ } else { $unmatched += $path }
 		continue

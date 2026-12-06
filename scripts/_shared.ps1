@@ -566,6 +566,43 @@ function Test-MentionsRef {
     return [regex]::IsMatch($Text, "(?<![\w])#$N(?!\d)")
 }
 
+# kb-areas.md glob dialect: `**/` = any directory depth, `**` = anything, `*` = within one segment,
+# trailing `/` = whole subtree. Parenthesised notes after a glob are ignored (they sit outside the backticks).
+function ConvertTo-KbGlobRegex([string]$Glob) {
+    $g = $Glob.Trim().TrimStart('/').Replace('\', '/')
+    $r = [regex]::Escape($g) -replace '\\\*\\\*/', '(?:.*/)?' -replace '\\\*\\\*', '.*' -replace '\\\*', '[^/]*' -replace '\\\?', '.'
+    if ($g.EndsWith('/')) { $r += '.*' }
+    '^' + $r + '$'
+}
+
+# Parses the area table (column 1 = code, column 2 = backticked globs) and the "Excluded paths" list of
+# kb-areas.md. OwnerOrder is the single-owner precedence: specific areas alphabetically, then the catch-alls
+# INTERNAL-API, LINQ, CORE -- so a path matched by several areas belongs to the most specific one.
+function Read-KbAreas([string]$AreasFile) {
+    $lines = Get-Content $AreasFile
+    $areas = [ordered]@{}
+    foreach ($l in $lines) {
+        if ($l -notmatch '^\|\s*`([A-Z0-9-]+)`\s*\|([^|]*)\|') { continue }
+        $globs = [regex]::Matches($Matches[2], '`([^`]+)`') | ForEach-Object { $_.Groups[1].Value }
+        $areas[$Matches[1]] = @($globs | ForEach-Object { ConvertTo-KbGlobRegex $_ })
+    }
+    $excluded = @()
+    $inExcl = $false
+    foreach ($l in $lines) {
+        if ($l -match '^## Excluded paths') { $inExcl = $true; continue }
+        if ($inExcl -and $l -match '^## ') { break }
+        if ($inExcl) { $excluded += [regex]::Matches($l, '`([^`]+)`') | ForEach-Object { ConvertTo-KbGlobRegex $_.Groups[1].Value } }
+    }
+    $catchAll = @('INTERNAL-API', 'LINQ', 'CORE')
+    $ownerOrder = @(@($areas.Keys | Where-Object { $_ -notin $catchAll } | Sort-Object) + @($catchAll | Where-Object { $areas.Contains($_) }))
+    [pscustomobject]@{ Areas = $areas; Excluded = $excluded; OwnerOrder = $ownerOrder }
+}
+
+# Every area whose globs match the repo-relative path (empty when none does).
+function Get-KbAreaHits($Kb, [string]$Path) {
+    @($Kb.Areas.Keys | Where-Object { $k = $_; @($Kb.Areas[$k] | Where-Object { $Path -match $_ }).Count -gt 0 })
+}
+
 # For parallel fan-out inside a script, dot-source this file again from within
 # the `ForEach-Object -Parallel` scriptblock so `Invoke-Gh` / `Invoke-Git` etc.
 # are available. The script's own `$PSScriptRoot` should be captured into the

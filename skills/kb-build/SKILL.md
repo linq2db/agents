@@ -198,7 +198,7 @@ For each source in `[issues, prs, discussions, milestones]`:
 1. **Pre-flight item-count probe.** Compute the upper bound via `gh api 'search/issues?q=repo:<owner>/<repo>+is:<source>&per_page=1' --jq '.total_count'` (use `is:issue` for issues, `is:pr` for PRs; discussions need GraphQL; milestones are small enough to skip the probe). Set `maxPages` ≥ `ceil(combined_count / perPage) + 5` buffer. **Caveat:** GitHub's `/repos/.../issues` endpoint serves both issues and PRs (PRs are issues in GH's data model), so the in-process filter that splits them sees a *combined* page stream — for `source: issues` and `source: prs` invocations against this endpoint, the relevant `combined_count = issues_total + prs_total`. Default `maxPages: 200` is usually safe; explicit pre-flight catches the rare overflow. Hit the cap and the cursor advances to a stale `next_cursor`, leaving the most-recent items un-indexed.
 2. `kb-fetch-github.ps1` with `source: <x>`, cursor from `cursors.json` (or null on first run), the computed `maxPages`.
 3. Spawn `kb-github-curator` with `mode: "github-indexes"`, `source: <x>`, the fetched JSON.
-4. Apply fences.
+4. Apply fences. For `prs`, then run [`kb-tag-pr-areas.ps1`](../../scripts/kb-tag-pr-areas.ps1) (`{"outFile": ".build/.agents/kb-build-prtags.txt"}`, all GLOBAL PRs) and apply its envelope — most PRs carry no label the curator can classify by.
 5. Update `cursors.json.<source>` with `next_cursor` from the fetch result. **Sanity-check:** if `next_cursor` is older than `now() - 1 hour` for a healthy repo, the fetch likely capped — re-run with a higher `maxPages`.
 
 If the fetch script returns `status: "rate-limited"`, append to `audit-log.md`, mark step `partial`, exit.
