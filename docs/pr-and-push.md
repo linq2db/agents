@@ -37,6 +37,8 @@ A **preprocessor symbol** is such a concept. Before removing, renaming or moving
 
 ### Large deletions from a stale base
 
+Before publishing, check `git diff --stat <ref>..HEAD`; a regenerated-empty `CompatibilitySuppressions.xml` / `PublicAPI.*.txt` is the usual culprit, and a stale base the most alarming one.
+
 `git diff origin/master..HEAD` on a branch that is behind renders everything master gained since the branch point as *deletions*, so a one-line fix can present as tens of thousands of removed lines; `git checkout origin/master -- <path>` makes it worse by writing master's *current* file onto an old base, so the branch claims changes that are not its own. Diff against the merge base (`git diff $(git merge-base origin/master HEAD)..HEAD`), or rebase and re-check, before believing the number. (#5860: 55 368 deletions across 75 files, zero of them real.)
 
 ### Recovery branch during a rebase
@@ -181,7 +183,7 @@ git apply --3way own.patch                         # needs the index entries the
 
 Verify that the `^[+-]` lines of `git diff <parent-tip> <child-head>` and of `git diff --cached origin/master` are the same set (`Compare-Object` count 0) before committing. (#6532, 2026-12-03: 5 conflicted files after #6342 squash-merged; the patch applied cleanly and the 3-file delta was byte-identical.)
 
-**When a linear rebase is wanted anyway, build the expected tree first and check the result against it.** Merge the parent's final head into the child, then compute the expected result without touching the tree: `git merge-tree --write-tree --merge-base <parent-final-head> origin/master <child>`. Then `git rebase --onto origin/master <parent-final-head>`. At each stop, keep the HEAD side and re-apply only the commit's own intent. Take `--ours` / `--theirs` only where master already carries the change: it takes the whole file, and the other side's clean hunks go with it. Finish with `git diff HEAD <expected-tree>`. Fold each residual into the commit it belongs to with `git commit --fixup=<sha>` and `GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash origin/master`. Expect commits whose change master already has to drop out. Drop `PublicAPI.Unshipped.txt` lines that master already lists in `PublicAPI.Shipped.txt` rather than restoring them. A script that resolves conflicts as a line union must keep the file's BOM and CRLF. (#5969, 2026-11-15: 20 commits through 14 merges, 7 stops. 3 commits dropped out, and the final tree equalled the expected one except for 11 `Unshipped` lines already in `Shipped`.)
+**When a linear rebase is wanted anyway, build the expected tree first and check the result against it.** Merge the parent's final head into the child, then compute the expected result without touching the tree: `git merge-tree --write-tree --merge-base <parent-final-head> origin/master <child>`. Then `git rebase --onto origin/master <parent-final-head>`. At each stop, keep the HEAD side and re-apply only the commit's own intent. Take `--ours` / `--theirs` only where master already carries the change: it takes the whole file, and the other side's clean hunks go with it. Finish with `git diff HEAD <expected-tree>`. Fold each residual into the commit it belongs to with `git commit --fixup=<sha>` and `git -c sequence.editor=true rebase -i --autosquash origin/master` (non-interactive: the no-op sequence editor accepts the todo list as generated; works from both the Bash and PowerShell tools, unlike an inline `GIT_SEQUENCE_EDITOR=` prefix). Expect commits whose change master already has to drop out. Drop `PublicAPI.Unshipped.txt` lines that master already lists in `PublicAPI.Shipped.txt` rather than restoring them. A script that resolves conflicts as a line union must keep the file's BOM and CRLF. (#5969, 2026-11-15: 20 commits through 14 merges, 7 stops. 3 commits dropped out, and the final tree equalled the expected one except for 11 `Unshipped` lines already in `Shipped`.)
 
 **Orphaned baselines in an otherwise-valid baselines PR are not an action item — stale *keys* are.** The two read alike and pull opposite ways. A branch carries files for an old test name as orphans; `baselines-reviewer` misclassifies them as `new_correct`, so cross-check against the head's `DisableBaseline` usage yourself. **Over-baselining is not a problem and needs no cleanup** — the release flow resets `linq2db.baselines` to the documented anchor commit so CI regenerates clean baselines on the release PR. Never propose closing a baselines PR or deleting its branch *to tidy orphans*, and never make orphans a review finding. (#5732) The close+delete-branch action above is for a PR whose keys no longer describe the branch; reaching for `close-stale-baselines.ps1` is the documented route — don't hand-roll `gh pr comment` + `gh pr close --delete-branch`. (#5708)
 
@@ -203,6 +205,7 @@ If the PR was merged **by the user outside the agent**, both tasks are missed �
 When creating a PR on `linq2db/linq2db`:
 
 - **Always open as draft** (`gh pr create --draft`). Never publish a ready-for-review PR unless the user explicitly asks.
+- **A bug reported as a GitHub discussion** ([`AGENTS.md`](../AGENTS.md) → *Creating a new branch*): a 404 from `gh issue view <n>` on a cited number is the tell that it is a discussion; confirm it with `gh api graphql` (`repository.discussion(number:)`). Link the discussion at the top of the PR body, set the milestone explicitly (nothing inherits it), and reply on the discussion with the PR link. (#5891, 2026-09-08.)
 - **Confirm title and body with the user before running `gh pr create`.** Propose both, wait for approval, then create.
 - **Check the body's red/green claims against what was measured.** Before `gh pr create`, check every "red before the fix" and "expected to go red" sentence against the plan's recorded pre-fix run and the CI outcome. Call a test that was green before the fix characterization, and update a CI prediction once the run is in. (#6131: four characterization tests were described as proven red, and the predicted CI fallout never happened.)
 - **Link referenced issues/tasks as closed on merge.** If the work targets a known issue or task, include `Fixes #<n>` / `Closes #<n>` in the PR body so GitHub auto-closes it when the PR merges. One keyword per issue. When a PR is downgraded to `Relates to #<n>`, reword every commit message that carries the closing keyword too: a squash merge concatenates them into the commit on `master`, which closes the issue. (#6333: `Fixes #2815.` survived in `e00f4c032` after the body moved to `Relates to`.)
@@ -244,6 +247,10 @@ gh api graphql -f query="{ repository(owner:\"linq2db\", name:\"linq2db.baseline
 
 A baselines PR is `baselines/pr_<n>` for linq2db PR `<n>`. For a `CONFLICTING` linq2db PR, `git merge-tree --write-tree --name-only origin/master origin/<head>` names the conflicting files without a checkout. (2026-11-06: 17 of 18 open baselines PRs read `UNKNOWN` from `gh pr list`; the GraphQL query returned `MERGEABLE` for all nine that were asked about.)
 
+### Several related PRs active in one session
+
+With a main PR and its offloads each in its own worktree, pin an unnamed push / `/azp run` / commit instruction to the PR the user's *primary goal* concerns, and confirm the target when ambiguous. (#5710, #5614)
+
 ### Extending an open PR
 
 Commits that extend an open PR's scope go on that PR's branch, not a new parallel branch. When a review session surfaces an ancillary fix (apostrophe-escape bug found while reviewing #5463, a test regression caused by the PR, a missing guardrail) and the user asks for it as a follow-up, push it onto the PR's existing head branch — don't create a sibling `feature/*` branch and propose a second PR. Mechanics:
@@ -273,6 +280,10 @@ A temporary private fork (the one GitHub creates for a security advisory) is not
 ### Committing into another repo with `git -C`
 
 Two traps when committing into the corpus submodule or `../linq2db.baselines`: under `git -C <repo>`, `-F <path>` is resolved **against that repo**, so an absolute path to a file in your own tree dies with `fatal: '<path>' is outside repository` — use `-F -` with a stdin heredoc instead. And `-F -` must come **before** the `-- <pathspec>`: written as `commit --only -- <pathspec> -F -`, the `--` swallows the flag and git reports `pathspec '-F' did not match any file(s)`. (6.5.0, hit consecutively.)
+
+### `git commit --amend` takes the whole index
+
+Amend with `--only -- <pathspec>` whenever anything else is staged: files staged for *later* commits otherwise land in the amended one. The tell is the amend's file count; recover with `git reset --soft HEAD~1` and a pathspec re-commit. (#5795, #5614)
 
 ### Amending a commit on a non-checked-out branch with a dirty current tree
 

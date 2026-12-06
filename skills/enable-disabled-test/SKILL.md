@@ -62,7 +62,7 @@ Per the agent-rules guardrail, don't trust the close-comment attribution. Bisect
    - Record pass/fail. Reset `git checkout -- <test-file>` before the next switch.
 5. **Halve** the range each step. Typically 4–7 iterations covers ≤ 100 commits.
 6. **Identify the transition.** The PR whose merge commit flips fail → pass is the citation. Confirm via `gh pr view <n> --repo linq2db/linq2db --json number,title,milestone,mergedAt,files`.
-7. **Clean up the worktree** with `.claude/scripts/remove-worktree-locked.ps1` once the run has exited — it handles the dotnet file locks ([`worktree.md`](../../docs/worktree.md) → *Removing a worktree blocked by file locks*). **Do not run `dotnet build-server shutdown`**: the MSBuild node pool and `VBCSCompiler` are machine-global and shared with the user's own builds and parallel sessions (a user-level hook may also block it). If files are still locked, say what is blocked rather than reclaiming the build server.
+7. **Clean up the worktree** with `.claude/scripts/remove-worktree-locked.ps1` once the run has exited — it handles the dotnet file locks ([`worktree.md`](../../docs/worktree.md) → *Removing a worktree blocked by file locks*). Never stop, kill or recycle the build server (MSBuild nodes / `VBCSCompiler`) — [`windows-dev-gotchas.md`](../../docs/windows-dev-gotchas.md) → *Never stop, kill or recycle the build server*. If files are still locked, say what is blocked.
 
 If the bisect cost looks large up front (> 200 commits in the range), surface it to the user and ask whether to bisect at all or trust source-diff reasoning. Default: bisect; the user paid for the verification.
 

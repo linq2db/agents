@@ -10,7 +10,7 @@ This is *contributor* guidance (how to develop linq2db). It is **not** the consu
 
 ## What is linq2db
 
-LINQ to DB is a lightweight, type-safe ORM and LINQ provider for .NET. It translates LINQ expressions into SQL — no change tracking, no heavy abstraction. Think "one step above Dapper" with compiler-checked queries.
+Linq To DB is a lightweight, type-safe ORM and LINQ provider for .NET. It translates LINQ expressions into SQL — no change tracking, no heavy abstraction. Think "one step above Dapper" with compiler-checked queries.
 
 Repository: https://github.com/linq2db/linq2db — use this when resolving issue/PR numbers via `gh` (e.g. `gh pr view <n> --repo linq2db/linq2db`).
 
@@ -20,7 +20,7 @@ Pre-2011 history (older than this repo's initial commit) lives in [BLToolkit](ht
 
 - `dotnet build linq2db.slnx` — full solution
 - `dotnet build linq2db.slnx -c Release` — enables Roslyn analyzers + banned-API checks
-- `dotnet build <project> -c Testing` — fast single-TFM iteration on `$(LatestTargetFramework)` (`Build/TargetFrameworks.props`; net11.0 at the time of writing). **Project-scoped only** — `dotnet build linq2db.slnx -c Testing` fails with `NU1201`, because `Testing` makes `linq2db` latest-TFM-only while `Tests/Tests.Analyzers` targets net8.0 (it pins the Roslyn-compatible TFM). Point it at the project you're iterating on (`Tests/Linq/Tests.csproj`, `Tests/Tests.Playground/Tests.Playground.csproj`, `Source/LinqToDB/LinqToDB.csproj`), not the solution.
+- `dotnet build <project> -c Testing` — fast single-TFM iteration on `$(LatestTargetFramework)` (`Build/TargetFrameworks.props`; net11.0 at the time of writing). **Project-scoped only** — `dotnet build linq2db.slnx -c Testing` fails with `NU1201` ([why](.claude/docs/windows-dev-gotchas.md)). Point it at the project you're iterating on (`Tests/Linq/Tests.csproj`, `Tests/Tests.Playground/Tests.Playground.csproj`, `Source/LinqToDB/LinqToDB.csproj`), not the solution.
 - `dotnet build Source/LinqToDB/LinqToDB.csproj` — core library only
 
 Solution files: `linq2db.slnx` (full), `linq2db.playground.slnf` (individual tests), `linq2db.Benchmarks.slnf` (benchmarks).
@@ -29,7 +29,7 @@ Solution files: `linq2db.slnx` (full), `linq2db.playground.slnf` (individual tes
 
 Runner, config, patterns, and debugging are in [.claude/docs/testing.md](.claude/docs/testing.md). Read it before writing, modifying, or running tests. Use **Shouldly** for value assertions, not NUnit `Assert`. Exception assertions are the exception: `Assert.That(() => …, Throws.TypeOf<T>())` / `await Assert.ThatAsync(…)`, falling back to `Shouldly.Should.Throw<T>` only when the exception object is needed. `Assert.Throws` / `Catch` / `DoesNotThrow*` and Shouldly's `NotThrow*` are banned (testing.md, line 5).
 
-> **Claude Code:** invoke the `/test` skill — it injects the `CreateDatabase` filter, selects the right project, and runs the baselines diff. Don't hand-run `dotnet test` or pre-build first.
+> **Claude Code:** invoke the `/test` skill — it injects the `CreateDatabase` filter, selects the right project, and runs the baselines diff. Don't hand-run `dotnet test` or pre-build first (exceptions: a long full-suite run and `MSB4166` recovery — [testing.md](.claude/docs/testing.md) → *Running a long full suite*).
 > **Codex / Copilot:** `dotnet test --project Tests/Linq/Tests.csproj -f net10.0 --settings .runsettings --filter "FullyQualifiedName~CreateData.CreateDatabase|FullyQualifiedName~<name>" --provider <provider> --test-progress` — without `--provider`, provider-backed tests resolve zero data sources. Connection strings come from `UserDataProviders.json`; full recipe in [testing.md](.claude/docs/testing.md).
 
 ## Architecture & codebase design
@@ -46,15 +46,15 @@ Runner, config, patterns, and debugging are in [.claude/docs/testing.md](.claude
 ## Code conventions
 
 - Tabs for C#/VB; spaces for F#, YAML, shell, markdown.
-- C# 14, nullable enabled, `TreatWarningsAsErrors=true`. .NET SDK 10 (`global.json`). Analyzers run in **Release only**; banned APIs in `Source/BannedSymbols.txt`.
+- C# 15, nullable enabled, `TreatWarningsAsErrors=true`. .NET SDK 11 (`global.json`). Analyzers run in **Release only**; banned APIs in `Source/BannedSymbols.txt`.
 - XML docs required on new public types/members.
-- TFMs: `net462`, `netstandard2.0`, `net8.0`–`net10.0`. Feature-flag macros (e.g. `SUPPORTS_SPAN`, `ADO_ASYNC`) live in `Directory.Build.props`.
-- **Modern runtimes load the `netstandard2.0` asset too**: via a netstandard2.0 library, and whenever their TFM is dropped. A TFM gate may withhold an opt-in feature, but never the recognition of source that also compiles on net462 (#6067: C# 14 span `Contains`). Dropping a TFM needs an ns2.0 break inventory: [.claude/docs/code-design.md](.claude/docs/code-design.md) → *A TFM gate may withhold a feature, never recognition of unchanged source*. Adding a .NET major needs a ban-list overload check — `BannedSymbols.txt` bans per overload: same doc → *Adding a .NET major TFM: re-check the ban lists*.
+- TFMs: `net462`, `netstandard2.0`, `$(ModernTargetFrameworks)` (net10.0, net11.0 — `Build/TargetFrameworks.props`). Feature-flag macros (e.g. `SUPPORTS_SPAN`, `ADO_ASYNC`) live in `Directory.Build.props`.
+- **Modern runtimes load the `netstandard2.0` asset too**: via a netstandard2.0 library, and whenever their TFM is dropped. A TFM gate may withhold an opt-in feature, but never the recognition of source that also compiles on net462. Dropping a TFM needs an ns2.0 break inventory: [.claude/docs/code-design.md](.claude/docs/code-design.md) → *A TFM gate may withhold a feature, never recognition of unchanged source*. Adding a .NET major needs a ban-list overload check — `BannedSymbols.txt` bans per overload: same doc → *Adding a .NET major TFM: re-check the ban lists*.
 
 ### Build gotchas that fast-iteration hides
 
 - **TFM API availability.** `-c Testing` builds only the latest TFM — it won't catch APIs missing on `net462`/`netstandard2.0`. Before pushing code that uses a BCL API newer than .NET Standard 2.0, build a portable TFM: `dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f netstandard2.0`. Prefer enabling the matching `Meziantou.Polyfill` entry over reworking the call.
-- **Analyzers and XML doc comments are checked in Release only — repo-wide, `Tests/` included.** CI runs them only in its Release solution build (Azure `build`, GitHub `Build and pack`; [#5883](https://github.com/linq2db/linq2db/issues/5883)), where an analyzer violation or an unresolvable `<see cref="…"/>` (`CS1574`) fails the PR's required check a 20–40 minute round-trip later. Before pushing analyzer-adjacent changes (public API, `Equals`/`GetHashCode`, nullable annotations) or doc-comment edits, build **the project you edited** once: `dotnet build <project> -c Release -f net10.0` — `Source/LinqToDB/LinqToDB.csproj`, or `Tests/Linq/Tests.csproj` for test edits, since the `Source` build cannot see a test file's errors (#6145: MA0206 / MA0052). Detail: [.claude/docs/windows-dev-gotchas.md](.claude/docs/windows-dev-gotchas.md) → *Analyzers are Release-only* / *XML doc comments are validated in Release only*.
+- **Analyzers and XML doc comments are checked in Release only — repo-wide, `Tests/` included.** CI fails the PR's required check on an analyzer violation or an unresolvable `<see cref="…"/>` (`CS1574`). Before pushing analyzer-adjacent changes (public API, `Equals`/`GetHashCode`, nullable annotations) or doc-comment edits, build **the project you edited** once: `dotnet build <project> -c Release -f net10.0` — `Source/LinqToDB/LinqToDB.csproj`, or `Tests/Linq/Tests.csproj` for test edits. Detail: [.claude/docs/windows-dev-gotchas.md](.claude/docs/windows-dev-gotchas.md) → *Analyzers are Release-only* / *XML doc comments are validated in Release only*.
 - Iterative-build file locks / disk space, MSBuild override precedence: [.claude/docs/windows-dev-gotchas.md](.claude/docs/windows-dev-gotchas.md) → *Iterative-build gotchas*, [.claude/docs/msbuild-override.md](.claude/docs/msbuild-override.md).
 - **Windows tooling traps** (git / gh / docker / dotnet / PowerShell path-mangling, NTFS, encoding): [.claude/docs/windows-dev-gotchas.md](.claude/docs/windows-dev-gotchas.md).
 
@@ -66,11 +66,11 @@ Runner, config, patterns, and debugging are in [.claude/docs/testing.md](.claude
 ### Creating a new branch
 
 - **Name.** If the user didn't specify one, derive from the task: issue work → `issue/<id>-<kebab-slug>`; features → `feature/<id-or-slug>-<kebab-slug>`. Kebab-slug: 2–5 lowercase hyphenated words, verb-led for fixes (`fix-…`, `support-…`), filler stripped, under ~40 chars. If the task gives too little context to infer a slug, ask rather than guess.
-  - **A bug reported as a GitHub discussion branches off the discussion number** — `issue/<discussion-n>-<slug>`, with no tracking issue filed just to carry `Fixes #<n>`. A 404 from `gh issue view <n>` on a cited number is the tell; confirm it with `gh api graphql` (`repository.discussion(number:)`). Link the discussion at the top of the PR body, set the milestone explicitly (nothing inherits it), and reply on the discussion with the PR link. (#5891, 2026-09-08.)
+  - **A bug reported as a GitHub discussion branches off the discussion number** — `issue/<discussion-n>-<slug>`, with no tracking issue filed just to carry `Fixes #<n>`. Link the discussion at the top of the PR body, set the milestone explicitly (nothing inherits it), and reply on the discussion with the PR link. Detection: [.claude/docs/pr-and-push.md](.claude/docs/pr-and-push.md) → *Creating a PR*.
 - **Base.** Always branch from `origin/master` (run `git fetch origin master` first). Branch elsewhere only if the user says so.
 - **Dirty working tree.** If there are staged/unstaged changes before branching, stop and ask whether to stash or discard — never silently carry or drop them.
 - **A distinct shared-engine fix discovered mid-task gets its own branch/PR** — don't bundle a separable fix (one with a standalone observable effect) onto another open PR. A tightly-coupled enabling fix (no observable effect without the originating change) stays on the originating PR.
-  - **Ordering: prove the fix on the feature branch, then port it.** Implement and prove the separable fix end to end where the feature needs it, then move it to its own branch and PR (patch milestone) with the feature stacked on top; the port is release-blocking. Recipe: [.claude/docs/pr-and-push.md](.claude/docs/pr-and-push.md) → *Syncing a branch: the base is not always `master`*. (#5708 → #5949; #5959 → #5966/#5967.)
+  - **Ordering: prove the fix on the feature branch, then port it.** Implement and prove the separable fix end to end where the feature needs it, then move it to its own branch and PR (patch milestone) with the feature stacked on top; the port is release-blocking. Recipe: [.claude/docs/pr-and-push.md](.claude/docs/pr-and-push.md) → *Syncing a branch: the base is not always `master`*.
 - **Multi-commit feature branches:** prefer `git merge origin/master` over rebase when the branch is long-lived / already has merge commits; rebase only short-lived linear branches.
 - Conflict-resolution patterns for recurring collisions (`LinqOptions` positional record's 5 sites, params inserted ahead of optionals, end-appended serialized enums): [.claude/docs/pr-and-push.md](.claude/docs/pr-and-push.md) → *Merging master into a feature PR — recurring conflict recipes*.
 
@@ -122,7 +122,7 @@ Before calling a change done — and before proposing to commit/push — walk [.
 
 ## Docker containers (provider databases)
 
-Containers (`oracle11`, `postgres*`, `mysql*`, `db2`, etc.) are user-managed; agent scope is `docker start` / `docker stop` / `docker create` / `docker ps` only. **Do not** read compose files, `docker inspect`, or change container config — `UserDataProviders.json` connection strings are authoritative. Start the container a test needs if it exists but is stopped; if it doesn't exist (no `docker ps -a` row) or won't connect after starting, report and wait. **Claude Code:** do it through `/test-providers`, which records what it started so the end-of-session stop prompt covers it.
+Containers (`oracle11`, `postgres*`, `mysql*`, `db2`, etc.) are user-managed; agent scope is `docker start` / `docker stop` / `docker create` / `docker ps` only. **Do not** read compose files, `docker inspect`, or change container config — `UserDataProviders.json` connection strings are authoritative. Start the container a test needs if it exists but is stopped; if it doesn't exist (no `docker ps -a` row) or won't connect after starting, report and wait. **Claude Code:** do it through `/test-providers`, which records what it started so the end-of-session stop prompt covers it. Remote host: [test-databases.md](.claude/docs/test-databases.md) → *A host-provided database backend*.
 
 ## Security
 

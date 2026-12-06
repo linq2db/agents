@@ -257,6 +257,10 @@ Ports are fixed per container and don't need verification — if the container i
 | `pgsql*` | TCP connect on the container's port, then a few seconds' grace |
 | `oracle23` | `docker ps --filter name=oracle23` status reads `(healthy)` (the image has a healthcheck; about a minute) |
 
+### A host-provided database backend
+
+When a user-level skill or instruction manages the test-database host (e.g. containers on another machine), `/test-providers` delegates container start / stop / create to it, and that user-level skill's scope governs those operations on its own host. The corpus's docker scope above (`docker start` / `stop` / `create` / `ps` on local containers, `UserDataProviders.json` connection strings authoritative) still applies to local Docker.
+
 ## Session-started containers — tracked only if the hooks are wired
 
 A `docker start` is *intended* to be captured by the `track-docker-start` PostToolUse hook into `.build/.agents/docker-session-started.txt`, with `cleanup-docker-session` stopping them at session end. Both scripts live in `.claude/hooks/`, but nothing under `.claude/` registers them, so unless the *user-level* settings wire them up they never fire. If you have run `docker start` and that state file does **not** exist, or exists but does not list the container you started (an earlier session's entries can leave it present, 2026-10-22), the tracking did not happen: keep your own list and stop those containers yourself at session end, restoring their prior state. Never tell the user containers are "tracked and will be stopped automatically" without having seen the file. (2026-07-30) The hook reads the Bash tool's `tool_input.command`, so a `docker start` run through the PowerShell tool is never recorded (#6441: `clickhouse`, `db2`, `informix14`). Run `docker start` through Bash, or keep your own list.

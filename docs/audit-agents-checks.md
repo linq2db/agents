@@ -77,7 +77,7 @@ Proposed fix: mechanical when a rename with one plausible target; creative other
 
 ## 2f. Terminology-drift check
 
-`Grep` for each glossary-listed variant (`sub-agent`, `slash command`, `user-initiated`, `database driver`, `DB adapter`, and lowercase `linq to db` outside code fences). Flag occurrences. Proposed fix: mechanical single-word replacement, but skip flagging legitimate uses inside code fences or when the variant is in a quoted user prompt / external tool name.
+`Grep` for each glossary-listed variant (`sub-agent`, `slash command`, `user-initiated`, `database driver`, `DB adapter`, and the off-convention product-name casings `linq to db` / `LINQ to DB` outside code fences — the convention is `Linq To DB`). Flag occurrences. Proposed fix: mechanical single-word replacement, but skip flagging legitimate uses inside code fences or when the variant is in a quoted user prompt / external tool name.
 
 ## 2g. Refactor-candidate check
 

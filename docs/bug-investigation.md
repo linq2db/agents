@@ -6,6 +6,8 @@ Situational rules for reproducing, scoping, and fixing reported bugs / regressio
 
 The situational half of [`agent-rules.md`](agent-rules.md) → *Before coding a fix or feature*, which keeps `/work-plan` and the findings / evidence pointers inline. Run down this list before the first source edit:
 
+- **Enumerate the existing tests that exercise the path before invoking `test-writer`.**
+- **Once the user picks "fix" over "gate", stay on the fix.** Don't resurface "just gate it?" or offer to hand off to "the author" while they're driving — build a baseline worktree, instrument, attempt-then-test. Un-gate verification includes the locally-runnable netfx / file-DB providers (SqlCe, Access).
 - **When repairing dead or broken code, its payload and its conditions are in scope — don't treat them as fixed points.** Rewrite the block — body and predicate — to do what it was *for*, rather than choosing between deleting it and restoring it as written: *Repairing dead or broken code — its payload and its conditions are in scope* below.
 - **Below the plan threshold in an unfamiliar subsystem, read the KB area first.** A change too small for `/work-plan` still gets the area's `issues.md` / `tech-debt.md` read before the first edit — the known quirks are recorded there.
 - **Offer the root-cause alternative even when the user prescribes a mechanical fix.** Present their approach first, respecting intent, then the simpler root-cause option with its trade-offs, and let them pick — rather than just executing the prescription. (#5715) This covers an issue that prescribes refusing or gating an unsupported API and defers support to an umbrella issue: price the support and offer it first. (#6311: the refusal shipped first; support was one synthesized selector, #6316.)

@@ -73,7 +73,7 @@ Defaults: `-SolutionPath linq2db.slnx`, `-Target Rebuild`, `-Configuration Relea
 - Writes the full log to `-LogPath`.
 - Returns `{ logPath, exitCode, elapsedMs }`.
 
-It does **not** shut the build servers down, and must not be made to. `dotnet build-server shutdown` is machine-global — parallel sessions, other worktrees and the user's IDE share the node pool — and is prohibited outright. It is also unnecessary: `-p:UseSharedCompilation=false` makes MSBuild spawn `csc.exe` directly instead of talking to VBCSCompiler, so a resident server cannot swallow the report.
+Never stop, kill or recycle the build server (MSBuild nodes / `VBCSCompiler`) — [`windows-dev-gotchas.md`](../../docs/windows-dev-gotchas.md) → *Never stop, kill or recycle the build server*; the script doesn't, and `-p:UseSharedCompilation=false` already keeps a resident server from swallowing the report.
 
 If the rebuild halts on a pre-existing analyzer error on an unrelated file, pass `-ExtraArgs '-p:TreatWarningsAsErrors=false'`. Then fix the underlying error in a separate change — do not commit `TreatWarningsAsErrors=false` to the repo.
 
@@ -89,7 +89,7 @@ For programmatic consumption: `-AsJson` returns `{ slowestPairs, busiestAnalyzer
 
 **Expect a possible `CS2012` on the *next* build in the same tree.** `-p:UseSharedCompilation=false` gives every project its own `csc.exe` instead of reusing the compiler server, and those processes can outlive the run holding handles on the analyzer and source-generator assemblies — exactly the DLLs every other project loads as an analyzer. The next `dotnet build` then dies with `CS2012: Cannot open '…LinqToDB.Analyzers.dll' (or CodeGenerators.dll) for writing`, which reads like a corrupt tree rather than a stale lock.
 
-Retry once — the handles are released as those processes exit. Do **not** reach for `dotnet build-server shutdown` or kill `dotnet` / `csc` / `VBCSCompiler`: both are machine-global on a box shared with parallel sessions, other worktrees and the user's IDE, and both are prohibited (a user-level hook may also block them; see [`worktree.md`](../../docs/worktree.md) → *Removing a worktree blocked by file locks*). Running the profiling build in a **throwaway worktree** confines the locks to a tree you are about to delete, which is the actual fix and is what `rules` mode mandates; for `solution` mode, if a retry doesn't clear it, say what is blocked and let the user decide (see [`worktree.md`](../../docs/worktree.md) → *Removing a worktree blocked by file locks*).
+Retry once — the handles are released as those processes exit (build server: see above). Running the profiling build in a **throwaway worktree** confines the locks to a tree you are about to delete, which is the actual fix and is what `rules` mode mandates; for `solution` mode, if a retry doesn't clear it, say what is blocked and let the user decide (see [`worktree.md`](../../docs/worktree.md) → *Removing a worktree blocked by file locks*).
 
 ### 4. Present the three rankings
 
@@ -241,7 +241,7 @@ Rules in the baseline but absent from the run are reported as such; check whethe
 
 ### 6. Tear down
 
-Remove the worktree — a throwaway measurement tree, so no confirmation (`git worktree remove --force`, per [`worktree.md`](../../docs/worktree.md)). Since no build server was shut down, `-p:UseSharedCompilation=false` may have left `csc` holding `CodeGenerators.dll` / `LinqToDB.Analyzers.dll` — containing that is why the measurement runs in a worktree. If the next build in the primary clone hits `CS2012`, retry once; do **not** reach for `build-server shutdown`.
+Remove the worktree — a throwaway measurement tree, so no confirmation (`git worktree remove --force`, per [`worktree.md`](../../docs/worktree.md)). `-p:UseSharedCompilation=false` may have left `csc` holding `CodeGenerators.dll` / `LinqToDB.Analyzers.dll` — containing that is why the measurement runs in a worktree. If the next build in the primary clone hits `CS2012`, retry once.
 
 ---
 

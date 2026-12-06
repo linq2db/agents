@@ -4,7 +4,7 @@ Worktree-workflow notes. The high-level "blocked `git checkout`" rule lives in [
 
 ## When to use a worktree
 
-For branch-based task work, by default: the primary clone stays on its branch, untouched ([`agent-rules.md`](agent-rules.md) → *Worktrees are the default for branch-based task work*). What a worktree is **not** is a workaround: do not silently `git worktree add` to get past a blocked `git checkout` / `gh pr checkout` in a clone you were asked to switch — that hides the state conflict and fragments work across two directories. Ask the user how to proceed (stash, commit, discard) and name the blocking files in the question.
+For branch-based task work, by default: the primary clone stays on its branch, untouched, because switching it disturbs whatever work sits there ([`agent-rules.md`](agent-rules.md) → *Worktrees are the default for branch-based task work*). `/review-pr` needs no checkout at all. What a worktree is **not** is a workaround: do not silently `git worktree add` to get past a blocked `git checkout` / `gh pr checkout` in a clone you were asked to switch — that hides the state conflict and fragments work across two directories. Ask the user how to proceed (stash, commit, discard) and name the blocking files in the question.
 
 ## `<worktrees-root>` — where worktrees go
 
@@ -144,7 +144,7 @@ The manual equivalent below remains valid (e.g. to regenerate a single project r
 
 ## `git worktree remove` always needs `--force` — the corpus is a submodule
 
-**When:** remove a worktree this session created as soon as its branch is pushed and the checks below come back clean — open PR or not, no confirmation needed. Ask only when a check finds uncommitted or unpushed work. Leave worktrees other sessions created alone. (User, 2026-11-26: *"no need to keep what we can easily recreate instead of wasting drive space"*.)
+**When:** remove a worktree this session created as soon as its branch is pushed and the checks below come back clean — open PR or not, no confirmation needed. Ask only when a check finds uncommitted or unpushed work. Leave worktrees other sessions created alone. A later review fix or red CI leg gets a fresh `git worktree add <dir> origin/<branch>`, which is cheaper than the GBs of `.build/` output a kept worktree holds. (User, 2026-11-26: *"no need to keep what we can easily recreate instead of wasting drive space"*.)
 
 Plain `git worktree remove <path>` refuses on **every** linq2db worktree:
 
@@ -183,7 +183,7 @@ So after recreating a worktree, drop `--no-build` / `-NoBuild` for the first pac
 
 `git worktree remove --force <path>` may fail with `error: failed to delete '<path>': Permission denied` when the worktree was recently built — VBCSCompiler / MSBuild server still holds file handles inside `.build/bin/` even though git's internal worktree registration was successfully dropped (`git worktree list` no longer shows it).
 
-Most removals don't hit this — `git worktree remove --force <path>` succeeds outright once the worktree's own build has finished. **Never stop the build server to free the lock**: the MSBuild node pool and VBCSCompiler are machine-global, shared with other worktrees' builds (this repo is routinely checked out as a dozen parallel worktrees), parallel sessions and the user's IDE. Retry once the handles are released, or let the script below delete the directory.
+Most removals don't hit this — `git worktree remove --force <path>` succeeds outright once the worktree's own build has finished. Never stop, kill or recycle the build server (MSBuild nodes / `VBCSCompiler`) to free the lock — [`windows-dev-gotchas.md`](windows-dev-gotchas.md) → *Never stop, kill or recycle the build server*. Retry once the handles are released, or let the script below delete the directory.
 
 **Reach for the script on *any* blocked removal, not only a lock** — the name says `locked`, which is what made it easy to walk past and hand-roll its own three steps. The second failure mode is **`Filename too long`** from a deeply nested `.build/bin` tree, and it is nastier than a lock because `git worktree remove --force` **deregisters the worktree before failing**: `git worktree list` then no longer shows it, a retry answers `fatal: … is not a working tree`, and the directory is still sitting there with the whole source tree in it. Only `Remove-Item -LiteralPath "\\?\<path>"` reaches it; the script now falls back to that automatically.
 

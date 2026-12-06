@@ -10,6 +10,8 @@ When and *whether* to reach for a script lives in [agent-rules.md](agent-rules.m
 - **Structured error handling.** The script can fail early with a non-zero exit and a diagnostic line on stderr, or emit a partial-success JSON with per-item `ok` flags. The caller reads one result object instead of reconstructing status from several partial Bash outputs.
 - **Cross-platform.** `pwsh` behaves identically on Windows (including Git Bash), macOS, and Linux, sidestepping the MSYS path-mangling gotchas that bite raw `gh` / `git` calls.
 
+**When to write one** ([agent-rules.md](agent-rules.md) → *PowerShell Core scripts for complex operations*): three or more related `gh` / `git` calls whose outputs feed each other (load → transform → post); skip it for one-shot calls. One level up, a *procedure* hand-run 3+ times across sessions — not just a call-chain — is a candidate to codify: a script for a mechanical sequence, a skill for a multi-step workflow. Surface it to the user or route it through `/session-reflect` rather than silently repeating it.
+
 **Invoke a script through the PowerShell tool, not `Bash(pwsh -NoProfile -File …)`.** It skips the Git-Bash / MSYS layer entirely: no path-mangling on slash-prefixed args, no `\??\C:\…` cygheap races, no quoting differences, no double allowlist hop. Use the Bash wrapper only for shell features the PowerShell tool can't express.
 
 ## Scratch files under `.build/.agents/`

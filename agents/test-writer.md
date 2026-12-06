@@ -39,9 +39,8 @@ When the task cites an issue number `<N>` for a core test, pick the target file 
 
 1. **The fixture that owns the behaviour** — grep `Tests/Linq/` for the feature the issue is about; an aggregate that should refuse, for instance, belongs in `Tests/Linq/Linq/AggregationTests.cs`. Prefer it whenever the repro shares the fixture's subject, and reuse the fixture's own models — often no new model is needed at all.
 2. **Propose a fallback** — do **not** create a file silently. Return `"status": "needDisambiguation"` (per *Output format* below) naming the feature fixtures you considered and why none fits, with:
-   - Option A: create a new fixture named for the behaviour, `Tests/Linq/<Area>/<Behaviour>Tests.cs` — the namespace of its directory (`Tests.Mapping`, `Tests.Linq`, …), class `<Behaviour>Tests : TestBase`, models declared inside the fixture (recommended).
-   - Option B: insert into the catch-all `Tests/Linq/Linq/IssueTests.cs` (only for 1–2 methods that need no model).
-   Let the caller pick. Include a one-line rationale for each option so the caller has context to decide.
+   - Create a new fixture named for the behaviour, `Tests/Linq/<Area>/<Behaviour>Tests.cs` — the namespace of its directory (`Tests.Mapping`, `Tests.Linq`, …), class `<Behaviour>Tests : TestBase`, models declared inside the fixture. (The old catch-all `Tests/Linq/Linq/IssueTests.cs` was retired in #6463 — never propose it.)
+   Let the caller confirm or name an existing fixture instead. Include a one-line rationale so the caller has context to decide.
 
 **Never create a `Tests/Linq/UserTests/Issue<N>Tests.cs`** — the per-issue fixtures were dissolved into feature fixtures (#6463), and review flags a new one. (#6058)
 
