@@ -35,7 +35,7 @@ The user runs many sessions in parallel, one per PR or issue, and finds them in 
    | issue, no PR yet | `#6562: <issue title>` (`gh issue view <n> --repo linq2db/linq2db --json title`) — the issue comes from the user or the branch name |
 
 4. **Nothing found** (no PR, no issue number in the request or the branch): don't invent a title. Say which lookups came back empty and ask for the PR or issue number.
-5. **Rename** with `mcp__ccd_session_mgmt__set_session_title`, `session_id: "self"`, `title: <composed title>`. The tool is deferred in most sessions: load it first with `ToolSearch` (`select:mcp__ccd_session_mgmt__set_session_title`). If the user set the current title by hand, the app asks them to approve the change; that is expected, not an error.
+5. **Rename** with `mcp__ccd_session_mgmt__set_session_title`, `session_id: "self"`, `title: <composed title>`. The tool is deferred in most sessions: load it first with `ToolSearch` (`select:mcp__ccd_session_mgmt__set_session_title`). If the user set the current title by hand, the app asks them to approve the change; that is expected, not an error. If `ToolSearch` finds no such tool (a CLI session, not the desktop app), there is nothing to call: report the composed title in one line for the user to apply, and stop.
 6. **Report** old and new title in one line (the tool result carries both).
 
 ## Don'ts
