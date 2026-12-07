@@ -3,7 +3,7 @@
 **Tier:** M  ·  **Status:** approved  ·  **Approved-at:** 2026-12-07  ·  **Branch:** feature/docs-api-frameworks
 **Schema:** `.claude/docs/work-plan.md`  ·  **Gates:** `.claude/docs/definition-of-done.md`
 
-Stacked on `infra/update-docfx`, PR #6610 (the docfx pin `linq2db-20261207-40f0a83`, which has the options used here). Milestone 6.7.0. User decision 2026-12-07: option "c" (frameworks, picker, implementing types, one EF Core section with redirects).
+Was stacked on `infra/update-docfx`, PR #6610 (the docfx pin `linq2db-20261207-40f0a83`, which has the options used here); #6610 merged 2026-12-07 and the base is now `master`. Milestone 6.7.0. User decision 2026-12-07: option "c" (frameworks, picker, implementing types, one EF Core section with redirects).
 
 ## P1 Problem
 
@@ -21,7 +21,7 @@ The API reference shows one target framework per package (net11.0), so a net462 
 
 ## P3 Constraints & anti-goals (M/L)
 
-- No change to product code (A-1 excepts the build files of E-7 to E-9), `docs/build.ps1`, `docs.yml`, `filter.yml`, or the docfx pin (the parent branch owns it).
+- No change to product code (A-1 excepts the build files of E-7 to E-9), `docs/build.ps1`, `docs.yml`, `filter.yml` (A-2 excepts E-10), or the docfx pin (the parent branch owns it).
 - No PDF output and no moniker sections in articles; neither was asked for.
 - The F# entry stays on its single netstandard2.0 assembly, and WCF on its only framework, net462.
 
@@ -68,6 +68,7 @@ The API reference shows one target framework per package (net11.0), so a net462 
 - E-7 `Source/LinqToDB.Analyzers/LinqToDB.Analyzers.csproj` — A-1: the `TreatAsLocalProperty` attribute and its comment removed.
 - E-8 `Source/LinqToDB.Analyzers.CodeFixes/LinqToDB.Analyzers.CodeFixes.csproj` — A-1: same as E-7.
 - E-9 `Source/Analyzers.Common.props` — A-1: the comment on the `ArtifactsPivots` override; the override stays.
+- E-10 `docs/source/filter.yml` — A-2: an exclude rule for `^System\.Runtime\.InteropServices\._` types.
 
 ## P7 Impact map (M/L)
 
@@ -82,6 +83,7 @@ The API reference shows one target framework per package (net11.0), so a net462 
 - Links to the published API from outside `docs` — critic searched `linq2db\.github\.io/api|api/linq2db\.` repo-wide: `Source/LinqToDB.LINQPad/UI/Settings/LinqToDBTab.xaml:21` (with a member anchor), `README.md:62`, `Source/LinqToDB/readme.md:78`, `Source/LinqToDB/Sql/Readme.md:7`; none is an EF Core path, TO-7 checks they still resolve — out-of-scope
 - Open docs PRs #6595, #6599, #6603 — searched `git diff origin/master...<branch>` on `docfx.json`, `toc.yml`, `docs/README.md`: all three edit the redirects comment, the content globs, `_appFooter` and `toc.yml`, with no EF Core paths — deferred: textual conflicts, resolved by whichever merges second
 - `.claude/skills/release-postpublish/SKILL.md:177` — searched the corpus for `linq2db\.efcore\.`: states the published URL pattern with `linq2db.efcore.10` — deferred: corpus edit once this merges, on the user's go-ahead
+- Types the A-2 rule matches — searched every "In other frameworks" block and `Implements` mark of the built site (run 47823679632): `_Attribute` (52 pages), `_Exception` (6), `_MemberInfo` with `_PropertyInfo` (2), all .NET Framework COM interfaces, on 60 pages in all; linq2db declares nothing in that namespace — covered by E-10
 
 ## P8 Test obligations (M/L)
 
@@ -96,13 +98,14 @@ Run on the `docs-site` artifact of the PR's `docs.yml` run.
 - TO-7 Every `api/**/*.html` path of the parent branch's artifact outside `linq2db.efcore.*` exists in this one with all its member ids; the LINQPad and readme links of P7 resolve, anchor included; added paths (types other frameworks have) are listed — providers: n/a — proof: characterization
 - TO-8 The `IDataContext` page lists `DataConnection` and `DataContext` as implementing types; the parent branch's artifact does not. `targetFrameworks` alone already does this, so `_enableApiImplementingTypes` matters only for the F# and WCF pages; if no interface page there changes with it, drop the option — providers: n/a — proof: red→green
 - TO-9 (A-1) The `docs.yml` run on a head with E-7 to E-9 passes with `-WarningsAsErrors` (a retargeted analyzer reference logs "Found project reference without a matching metadata reference", which fails it), and the `build` workflow's "Build and pack" and "Analyzer tests" jobs pass on that head — providers: n/a — proof: characterization
+- TO-10 (A-2) In the `docs.yml` artifact of `58f835260` or later no API page links to `system.runtime.interopservices._*` or declares a `_[A-Z]…` interface, and the "In other frameworks" blocks of the other 24 pages are the same as in run 47823679632 — providers: n/a — proof: red→green (red: 60 such pages in run 47823679632)
 
 ## P9 Verification gates
 
-- G-01: pass. Compared at `f76ad27ad` (run 47818997038) with the parent site (run 47815115046): TO-1 pass, `.NET 11, .NET 10, .NET Standard 2.0, .NET Framework 4.6.2`. TO-2 pass, 20 pages, the old folders hold 20 stubs each. TO-3 pass, 60 pages and 1,540 anchors with 0 defects, each of the 3 mutations reported. TO-4 pass, EF3, EF10 and EF11 land on the visible anchor with their version picked (EF11 on the EF-only site). TO-5 pass at 1400, 1000 (dark) and 400 px; two pickers narrow the search box at 1000 px. TO-6 pass, build job 13 min against 8 min. TO-7 pass, 0 pages and 0 anchors gone, 7 net462-only types added. TO-8 pass, also on the WCF `IWcfLinqService` page, so `_enableApiImplementingTypes` stays. TO-9 pass at `36efa3a88`: docs run 47823679632 and build run 47823679448, with "Build and pack" and "Analyzer tests", succeeded.
+- G-01: pass. Compared at `f76ad27ad` (run 47818997038) with the parent site (run 47815115046): TO-1 pass, `.NET 11, .NET 10, .NET Standard 2.0, .NET Framework 4.6.2`. TO-2 pass, 20 pages, the old folders hold 20 stubs each. TO-3 pass, 60 pages and 1,540 anchors with 0 defects, each of the 3 mutations reported. TO-4 pass, EF3, EF10 and EF11 land on the visible anchor with their version picked (EF11 on the EF-only site). TO-5 pass at 1400, 1000 (dark) and 400 px; two pickers narrow the search box at 1000 px. TO-6 pass, build job 13 min against 8 min. TO-7 pass, 0 pages and 0 anchors gone, 7 net462-only types added. TO-8 pass, also on the WCF `IWcfLinqService` page, so `_enableApiImplementingTypes` stays. TO-9 pass at `36efa3a88`: docs run 47823679632 and build run 47823679448, with "Build and pack" and "Analyzer tests", succeeded. TO-10: the rule measured on a two-framework probe project with the pinned docfx (`_Attribute` and `_Exception` blocks gone, an `ICloneable` difference kept, 0 warnings); the full-site check waits for the docs run of `58f835260`.
 - G-06: pass — diff read in full; only P6 files.
 - G-07: pass — nothing under `Tests/Tests.Playground`.
-- G-09: blocked — the code-reviewer pass read the working tree that became `f76ad27ad` before the PR opened: no blocker or major; MIN001 and NIT001 (comment wording) fixed, MIN002 became A-1. A-1 (`36efa3a88`, two attributes and three comments) had no code-reviewer pass; plan-critic round 2 read that commit. Waits on the user's own PR review.
+- G-09: blocked — the code-reviewer pass read the working tree that became `f76ad27ad` before the PR opened: no blocker or major; MIN001 and NIT001 (comment wording) fixed, MIN002 became A-1. A-1 (`36efa3a88`, two attributes and three comments) had no code-reviewer pass; plan-critic round 2 read that commit. The PR review of 2026-12-07 read the whole diff at `1c01327a3`, A-1 included: one suggestion, which became A-2. A-2 (`58f835260`, four lines) had no separate reader.
 
 ## P10 Adjudicated (M/L)
 
@@ -114,6 +117,10 @@ Run on the `docs-site` artifact of the PR's `docs.yml` run.
 
 - A-1 (2026-12-07, diff review MIN002; user approved "a") — #6611 removes `properties.TargetFramework`, so the two `TreatAsLocalProperty` attributes have no user and three comments describe a setting that is gone. The attributes go and the comments are fixed. `ArtifactsPivots` stays: packing may read that output path. The P3 "no product code" line now excepts these three build files.
   re-derives: P3, P6 (E-7, E-8, E-9), P7, P8 (TO-9)
+- A-2 (2026-12-07, PR review SUG001; user approved "a") — with every framework documented, 60 of the 84 pages with an "In other frameworks" block had it only for a .NET Framework COM interface (`_Attribute` 52, `_Exception` 6, `_MemberInfo` and `_PropertyInfo` 2). `filter.yml` leaves these interfaces out.
+  re-derives: P3, P6 (E-10), P7, P8 (TO-10)
+  class: all 87 variants on the 84 pages were listed; four `Binary` members differ only in what the type links to, the rest are real differences. No other hit.
+- A-3 (2026-12-07, sync) — merges `1c01327a3` (parent branch) and `ee29dc126` (master, after #6610 merged). Both were clean, the first brought #6596, #6597 and #6613 and the second nothing new in content; none touches a file P7 names, and the branch gates no test.
 
 ## P12 Critic verdict (M/L)
 
@@ -126,3 +133,5 @@ not re-attacked: the rewritten TO-1, TO-3, TO-4, TO-5, TO-7 and TO-8.
 Unverified until a build: new file names and anchors, the version pick end to end, cost and warnings on the pinned docfx, and site size growth (the published repo is 124 MB).
 
 **Round 2 (2026-12-07, fable), A-1: `weak`.** The edits stand: they return both projects to their shape before #6265, and CodeGenerators has always built in that shape. Objections: the P7 search missed most ways to set the property (row rewritten), the knowledge-base hits were not listed (added), and nothing had been built without the attributes. TO-9 settles the last one in CI; no full local docs build, as the box is short on disk.
+
+**Round 3 (2026-12-07, fable), A-2 at `58f835260`: `weak`.** The rule stands: it hides no linq2db API, and the probe shows no inherited member lost. Objections, both folded in: the list of interfaces missed `_PropertyInfo` (P7, TO-10 and A-2 corrected from a count over the whole site), and TO-10 only checked that the other 24 blocks exist (it now compares them; the 60 pages with a COM interface are exactly the 60 whose block shows nothing else, so there is no mixed page). Left to TO-10: the rule with `assemblyUids` set and under `--warningsAsErrors`, which the probe did not cover.
