@@ -301,8 +301,8 @@ When the PR touches identifier quoting, literal escaping, the remote / serialize
 **Report this to the user only.** An undisclosed advisory never appears in the review body, a comment, a commit or the corpus; a public finding stands on its own merits. Record anything that must carry across sessions in auto-memory.
 
 **Reviewing a PR in a private advisory fork** (`linq2db/linq2db-ghsa-*`) changes three mechanics:
-- Fetch its head into a private ref (`git fetch <fork-url> refs/pull/<n>/head:refs/remotes/<fork-slug>/pr<n>`), never `origin/pr/<n>`. Fork PR numbers collide with main-repo ones, and `pr-context.ps1`, `diff-reader.ps1` and `verify-lines.ps1` all key on `origin/pr/<n>`, so read the diff directly instead.
-- The fork has no CI and no baselines branch. Step 2c and the baselines pass have nothing to read, and the `## Baselines` section says so.
+- Fetch its head into a private ref (`git fetch <fork-url> refs/pull/<n>/head:refs/remotes/<fork-slug>/pr<n>`), never `origin/pr/<n>`. Fork PR numbers collide with main-repo ones. `pr-context.ps1` and `verify-lines.ps1` key on `origin/pr/<n>`, so read the PR's metadata and verify line anchors directly. `diff-reader.ps1` takes `headRef: refs/remotes/<fork-slug>/pr<n>` and `baseRef: <base sha>` in its manifest, so step 5b's cache can still be pre-populated, with `writeDir` outside `.build/.agents`.
+- The fork has no CI and no baselines branch. Step 2c and the baselines pass have nothing to read, and the `## Baselines` section says so. The Layout sweep never runs on fork code either: `build.yml` runs it on `pull_request` only, and an advisory publish merges without a public PR. A `test-diff-sweep.ps1` hit is a test-layout convention finding, never a CI failure.
 - Step 7c's ledger is a corpus write, which the rule above forbids for undisclosed work. Skip it and say why in the step-9 summary. Corpus corrections proposed from such a review stay generic: no defect shape that is still unpatched.
 
 ### 3g. Cross-check a sibling PR for the same goal
