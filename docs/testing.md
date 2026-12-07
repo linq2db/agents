@@ -1500,6 +1500,9 @@ A large-suite run against a stale local `BaselinesPath` can report many `changed
 Tests whose SQL baselines are known to reorder / churn without a real code change. Surfacing reorders here in a PR's baselines diff is **not** a finding — the PR didn't cause it, and flagging it wastes reviewer attention. Mention in passing at most when the diff otherwise runs clean.
 
 - **`Tests.SchemaProvider.SchemaProviderTests.NorthwindTest` on `Northwind.SQLite` / `Northwind.SQLite.MS`** — enumerates views in non-deterministic order (e.g. `[Products by Category]`, `[Alphabetical list of products]`, and `[Summary of Sales by Quarter]` swap positions between runs). The SQL text per view is unchanged; only ordering moves. Confirmed on PR #5443 as pre-existing behavior. The real fix is sorting views by name in the test; out of scope for unrelated PRs.
+- **`Tests.Linq.ParameterTests.DataParameterNullNameAndExplicitNameMixed` on PostgreSQL**: the second parameter flips between `:p` and `:p2` from run to run, on one or a few versions at a time. Until the test-side fix (`UPPER` instead of `LOWER`) is in the branch, ignore it in a PR's baselines.
+
+**Two tests whose queries differ only in a `DataParameter` name can share a query cache entry.** The cache does not compare a non-null name, so an unnamed parameter (`new DataParameter(null, …)`) hits the entry a named one built and takes its name. The reverse misses, because a null constant stays in the cached expression and is compared. The logged name then depends on test order, which the parallel lanes don't fix, and on cache clears. Give such tests different SQL text. (Probed 2026-12-07: the unnamed query gives `:p` on a cold cache and `:p2` after `DataParameterNamePreservedMultiple`. A name written into raw SQL or `FromSql` stayed correct on a warm cache.)
 
 ## `.sql.other` files — direct-vs-remote SQL trace mismatch
 
