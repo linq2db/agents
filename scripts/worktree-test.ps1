@@ -130,8 +130,8 @@ Input (named parameters):
                            feature, never recognition of unchanged source".
   -PerProvider             optional; with a -Provider list, runs each provider as its own
                            invocation - its own log and summary - one after another, and
-                           prints `{ ok, summary: [ { provider, total, failed,
-                           failedMethods } ], providers: [ { provider, result } ] }` with
+                           prints `{ ok, summary: [ { provider, ok, exitCode, total,
+                           failed, failedMethods } ], providers: [ { provider, result } ] }` with
                            each `result` the single-run JSON below. A failure message is
                            cut to -FailureLines lines (8); raise it when an AssertQuery
                            diff's failing rows sit further down. The first run builds (unless
@@ -201,7 +201,9 @@ Output (stdout, single JSON object):
                                      // failures in a Tests/Linq run whose filter lacks CreateData.CreateDatabase
   }
 
--OutFile <path> writes that JSON to the file and prints one compact `{ ok, outFile, bytes, summary }` line.
+-OutFile <path> writes that JSON to the file and prints one compact `{ ok, outFile, bytes, summary }` line. With
+-PerProvider its `ok` is the runs' verdict (every provider's run ok), not just "file written": a provider whose test
+host was stopped mid-run reads `ok:false` there, with its own `ok` / `exitCode` in `summary`.
 Use it to keep a result: with -PerProvider the JSON goes to [Console]::Out, so `*> file` captures nothing
 (#5906: two empty result files).
 
@@ -300,18 +302,23 @@ if ($PerProvider) {
     $rollup = @($runs | ForEach-Object {
         [ordered]@{
             provider      = $_.provider
+            ok            = [bool]$_.result.ok
+            exitCode      = $_.result.exitCode
             total         = $_.result.summary.total
             failed        = $_.result.summary.failed
             failedMethods = @($_.result.failedTests | ForEach-Object { $_ -replace '\(.*$', '' } | Select-Object -Unique)
         }
     })
 
-    Write-JsonOutput -OutFile $OutFile -Summary @{ summary = $rollup } -InputObject ([ordered]@{
-        ok        = -not ($runs | Where-Object { -not $_.result.ok })
+    # The compact -OutFile line's own `ok` means "file written"; override it with the runs' verdict, or a provider whose
+    # test host was stopped (test-cap hook, exit -1/255) still reads ok:true there (#6617: 2 of 1022 tests ran).
+    $allOk = -not ($runs | Where-Object { -not $_.result.ok })
+    Write-JsonOutput -OutFile $OutFile -Summary @{ ok = $allOk; summary = $rollup } -InputObject ([ordered]@{
+        ok        = $allOk
         summary   = $rollup
         providers = $runs
     })
-    exit ($(if ($runs | Where-Object { -not $_.result.ok }) { 1 } else { 0 }))
+    exit ($(if ($allOk) { 0 } else { 1 }))
 }
 
 if (-not (Test-Path -LiteralPath $RepoRoot -PathType Container)) {
