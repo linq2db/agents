@@ -125,6 +125,10 @@ A script that filters its steps with `$steps | Where-Object { $args -contains $_
 
 The same name used **as a function parameter** (`function Build([string]$name, [string[]]$args)`) collides with the automatic variable; call it `$buildArgs`.
 
+## An inline block that publishes stops at the first error
+
+An inline PowerShell block that ends in a publish or a state change (`gh api -X PATCH`, a queue or status script) starts with `$ErrorActionPreference = 'Stop'`, and its helper functions have Verb-Noun names. A helper named `R` ran the built-in alias `r` (`Invoke-History`) instead. That error did not end the block, so it published a PR body without the two replacements and then recorded the step as done. The read-back check passed too: it compared the stored body with the same unedited text. (2026-12-07.)
+
 ## Variable names that are not free
 
 - **`$pid` is a read-only automatic variable** (the current process id). `$pid = …` in a loop raises one `WriteError: Cannot overwrite variable PID` per iteration and leaves your value unset — use `$patchId`, `$procId`. Same for `$host`, `$input`, `$error`, `$matches` (writable but overwritten by every `-match`).
