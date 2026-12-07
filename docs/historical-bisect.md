@@ -107,6 +107,13 @@ the repo's MSBuild files instead:
   `Microsoft.Data.SqlClient` and use `UseSqlServer(cs, SqlServerVersion.v2019,
   SqlServerProvider.MicrosoftDataSqlClient)`.
 
+**Comparing two built copies of `linq2db.dll` (PR head vs master) with one probe:** put each build's output
+(`-o`) outside the project folder, and compare the hash of the `linq2db.dll` beside each probe exe with the
+library build it should come from before reading any result. A `linq2db.dll` left under the project folder
+can win over the `HintPath`, and the build reports nothing. (#5913: with `-o out/probe` and `-o out/master`,
+the "master" run loaded the PR's DLL and agreed with it on every query. It was noticed only because its SQL
+used a function master never emits.)
+
 On #4199 this took 5 package runs and 4 commit steps to reach an adjacent pair. Map the probe's output to
 `git bisect run` exit codes (`0` still broken, `1` fixed, `125` no `RESULT` line) and use
 `--term-old=broken --term-new=fixed` when searching for a fix.
