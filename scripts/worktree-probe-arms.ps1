@@ -12,10 +12,12 @@ tree on the control. This script keeps the file bytes and always restores throug
 
 Usage
 -----
-    worktree-probe-arms.ps1 -Worktree <abs> -Filter '<filter>' -Provider SQLite.MS,DuckDB
-        -Arms head,83a7117d4 [-Mutate '<file>|||<old>|||<new>'] [-MutateFile <abs.json>] [-ProbeLog <abs>] [-OutDir <abs>]
+    worktree-probe-arms.ps1 -Worktree <abs> -Filter '<filter>' -Provider 'SQLite.MS,DuckDB'
+        -Arms 'head,83a7117d4' [-Mutate '<file>|||<old>|||<new>'] [-MutateFile <abs.json>] [-ProbeLog <abs>] [-OutDir <abs>]
 
-  -Worktree   required; absolute worktree root. Source/ must be clean.
+  Quote the comma lists: called with & from PowerShell, a bare one binds as an array and the [string] parameter rejects it.
+
+  -Worktree   required; absolute worktree root. Source/ must be clean, unless -Arms has `worktree`.
   -Filter     required; passed to worktree-test.ps1. Include the CreateData.CreateDatabase term.
   -Provider   required; comma list of base names. A base provider's run includes its `.LinqService` cases;
               never pass a `.LinqService` name (worktree-test.ps1 refuses it).
@@ -23,6 +25,10 @@ Usage
               whose Source/ is checked out for that arm. Only Source/ is swapped: a ref older than
               a master merge whose tests are in the tree fails to compile (CS1061 on master-only
               members). Use the first merge commit after it that still carries the code under test.
+              `worktree` is the uncommitted fix: with it in the list, modified files under Source/ are copied to
+              <OutDir>/worktree-source, `head` and the refs run without them, and they are written back at the end
+              (unstaged). Red on head, green on the fix, in one run: `-Arms head,worktree`. Added, deleted or renamed
+              Source/ files and mutations are refused with it: commit first.
   -Mutate     optional; one more arm, `mutant`, on the current tree with the literal text replaced
               in <file> (relative to the worktree). <old> must occur exactly once.
   -MutateFile optional; a JSON array of named mutations, one arm each, run after -Arms (and -Mutate):
@@ -71,16 +77,35 @@ if (-not (Test-Path (Join-Path $Worktree '.git')))
 	Exit-WithError "not a worktree root: $Worktree" -NextAction 'pass the absolute worktree root as -Worktree'
 }
 
-$dirty = @(git -C $Worktree status --porcelain -- Source)
-if ($dirty.Count -gt 0)
-{
-	Exit-WithError "Source/ has uncommitted changes: restoring an arm would discard them" -NextAction 'commit or stash the Source/ changes first'
-}
-
 if (-not $OutDir) { $OutDir = Join-Path $Worktree '.build/.agents/probe-arms' }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 
 $armList = @($Arms.Split(',', [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim() })
+
+$dirty    = @(git -C $Worktree status --porcelain --untracked-files=all -- Source)
+$fixFiles = @()
+$fixDir   = Join-Path $OutDir 'worktree-source'
+
+if ($armList -contains 'worktree')
+{
+	if ($dirty.Count -eq 0)      { Exit-WithError "arm 'worktree' needs uncommitted changes under Source/" -NextAction 'drop the arm, or use head' }
+	if ($Mutate -or $MutateFile) { Exit-WithError "arm 'worktree' cannot be combined with mutations: a mutant restores its file from HEAD" -NextAction 'commit the fix first, or run the mutations separately' }
+
+	$other = @($dirty | Where-Object { $_ -notmatch '^( M|M |MM) ' })
+	if ($other.Count -gt 0) { Exit-WithError "arm 'worktree' handles modified files only: $($other -join '; ')" -NextAction 'commit the added / deleted / renamed Source/ files first' }
+
+	$fixFiles = @(git -C $Worktree diff --name-only HEAD -- Source)
+}
+elseif ($dirty.Count -gt 0)
+{
+	Exit-WithError "Source/ has uncommitted changes: restoring an arm would discard them" -NextAction 'commit or stash the Source/ changes first, or add the `worktree` arm'
+}
+
+# Writes the saved fix back. WriteAllBytes gives the files a new mtime, so the next build sees them.
+function Restore-Fix
+{
+	foreach ($file in $fixFiles) { [IO.File]::WriteAllBytes((Join-Path $Worktree $file), [IO.File]::ReadAllBytes((Join-Path $fixDir $file))) }
+}
 
 function Invoke-Arm([string] $name)
 {
@@ -188,7 +213,7 @@ if ($MutateFile)
 	}
 }
 
-foreach ($arm in $armList | Where-Object { $_ -ne 'head' })
+foreach ($arm in $armList | Where-Object { $_ -notin 'head', 'worktree' })
 {
 	git -C $Worktree rev-parse --verify --quiet "$arm^{commit}" | Out-Null
 	if ($LASTEXITCODE -ne 0)
@@ -200,11 +225,24 @@ foreach ($arm in $armList | Where-Object { $_ -ne 'head' })
 
 $results = [System.Collections.Generic.List[object]]::new()
 
+foreach ($file in $fixFiles)
+{
+	$saved = Join-Path $fixDir $file
+	New-Item -ItemType Directory -Force (Split-Path -Parent $saved) | Out-Null
+	[IO.File]::WriteAllBytes($saved, [IO.File]::ReadAllBytes((Join-Path $Worktree $file)))
+}
+
 try
 {
+	if ($fixFiles.Count -gt 0) { git -C $Worktree restore --source=HEAD --staged --worktree -- Source }
+
 	foreach ($arm in $armList)
 	{
-		if ($arm -ne 'head')
+		if ($arm -eq 'worktree')
+		{
+			Restore-Fix
+		}
+		elseif ($arm -ne 'head')
 		{
 			git -C $Worktree checkout $arm -- Source
 			if ($LASTEXITCODE -ne 0) { Exit-WithError "cannot check out Source/ from $arm" -NextAction 'pass a ref the worktree can resolve' }
@@ -239,8 +277,10 @@ try
 }
 finally
 {
+	if ($fixFiles.Count -gt 0) { Restore-Fix }
+
 	$left = @(git -C $Worktree status --porcelain -- Source)
-	if ($left.Count -gt 0) { [Console]::Error.WriteLine("worktree-probe-arms: Source/ not clean after restore: $($left -join '; ')") }
+	if ($fixFiles.Count -eq 0 -and $left.Count -gt 0) { [Console]::Error.WriteLine("worktree-probe-arms: Source/ not clean after restore: $($left -join '; ')") }
 }
 
 Write-JsonOutput ([ordered]@{ ok = $true; arms = $results.ToArray() })
