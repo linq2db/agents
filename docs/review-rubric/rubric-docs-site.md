@@ -5,6 +5,7 @@ Rules of the [`code-reviewer`](../../agents/code-reviewer.md) rubric that fire o
 | Rule | Focus |
 |---|---|
 | 36 | `code-correctness` |
+| 37 | `code-correctness` |
 
 36. **Hand-written site HTML and CSS: accessibility and claims.** Markdown pages and `templates/custom/` may carry raw HTML and CSS that docfx passes through unchecked: the `-WarningsAsErrors` build validates links and xrefs, not markup. On every added or changed block, check:
     - **No interactive control hidden with `display: none` / `visibility: hidden`.** It leaves the tab order, so a CSS-only widget (radio/checkbox tabs, toggles) becomes mouse-only. Visually hidden controls use the clip pattern and keep a `:focus-visible` style on what the user sees. `MIN`; `MAJ` when the widget is the page's main content.
@@ -25,3 +26,9 @@ Rules of the [`code-reviewer`](../../agents/code-reviewer.md) rubric that fire o
     - `aria-expanded` on the theme picker's role-less `<a>`. The defect underneath is that the `<a>` has no `href` (docfx `theme.ts:40`; its nav dropdowns at `nav.ts:45` have one), so Tab skips the picker. Adding `role="button"` alone silences axe and leaves the picker unreachable, so add `href="#"` too and prove the fix with a Tab walk, not with axe.
 
     (Second round on #6482: the user's light-theme review found the dark hero and the code colours, and axe found the template defects. Round 3: the role-only and `pre > code`-only fixes passed axe and failed a Tab walk.) (Surfaced on #6482: the code review found five of these on a landing page ported from linq2db/docs#59, and the author found the sixth, `display: none` radios. No rubric rule covered site markup.)
+
+37. **A docfx generation option is judged by the site it builds.** This applies when the PR changes what docfx generates: `metadata` entries or `_enable…` / `_disable…` options in `docfx.json`, or `filter.yml`. Take the `docs-site` artifact of the PR's `docs.yml` run and of the base's (from the parent PR, or a recent PR without the change), and read both straight from the zip:
+    - **Count each kind of block or label the option adds, grouped by content.** A group that says the same thing on many pages is usually framework noise, not API, and a `filter.yml` rule can remove it. Test the rule with the pinned docfx on a small project that also holds a real difference. `SUG`; `MIN` when the noise outnumbers the real entries on the pages users read most.
+    - **Compare internal links and anchors, page lists and the search index with the base.** Prove the link check can fail by dropping a page and an anchor. A newly broken link is `MIN`.
+
+    The `-WarningsAsErrors` build and a check of a few sample pages do not show the noise. (#6611: documenting every framework gave 84 pages an "In other frameworks" block. 60 of them showed only a .NET Framework COM interface such as `_Attribute`, after the plan's own checks had passed.)
