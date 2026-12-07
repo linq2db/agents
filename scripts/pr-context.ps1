@@ -127,6 +127,8 @@ Exit codes
   0 = success
   1 = hard failure (invalid stdin, gh/git command failed, etc.). When `pr` is an
       issue number, the error says so and `next_action` lists the PRs referencing it.
+      A gh read that fails on a transient error is tried three times first; the git
+      fetch is not retried.
 #>
 
 param(
@@ -406,7 +408,7 @@ $jobs.fetch = if ($fetchArgs.Count -gt 2) {
 
 $jobs.prMeta = Start-ThreadJob -ScriptBlock {
     . "$using:root/_shared.ps1"
-    Invoke-GhJson @(
+    Invoke-GhRead -Json @(
         'pr','view',"$using:pr",
         '--repo',$using:repoFull,
         '--json','number,title,body,baseRefName,headRefName,headRefOid,milestone,labels,state,isDraft,url,mergeable,additions,deletions,changedFiles,author,createdAt,mergedAt,closedAt'
@@ -414,19 +416,19 @@ $jobs.prMeta = Start-ThreadJob -ScriptBlock {
 }
 $jobs.reviews = Start-ThreadJob -ScriptBlock {
     . "$using:root/_shared.ps1"
-    Invoke-GhJson @('api',"repos/$using:repoFull/pulls/$using:pr/reviews",'--paginate')
+    Invoke-GhRead -Json @('api',"repos/$using:repoFull/pulls/$using:pr/reviews",'--paginate')
 }
 $jobs.reviewComments = Start-ThreadJob -ScriptBlock {
     . "$using:root/_shared.ps1"
-    Invoke-GhJson @('api',"repos/$using:repoFull/pulls/$using:pr/comments",'--paginate')
+    Invoke-GhRead -Json @('api',"repos/$using:repoFull/pulls/$using:pr/comments",'--paginate')
 }
 $jobs.issueComments = Start-ThreadJob -ScriptBlock {
     . "$using:root/_shared.ps1"
-    Invoke-GhJson @('api',"repos/$using:repoFull/issues/$using:pr/comments",'--paginate')
+    Invoke-GhRead -Json @('api',"repos/$using:repoFull/issues/$using:pr/comments",'--paginate')
 }
 $jobs.user = Start-ThreadJob -ScriptBlock {
     . "$using:root/_shared.ps1"
-    Invoke-Gh @('api','user','--jq','.login')
+    Invoke-GhRead @('api','user','--jq','.login')
 }
 $jobs.closingIssues = Start-ThreadJob -ScriptBlock {
     . "$using:root/_shared.ps1"
@@ -434,7 +436,7 @@ $jobs.closingIssues = Start-ThreadJob -ScriptBlock {
     # query string — defends against any future non-default owner/repo value
     # containing quotes or backslashes.
     $query = 'query($o:String!,$r:String!,$n:Int!){ repository(owner:$o,name:$r){ pullRequest(number:$n){ closingIssuesReferences(first:20){ nodes{ number } } } } }'
-    Invoke-GhJson @('api','graphql','-F',"o=$using:owner",'-F',"r=$using:repo",'-F',"n=$using:pr",'-f',"query=$query")
+    Invoke-GhRead -Json @('api','graphql','-F',"o=$using:owner",'-F',"r=$using:repo",'-F',"n=$using:pr",'-f',"query=$query")
 }
 $jobs.reviewThreads = Start-ThreadJob -ScriptBlock {
     . "$using:root/_shared.ps1"
@@ -450,7 +452,7 @@ $jobs.reviewThreads = Start-ThreadJob -ScriptBlock {
     for ($page = 0; $page -lt 200; $page++) {
         $args = @('api','graphql','-F',"o=$using:owner",'-F',"r=$using:repo",'-F',"n=$using:pr",'-f',"query=$query")
         if ($after) { $args += @('-f',"after=$after") }
-        $res = Invoke-GhJson $args
+        $res = Invoke-GhRead -Json $args
         if (-not $res.ok) { return $res }
         $threads = $res.data.data.repository.pullRequest.reviewThreads
         if ($threads.nodes) { $all += $threads.nodes }
@@ -474,7 +476,7 @@ $reviewThreadsRes = Receive-Job $jobs.reviewThreads -Wait; Remove-Job $jobs.revi
 # When the PR lookup failed, check whether <n> is an issue and name the PRs that reference it.
 if (-not $prMetaRes.ok) {
     $query = 'query($o:String!,$r:String!,$n:Int!){ repository(owner:$o,name:$r){ issueOrPullRequest(number:$n){ __typename ... on Issue { timelineItems(first:50, itemTypes:[CROSS_REFERENCED_EVENT, CONNECTED_EVENT]){ nodes{ ... on CrossReferencedEvent { source { ... on PullRequest { number state headRefName } } } ... on ConnectedEvent { subject { ... on PullRequest { number state headRefName } } } } } } } } }'
-    $kindRes = Invoke-GhJson @('api','graphql','-F',"o=$owner",'-F',"r=$repo",'-F',"n=$pr",'-f',"query=$query")
+    $kindRes = Invoke-GhRead -Json @('api','graphql','-F',"o=$owner",'-F',"r=$repo",'-F',"n=$pr",'-f',"query=$query")
     $item    = if ($kindRes.ok) { $kindRes.data.data.repository.issueOrPullRequest } else { $null }
     if ($item -and $item.__typename -eq 'Issue') {
         $linkedPrs = @($item.timelineItems.nodes |
@@ -636,8 +638,8 @@ if ($linkedRefs.Count -gt 0) {
         # Across linkedRefs we are already parallel; within a single issue the
         # two gh calls run sequentially — nested `$using:` into a child
         # Start-ThreadJob is not supported.
-        $issueRes    = Invoke-GhJson @('api',"repos/$rf/issues/$num")
-        $commentsRes = Invoke-GhJson @('api',"repos/$rf/issues/$num/comments",'--paginate')
+        $issueRes    = Invoke-GhRead -Json @('api',"repos/$rf/issues/$num")
+        $commentsRes = Invoke-GhRead -Json @('api',"repos/$rf/issues/$num/comments",'--paginate')
 
         if (-not $issueRes.ok) {
             return [pscustomobject]@{ number = $num; error = $issueRes.error }
