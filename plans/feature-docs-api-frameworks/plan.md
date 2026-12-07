@@ -21,7 +21,7 @@ The API reference shows one target framework per package (net11.0), so a net462 
 
 ## P3 Constraints & anti-goals (M/L)
 
-- No change to product code, `docs/build.ps1`, `docs.yml`, `filter.yml`, or the docfx pin (the parent branch owns it).
+- No change to product code (A-1 excepts the build files of E-7 to E-9), `docs/build.ps1`, `docs.yml`, `filter.yml`, or the docfx pin (the parent branch owns it).
 - No PDF output and no moniker sections in articles; neither was asked for.
 - The F# entry stays on its single netstandard2.0 assembly, and WCF on its only framework, net462.
 
@@ -65,8 +65,14 @@ The API reference shows one target framework per package (net11.0), so a net462 
 - E-4 `docs/source/.gitignore` — `api` → `/api`, so `redirects/api` is tracked.
 - E-5 `docs/source/redirects/api/` — 60 stubs per D-2, generated once by a throwaway script.
 - E-6 `docs/README.md` — the EF Core override paragraph, the redirects paragraph (version and anchor rewrite), and "When can this go away" (it now also needs `targetFrameworks`, `axes` and the template options released).
+- E-7 `Source/LinqToDB.Analyzers/LinqToDB.Analyzers.csproj` — A-1: the `TreatAsLocalProperty` attribute and its comment removed.
+- E-8 `Source/LinqToDB.Analyzers.CodeFixes/LinqToDB.Analyzers.CodeFixes.csproj` — A-1: same as E-7.
+- E-9 `Source/Analyzers.Common.props` — A-1: the comment on the `ArtifactsPivots` override; the override stays.
 
 ## P7 Impact map (M/L)
+
+- Users of a global `TargetFramework` on the analyzer projects — critic round 2 searched `-f`, `--framework`, `Properties="…TargetFramework`, `SetTargetFramework`: `Directory.Build.targets:21`, `build.yml:111`, `build-job.yml:225`, the `dotnet publish -f` lines of `tests.yml` and `build-job.yml`, `LinqToDB.LINQPad.Pack.csproj:78,85`. All set it on a root project; control that it does not reach a single-framework reference: `Source/CodeGenerators/CodeGenerators.csproj` is referenced from the same `LinqToDB.csproj` and never had the attribute. The attribute came with the docs build (#6265, `fdc08bfe6`) — covered by E-7, E-8, E-9
+- `.claude/docs/dead-ends.md:151-155` and `knowledge-base/areas/{ANALYZERS,DOCS}` — searched the corpus for `TreatAsLocalProperty`: the dead end stays true for `properties.TargetFramework` but names the attribute as in use; the KB pages are refreshed by `/kb-refresh` — deferred: corpus edit once this merges, on the user's go-ahead
 
 - `docs/source/docfx.json:187,200,213` and `docs/source/toc.yml:33,35,37` — searched `git grep -iE "efcore\.(3|8|9|10|11)/|api/linq2db\.efcore" origin/master`: the only in-repo users of the old paths — covered by E-1, E-3
 - `docs/source/.gitignore:1` — searched with `git check-ignore -v --no-index` on a stub path — covered by E-4
@@ -89,10 +95,14 @@ Run on the `docs-site` artifact of the PR's `docs.yml` run.
 - TO-6 `docs.yml` "Build docs" passes with `-WarningsAsErrors`; record its duration beside the parent branch's — providers: n/a — proof: characterization
 - TO-7 Every `api/**/*.html` path of the parent branch's artifact outside `linq2db.efcore.*` exists in this one with all its member ids; the LINQPad and readme links of P7 resolve, anchor included; added paths (types other frameworks have) are listed — providers: n/a — proof: characterization
 - TO-8 The `IDataContext` page lists `DataConnection` and `DataContext` as implementing types; the parent branch's artifact does not. `targetFrameworks` alone already does this, so `_enableApiImplementingTypes` matters only for the F# and WCF pages; if no interface page there changes with it, drop the option — providers: n/a — proof: red→green
+- TO-9 (A-1) The `docs.yml` run on a head with E-7 to E-9 passes with `-WarningsAsErrors` (a retargeted analyzer reference logs "Found project reference without a matching metadata reference", which fails it), and the `build` workflow's "Build and pack" and "Analyzer tests" jobs pass on that head — providers: n/a — proof: characterization
 
 ## P9 Verification gates
 
-- G-01: — (pending). TO-1, TO-7 and TO-8 compare with the `docs-site` artifact of the parent PR's `docs.yml` run (kept 7 days; run id recorded here once it exists).
+- G-01: pass. Compared at `f76ad27ad` (run 47818997038) with the parent site (run 47815115046): TO-1 pass, `.NET 11, .NET 10, .NET Standard 2.0, .NET Framework 4.6.2`. TO-2 pass, 20 pages, the old folders hold 20 stubs each. TO-3 pass, 60 pages and 1,540 anchors with 0 defects, each of the 3 mutations reported. TO-4 pass, EF3, EF10 and EF11 land on the visible anchor with their version picked (EF11 on the EF-only site). TO-5 pass at 1400, 1000 (dark) and 400 px; two pickers narrow the search box at 1000 px. TO-6 pass, build job 13 min against 8 min. TO-7 pass, 0 pages and 0 anchors gone, 7 net462-only types added. TO-8 pass, also on the WCF `IWcfLinqService` page, so `_enableApiImplementingTypes` stays. TO-9 pass at `36efa3a88`: docs run 47823679632 and build run 47823679448, with "Build and pack" and "Analyzer tests", succeeded.
+- G-06: pass — diff read in full; only P6 files.
+- G-07: pass — nothing under `Tests/Tests.Playground`.
+- G-09: blocked — the code-reviewer pass read the working tree that became `f76ad27ad` before the PR opened: no blocker or major; MIN001 and NIT001 (comment wording) fixed, MIN002 became A-1. A-1 (`36efa3a88`, two attributes and three comments) had no code-reviewer pass; plan-critic round 2 read that commit. Waits on the user's own PR review.
 
 ## P10 Adjudicated (M/L)
 
@@ -102,7 +112,8 @@ Run on the `docs-site` artifact of the PR's `docs.yml` run.
 
 ## P11 Amendments (M/L)
 
-_None._
+- A-1 (2026-12-07, diff review MIN002; user approved "a") — #6611 removes `properties.TargetFramework`, so the two `TreatAsLocalProperty` attributes have no user and three comments describe a setting that is gone. The attributes go and the comments are fixed. `ArtifactsPivots` stays: packing may read that output path. The P3 "no product code" line now excepts these three build files.
+  re-derives: P3, P6 (E-7, E-8, E-9), P7, P8 (TO-9)
 
 ## P12 Critic verdict (M/L)
 
@@ -113,3 +124,5 @@ Objections: TO-1, TO-3, TO-4, TO-5, TO-7 and TO-8 could pass on a wrong result; 
 not re-attacked: the rewritten TO-1, TO-3, TO-4, TO-5, TO-7 and TO-8.
 
 Unverified until a build: new file names and anchors, the version pick end to end, cost and warnings on the pinned docfx, and site size growth (the published repo is 124 MB).
+
+**Round 2 (2026-12-07, fable), A-1: `weak`.** The edits stand: they return both projects to their shape before #6265, and CodeGenerators has always built in that shape. Objections: the P7 search missed most ways to set the property (row rewritten), the knowledge-base hits were not listed (added), and nothing had been built without the attributes. TO-9 settles the last one in CI; no full local docs build, as the box is short on disk.
