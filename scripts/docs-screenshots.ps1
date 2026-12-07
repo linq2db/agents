@@ -8,8 +8,10 @@ The caller serves the site first, e.g. from the worktree:
 
 What this script encodes (each one cost a session to find, #6477, 2026-12-05):
   - One browser profile per shot (`<outDir>/profile-<name>`) and a time limit per shot. Edge shots that shared one
-    `--user-data-dir` hung for over two hours on the second shot; on timeout only the process this script started is
-    stopped.
+    `--user-data-dir` hung for over two hours on the second shot.
+  - The started msedge is a launcher that exits at once. The browser runs on, spawns more processes after the PNG is
+    written, and can take over a minute to exit, which blocks deleting the worktree. After each Edge shot the script
+    stops the msedge processes of that shot's own profile, and no others, until two checks in a row find none (#6611).
   - Edge (`--headless=new`) clips pages narrower than ~500 px, so narrow shots use engine `ff` (Firefox, its path read
     from `HKLM:\SOFTWARE\Mozilla\Mozilla Firefox` — never typed, it may live on another drive).
   - Neither browser honours a `#anchor` in the URL, and an iframe wrapper that scrolls or trims by script races the
@@ -17,6 +19,14 @@ What this script encodes (each one cost a session to find, #6477, 2026-12-05):
     (`_shot-<name>.html`) with the article content before that heading cut out, screenshots the copy, and deletes it.
     The copy is a different page, so the sidebar does not highlight it — say "section shown alone" in the caption.
   - `--virtual-time-budget=8000` lets docfx's scripts render the navbar, sidebar and affix before the capture.
+
+Checking behaviour (a redirect, a picker, scrolling to an anchor), not just looks (#6611):
+  - Put a small test page in the served site that loads the target in an iframe (same origin, so it can read and click
+    inside), prints what it finds as text, and shoot that page. Delete it afterwards.
+  - Sample over several seconds: docfx scrolls to an anchor up to about a second after the page loads, and one early
+    reading looks like a failure. Give the shot enough height (500 px or more), or the printed text scrolls out of it.
+  - `msedge --dump-dom` through Start-Process with redirected output returned nothing on this kind of page.
+  - Firefox captures a redirect page before it redirects: give it the target URL.
 
 Input: -ManifestFile <path> (JSON):
   {
@@ -33,7 +43,8 @@ Input: -ManifestFile <path> (JSON):
   }
   engine: "edge" (default) | "ff"; dark: Edge only (`--force-dark-mode` + preferredColorScheme).
 
-Output (stdout JSON): { ok, outDir, shots: [ { name, file, ok, timedOut } ] } — ok is false when any shot is missing.
+Output (stdout JSON): { ok, outDir, shots: [ { name, file, ok, timedOut, edgeLeft } ] } — ok is false when any shot is missing;
+edgeLeft > 0: Edge processes of that shot's profile were still there after 60 s of cleanup.
 Read each PNG with the Read tool before using it; a shot can exist and still show the wrong place.
 
 Conventions: `.claude/docs/script-authoring.md`. PR-body image hosting: `.claude/docs/github-authoring.md` → *Images in a PR body*.
@@ -103,9 +114,22 @@ foreach ($s in $m.shots) {
     while ((Get-Date) -lt $deadline -and -not ((Test-Path $file) -and $p.HasExited)) { Start-Sleep -Milliseconds 500 }
     $timedOut = -not $p.HasExited
     if ($timedOut) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+    $left = 0
+    if ($engine -ne 'ff') {
+        $mine  = '--user-data-dir="?' + [regex]::Escape($prof) + '(["\\\s]|$)'
+        $until = (Get-Date).AddSeconds(60)
+        $empty = 0
+        do {
+            Start-Sleep -Milliseconds 500 # first pass: the PNG can still be flushing
+            $procs = @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match $mine })
+            $left  = $procs.Count
+            $procs | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            $empty = if ($left) { 0 } else { $empty + 1 }
+        } while ($empty -lt 2 -and (Get-Date) -lt $until)
+    }
     if ($copy) { Remove-Item $copy -Force -ErrorAction SilentlyContinue }
 
-    $results.Add([ordered]@{ name = $name; file = $file; ok = (Test-Path $file); timedOut = $timedOut })
+    $results.Add([ordered]@{ name = $name; file = $file; ok = (Test-Path $file); timedOut = $timedOut; edgeLeft = $left })
 }
 
 Write-JsonOutput ([ordered]@{ ok = -not ($results | Where-Object { -not $_.ok }); outDir = $outDir; shots = $results.ToArray() })
