@@ -76,7 +76,7 @@ Rows join the step-2 table and the step-3 walk as their own small block; the edi
 
 ### 1c. Sync the docfx fork
 
-The docs site (`docs/`, built by `docs/build.ps1`) needs a custom docfx: upstream lacks the `assemblyUids` / `assemblyUidOverride` options `docs/source/docfx.json` uses (dotnet/docfx#8966; the fix, dotnet/docfx#11090, is unreleased). `docs/docfx-version.json` pins a `docfx.zip` released from `MaceWindu/docfx` branch `custom/linq2db-assembly-uids` by URL + SHA-256 — how it is produced: `docs/README.md` → *How the docfx build is produced*. This step keeps that build synced with upstream `main` and its Roslyn at or above linq2db's. Drop the step once a released docfx ships `assemblyUids` (`docs/README.md` → *When can this go away*). Needs the `MaceWindu/docfx` clone ([`external-repos.md`](../../docs/release/external-repos.md)).
+The docs site (`docs/`, built by `docs/build.ps1`) needs a custom docfx: upstream lacks the `assemblyUids` / `assemblyUidOverride` options `docs/source/docfx.json` uses (dotnet/docfx#8966; the fix, dotnet/docfx#11090, is unreleased). `docs/docfx-version.json` pins a `docfx.zip` released from `MaceWindu/docfx` branch `custom/linq2db-full` by URL + SHA-256 — how it is produced: `docs/README.md` → *How the docfx build is produced*. This step keeps that build synced with upstream `main` and its Roslyn at or above linq2db's. Drop the step once a released docfx ships `assemblyUids` (`docs/README.md` → *When can this go away*). Needs the `MaceWindu/docfx` clone ([`external-repos.md`](../../docs/release/external-repos.md)).
 
 **docfx's Roslyn must be >= the `Microsoft.CodeAnalysis.CSharp` version `Source/CodeGenerators` is built against**, because docfx loads linq2db's projects and runs that source generator. When docfx's Roslyn is older, the generator refuses to load and the build fails in a way that does not name the real cause:
 
@@ -93,8 +93,8 @@ The generated half of the partial never exists, so metadata extraction yields no
 
 Action (every push and tag is to an external repo, user-confirmed):
 
-1. In the fork clone, `git fetch upstream` and merge `upstream/main` into `custom/linq2db-assembly-uids`. If upstream has nothing new and the Roslyn check passes, the step is done — record that and move on.
-2. After the merge, re-apply / bump the `RoslynVersion` of the published TFM: upstream pins its own Roslyn, so a merge can take docfx below linq2db's pin.
+1. In the fork clone, `git fetch upstream` and merge `upstream/main` into `custom/linq2db-full`. If upstream has nothing new and the Roslyn check passes, the step is done — record that and move on.
+2. After the merge, compare the `RoslynVersion` of the published TFM with linq2db's pin. The branch normally keeps upstream's value (5.12.0 for net11.0 as of 2026-12-07); raise it on the branch only when it is below linq2db's.
 3. Push the branch, then tag the head `linq2db-<yyyymmdd>-<sha7>` and push the tag. The tag runs the fork's `linq2db-build.yml`, which attaches `docfx.zip` and `docfx.zip.sha256` to a fork release of that tag. Record the fork run id.
 4. Queue the `docs/docfx-version.json` edit for step 5's batch: `tag`, `url` (`https://github.com/MaceWindu/docfx/releases/download/<tag>/docfx.zip`), `sha256`, `sourceCommit`. Transcribe `sha256` from the release's `docfx.zip.sha256` asset — never compute it from the zip you downloaded, or the pin only checks itself.
 5. After step 5's apply, run `./docs/build.ps1 -WarningsAsErrors` once with the new pin — a docs build, not the solution verification build this skill never runs; `/release-verify` step 4b repeats it over the cumulative prep state. A new warning from the upstream merge fails `docs.yml` on the next docs-touching PR and blocks the deploy at publish, so own it now.
