@@ -914,6 +914,10 @@ Code pages outside the .NET Core built-ins (UTF-*, ASCII, Latin-1 / 28591 — so
 
 In `from a in t from b in t.Where(…) from c in …`, the later sources keep their range-variable names as SQL aliases, but the first is rendered `t1` (it sits inside the transparent identifier). A test that asserts an alias by name — a non-ASCII or charset witness — puts a plain `first` in that position and its witnesses after it. (#6556 TO-45: `あ` in first position read as `t1` and the assertion failed for the wrong reason.)
 
+### Informix rejects `name`, `client` and `transition` as table aliases
+
+A range variable becomes a table alias, and Informix gets it unquoted ([#6501](https://github.com/linq2db/linq2db/issues/6501)). With one of these names the query fails there with `A syntax error has occurred`, and only the CI leg `Lin w_DB2InformixDuckDB` shows it. When the alias is not what the test is about, pick another name (`n`, `firstName` and `person` work) rather than gating Informix. (#6612: `LeftJoinKeptByStringCompare`, `from name in db.Person…`.)
+
 ### Integer division is not truncating everywhere
 
 Access renders a C# `int / int` as its floating `/`: `TruncateDivide` (`AccessSqlExpressionConvertVisitor.cs`) is used only by internal lowerings, so `7 / 5 * 3` reads 4.2 there. A raw `"{0} / {1}"` template on DuckDB returns `DOUBLE`, which then fails as a bitwise operand. When division semantics are not what the test is about, give it operands that divide exactly, or skip the inexact case in the generator (#6427: the precedence matrix's `ExactDivisionVisitor`).
