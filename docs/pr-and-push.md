@@ -187,6 +187,17 @@ git apply --3way own.patch                         # needs the index entries the
 
 Verify that the `^[+-]` lines of `git diff <parent-tip> <child-head>` and of `git diff --cached origin/master` are the same set (`Compare-Object` count 0) before committing. (#6532, 2026-12-03: 5 conflicted files after #6342 squash-merged; the patch applied cleanly and the 3-file delta was byte-identical.)
 
+**When the parent's final head and its squash have equal trees, merge that head first: fewer conflicts and no patch.** The child shares history with the parent's head but not with the squash, so git raises only the real conflicts. Check the trees with `git rev-parse <parent-final-head>^{tree} <squash-sha>^{tree}`, then:
+
+```
+git fetch origin refs/pull/<parent>/head:refs/remotes/pr/<parent>
+git merge pr/<parent>                              # resolve the real conflicts
+git merge -s ours <squash-sha>                     # lossless: HEAD already holds that tree
+git merge origin/master                            # whatever landed after the squash
+```
+
+Verify with the same `^[+-]` line comparison, and push without force. (#6299, 2026-12-07: 3 conflicted files, all line unions, against 7 from merging `origin/master` directly; the 4277 changed lines were identical.)
+
 **When a linear rebase is wanted anyway, build the expected tree first and check the result against it.** Merge the parent's final head into the child, then compute the expected result without touching the tree: `git merge-tree --write-tree --merge-base <parent-final-head> origin/master <child>`. Then `git rebase --onto origin/master <parent-final-head>`. At each stop, keep the HEAD side and re-apply only the commit's own intent. Take `--ours` / `--theirs` only where master already carries the change: it takes the whole file, and the other side's clean hunks go with it. Finish with `git diff HEAD <expected-tree>`. Fold each residual into the commit it belongs to with `git commit --fixup=<sha>` and `git -c sequence.editor=true rebase -i --autosquash origin/master` (non-interactive: the no-op sequence editor accepts the todo list as generated; works from both the Bash and PowerShell tools, unlike an inline `GIT_SEQUENCE_EDITOR=` prefix). Expect commits whose change master already has to drop out. Drop `PublicAPI.Unshipped.txt` lines that master already lists in `PublicAPI.Shipped.txt` rather than restoring them. A script that resolves conflicts as a line union must keep the file's BOM and CRLF. (#5969, 2026-11-15: 20 commits through 14 merges, 7 stops. 3 commits dropped out, and the final tree equalled the expected one except for 11 `Unshipped` lines already in `Shipped`.)
 
 **Orphaned baselines in an otherwise-valid baselines PR are not an action item — stale *keys* are.** The two read alike and pull opposite ways. A branch carries files for an old test name as orphans; `baselines-reviewer` misclassifies them as `new_correct`, so cross-check against the head's `DisableBaseline` usage yourself. **Over-baselining is not a problem and needs no cleanup** — the release flow resets `linq2db.baselines` to the documented anchor commit so CI regenerates clean baselines on the release PR. Never propose closing a baselines PR or deleting its branch *to tidy orphans*, and never make orphans a review finding. (#5732) The close+delete-branch action above is for a PR whose keys no longer describe the branch; reaching for `close-stale-baselines.ps1` is the documented route — don't hand-roll `gh pr comment` + `gh pr close --delete-branch`. (#5708)
