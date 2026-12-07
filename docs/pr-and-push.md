@@ -107,6 +107,10 @@ house style rather than an exception is visible in history — #5880 merged with
 only a `DISMISSED` one. (Surfaced merging all seven 6.5.0 PRs: three were `APPROVED` and would each have
 lost it on sync; the other four had no review at all.)
 
+**A conflict-free `gh pr update-branch` can keep the approval**: GitHub moves it to the new head.
+`reviewDecision` may read `REVIEW_REQUIRED` right after the sync, so re-read `mergeStateStatus` once CI is
+green and use `--admin` / `bypass_rules=true` only if it isn't `CLEAN`. (#6111, 2026-12-07.)
+
 ### Stale CHANGES_REQUESTED reviews after follow-up commits
 
 Despite branch protection's `dismiss_stale_reviews: true`, GitHub's auto-dismissal sometimes lags or doesn't fire on rebase-merges from a different actor. After pushing follow-up commits to address a `CHANGES_REQUESTED` review, check `gh pr view <n> --json reviewDecision`. If it still shows `CHANGES_REQUESTED`, the stale review must be dismissed manually before `gh pr merge --admin` will succeed (without it, the merge fails with `Repository rule violations found / 1 review requesting changes by reviewers with write access`).
