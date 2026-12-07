@@ -81,7 +81,7 @@ Areas with `(TBD on first read)` get their Tier-1 file lists filled in by `kb-ar
 
 ## Excluded paths (no area)
 
-These do not feed any area's scope:
+These do not feed any area's scope. **An exclusion applies only to a path no area glob matches** — `kb-map-areas.ps1` checks the areas first — so it cannot carve part of a subtree out of an area that owns it: narrow the area's globs instead. (2026-12-06: `docker/**` in TESTS-INFRA kept the 20 `docker/**/*.dll` in scope until the row listed only the script and Dockerfile globs.)
 
 - `bin/`, `obj/`, `.vs/`, `.idea/`, `TestResults/` — build outputs.
 - `Source/Logo/**` — image assets, not code.
@@ -103,6 +103,17 @@ These do not feed any area's scope:
    An area added after the initial build without these steps stays partial indefinitely (PROV-DUCKDB ran for months with only `INDEX.md` + `issues.md`).
 4. If the new row takes over paths another area or nobody owned, run a `delta` pass on each **affected existing** area for the moved files, so their INDEX.md stops claiming / starts covering them.
 5. `/kb-status` lists the area; an area folder whose code is **not** in this table is a stray (the 2026-05 build left 18 empty stubs named after keywords such as `SERIAL8` / `MAX`) — remove it with `git rm -r`.
+
+## Extending an existing area's globs
+
+`/kb-refresh` indexes only the paths a commit delta *changed*, so files that an edit to this table maps to an area for the first time are never read unless they happen to change later. After widening a row (or mapping previously unmatched paths):
+
+1. Map the whole tree twice with `kb-map-areas.ps1`, `"from": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"` (the empty tree), `"to": "HEAD"`: once with `"areasFile"` pointing at the committed version of this file (`git -C .claude show HEAD:docs/kb-areas.md` saved under `.build/.agents/`), once with the edited one and `"owned": true`. The paths `unmatched` before and owned after are the newly mapped set, per area. The second run's `unmatched` should be empty.
+2. Queue each area's newly mapped paths in `state/deferred-coverage.json` (`kb-state.ps1` `set-deferred-area`, reason "newly mapped to this area; never indexed").
+3. Run one `kb-architect` `coverage-fill` per area — parallel across areas, never within one. Tell it the files are **new to the area**, so `coverage_tier_2`'s denominator rises with the numerator; files that don't match the row's Tier-2 pattern are listed as supporting reads outside the ratio.
+4. Run `kb-issue-detector` over the same files with the reading pass required (`/kb-refresh` → *Make the detector's reading pass REQUIRED*), since no detector has seen them either.
+
+(2026-12-06: 83 paths across SCAFFOLD, BUILD, TESTS-INFRA and AGENTS-INFRA, unread until queued this way.)
 
 ## Renaming an area
 
