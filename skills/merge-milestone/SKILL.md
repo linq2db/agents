@@ -85,6 +85,12 @@ run's shape changes (a PR turns out to need review, a conflict needs a judgement
 
 Oldest first, so the longest-lived branches take the fewest re-syncs.
 
+**Before merging a PR that only gates a test, confirm the test still fails on current master.** Look for
+PRs merged since the gate's last CI run that touch the gated path or name the gated issue. If one of them
+fixed the test, close the gate PR instead: a gated test that passes is a failure, so the merge reddens that
+leg for every PR that syncs. After merging a fix, also drop the gates other open PRs add to the same test.
+(#6596 was merged three minutes after #6597 had fixed its test; #6613 reverted it.)
+
 **a. Sync.** `gh pr update-branch <n> --repo linq2db/linq2db`.
 
 - Success → step b.
