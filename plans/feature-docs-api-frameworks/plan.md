@@ -13,7 +13,7 @@ The API reference shows one target framework per package (net11.0), so a net462 
 
 - SC-1 A multi-targeted package's API page carries an `Applies to` line naming every framework it exists in, with net11.0 content as the default. → TO-1
 - SC-2 The site has one EF Core section, `api/linq2db.efcore/`, whose pages name EF Core 3.1 / 10 / 11 without frameworks; `toc.yml` has one EF Core entry. → TO-2
-- SC-3 Each of the 60 published `api/linq2db.efcore.{3,10,11}/*.html` content pages still resolves: it lands on the matching new page with that EF Core version picked and the member anchor kept. → TO-3, TO-4
+- SC-3 (withdrawn by A-4) Each of the 60 published `api/linq2db.efcore.{3,10,11}/*.html` content pages still resolves: it lands on the matching new page with that EF Core version picked and the member anchor kept. → TO-3, TO-4
 - SC-4 The navbar has the framework picker on the pages of every multi-framework package, and the EF Core picker on EF Core pages. → TO-5
 - SC-5 `docs/build.ps1 -WarningsAsErrors` passes on the `docs.yml` runner inside its 120-minute limit. → TO-6
 - SC-6 URLs of every API page outside the EF Core sections are unchanged, member anchors included. → TO-7
@@ -43,7 +43,7 @@ The API reference shows one target framework per package (net11.0), so a net462 
 - **why this:** the metadata entries were already measured on linq2db, with an earlier docfx build. The picker, the implementing-types option and the redirects were not part of that measurement; TO-3 to TO-8 cover them.
 - **failure mode of the choice:** `defaultFramework` still names a TFM, so dropping net11.0 gives a `TargetFrameworkNotFound` warning, which fails CI visibly.
 
-### D-2 — 60 static redirect stubs that pick the version
+### D-2 — 60 static redirect stubs that pick the version (withdrawn by A-4)
 
 - **chosen:** one stub per old page under `docs/source/redirects/api/linq2db.efcore.<n>/`, in the existing stub shape, to `../linq2db.efcore/<page>.html?ef-core=ef<n>`; the script also removes `linq2db_EntityFrameworkCore_EF<n>__` from the hash.
 - **rejected:** a `404.html` that rewrites the URL — it answers with HTTP 404, so search engines drop the page instead of following it, and it departs from the convention in `docs/README.md`.
@@ -62,8 +62,8 @@ The API reference shows one target framework per package (net11.0), so a net462 
 - E-1 `docs/source/docfx.json` — `metadata` — the framework options of D-1, one EF Core entry instead of three, and the two comments above the first entry that describe `assemblyUidOverride` and "one target framework per project"; the `assemblyUids` comment, which names `LinqToDB.Identity` as the only deliberate absentee, gains the EF Core assembly (D-3).
 - E-2 `docs/source/docfx.json` — `build` — `_enableApiAppliesToPicker`, `_disableApiAppliesToFrameworks`, `_enableApiImplementingTypes`; the redirects resource also takes `api/**/*.html`, with its comment.
 - E-3 `docs/source/toc.yml` — one entry "Linq To DB for Entity Framework Core" → `api/linq2db.efcore/`.
-- E-4 `docs/source/.gitignore` — `api` → `/api`, so `redirects/api` is tracked.
-- E-5 `docs/source/redirects/api/` — 60 stubs per D-2, generated once by a throwaway script.
+- E-4 (withdrawn) `docs/source/.gitignore` — `api` → `/api`, so `redirects/api` is tracked.
+- E-5 (withdrawn) `docs/source/redirects/api/` — 60 stubs per D-2, generated once by a throwaway script.
 - E-6 `docs/README.md` — the EF Core override paragraph, the redirects paragraph (version and anchor rewrite), and "When can this go away" (it now also needs `targetFrameworks`, `axes` and the template options released).
 - E-7 `Source/LinqToDB.Analyzers/LinqToDB.Analyzers.csproj` — A-1: the `TreatAsLocalProperty` attribute and its comment removed.
 - E-8 `Source/LinqToDB.Analyzers.CodeFixes/LinqToDB.Analyzers.CodeFixes.csproj` — A-1: same as E-7.
@@ -91,8 +91,8 @@ Run on the `docs-site` artifact of the PR's `docs.yml` run.
 
 - TO-1 `linq2db--LinqToDB.DataOptions.html` has `Applies to` with .NET 11 first (only `defaultFramework` puts it there; the project lists net462 first), then .NET 10, .NET Standard 2.0 and .NET Framework 4.6.2; the parent branch's artifact has no such line — providers: n/a — proof: red→green
 - TO-2 `api/linq2db.efcore/` has the 20 content pages, `api/linq2db.efcore.{3,10,11}` hold only stubs, and `LinqToDBForEFTools` names the three EF Core versions and no framework — providers: n/a — proof: red→green
-- TO-3 Script over the 60 content paths of the `linq2db.github.io` HEAD tree: the stub exists, its target is the old name minus the prefix, its query is the version of its own directory, the target file exists, and every member id of the old page minus the prefix is an id of the new page (ids that are gone are listed) — providers: n/a — proof: control (mutations, each must fail the script: a deleted stub, a stub pointing at another page, `ef10` under `linq2db.efcore.11/`)
-- TO-4 Headless browser, per EF Core version: an old URL with a real member anchor ends, after `window.docfx.ready`, on the new page with that version picked and the anchored element not under `[hidden]` — providers: n/a — proof: red→green
+- TO-3 (withdrawn by A-4) Script over the 60 content paths of the `linq2db.github.io` HEAD tree: the stub exists, its target is the old name minus the prefix, its query is the version of its own directory, the target file exists, and every member id of the old page minus the prefix is an id of the new page (ids that are gone are listed) — providers: n/a — proof: control (mutations, each must fail the script: a deleted stub, a stub pointing at another page, `ef10` under `linq2db.efcore.11/`)
+- TO-4 (withdrawn by A-4) Headless browser, per EF Core version: an old URL with a real member anchor ends, after `window.docfx.ready`, on the new page with that version picked and the anchored element not under `[hidden]` — providers: n/a — proof: red→green
 - TO-5 Headless browser screenshots of a `linq2db` page and an EF Core page (both pickers), at desktop and phone width, light and dark: the pickers show, open on click and do not break the navbar — providers: n/a — proof: red→green
 - TO-6 `docs.yml` "Build docs" passes with `-WarningsAsErrors`; record its duration beside the parent branch's — providers: n/a — proof: characterization
 - TO-7 Every `api/**/*.html` path of the parent branch's artifact outside `linq2db.efcore.*` exists in this one with all its member ids; the LINQPad and readme links of P7 resolve, anchor included; added paths (types other frameworks have) are listed — providers: n/a — proof: characterization
@@ -112,6 +112,8 @@ Run on the `docs-site` artifact of the PR's `docs.yml` run.
 - `api/linq2db.efcore.<n>/toc.html` and `toc.json` get no stub: they are fragments the old pages loaded, not pages anyone links to.
 - F# and WCF pages have no `Applies to` line and no picker: each entry documents a single framework (P3).
 - If TO-6 is red on memory or time, the fallback is fewer frameworks per entry (drop net10.0 first), as an amendment; `build.ps1` and `docs.yml` stay as they are.
+- The old `api/linq2db.efcore.{3,10,11}` URLs stop working and get no redirects: user decision 2026-12-07 (A-4).
+- No `test-all` run on this PR: user decision 2026-12-07, nothing here to test.
 
 ## P11 Amendments (M/L)
 
@@ -121,6 +123,8 @@ Run on the `docs-site` artifact of the PR's `docs.yml` run.
   re-derives: P3, P6 (E-10), P7, P8 (TO-10)
   class: all 87 variants on the 84 pages were listed; four `Binary` members differ only in what the type links to, the rest are real differences. No other hit.
 - A-3 (2026-12-07, sync) — merges `1c01327a3` (parent branch) and `ee29dc126` (master, after #6610 merged). Both were clean, the first brought #6596, #6597 and #6613 and the second nothing new in content; none touches a file P7 names, and the branch gates no test.
+- A-4 (2026-12-07, user's PR review) — the 60 redirect pages are removed (`e9abac0f5`): not worth the noise. `.gitignore` and the redirects resource in `docfx.json` are back to master's, and `docs/README.md` says API pages get no stubs.
+  re-derives: SC-3, D-2, E-2 (redirects part), E-4, E-5, E-6 (redirects paragraph), P7 (the `.gitignore` row), TO-2 (the old folders are gone, not stubs), TO-3, TO-4
 
 ## P12 Critic verdict (M/L)
 
@@ -135,3 +139,5 @@ Unverified until a build: new file names and anchors, the version pick end to en
 **Round 2 (2026-12-07, fable), A-1: `weak`.** The edits stand: they return both projects to their shape before #6265, and CodeGenerators has always built in that shape. Objections: the P7 search missed most ways to set the property (row rewritten), the knowledge-base hits were not listed (added), and nothing had been built without the attributes. TO-9 settles the last one in CI; no full local docs build, as the box is short on disk.
 
 **Round 3 (2026-12-07, fable), A-2 at `58f835260`: `weak`.** The rule stands: it hides no linq2db API, and the probe shows no inherited member lost. Objections, both folded in: the list of interfaces missed `_PropertyInfo` (P7, TO-10 and A-2 corrected from a count over the whole site), and TO-10 only checked that the other 24 blocks exist (it now compares them; the 60 pages with a COM interface are exactly the 60 whose block shows nothing else, so there is no mixed page). Left to TO-10: the rule with `assemblyUids` set and under `--warningsAsErrors`, which the probe did not cover.
+
+No critic round ran on A-4: it only removes files, by the user's decision.
