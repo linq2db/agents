@@ -1211,6 +1211,12 @@ A table handle keeps the mapping schema it was created under; `UseMappingSchema`
 
 Inputs measured not to separate are in [`dead-ends.md`](dead-ends.md) → *MAPPING: inputs that do not separate a handle's schema from the live one*.
 
+### A test that cancels a running command needs a query that blocks on the server
+
+A large result doesn't keep the command running. The server sends ahead into the socket buffers, and a cancel that arrives after the last row does nothing. Return enough rows to reach the client, then block: `SELECT * FROM generate_series(1,10000) UNION ALL SELECT 10001 FROM pg_sleep(20)`. Keep the sleep below the 30 s command timeout, so a lost cancel fails the test's own assertion.
+
+(#6632: `CancelCommandInterceptorAsyncTest` cancelled a 1,000,000-row `generate_series` at row 10 and failed now and then on CI. After a 2 s client stall, PostgreSQL 16 had already sent about 900,000 rows. A 100,000-row query finished before the cancel every time.)
+
 ### Remote-transport tests: cancel on a signal, and one configuration string per server target
 
 - **Cancel after the server reports the call started, never on a timer.** A `CancellationTokenSource(TimeSpan)` fires whether or not the call has left the client, and a remote client's first call on a connection can make a round trip of its own first (the Signal/R client fetches the hub's size limit). On a slow agent the cancellation then lands before anything is sent: the client-side assertion passes, the server never runs, and the test fails on its server-side wait with a message that reads like a regression. Wait on the scripted service's "started" signal, then call `Cancel()`.

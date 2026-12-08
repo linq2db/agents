@@ -23,7 +23,9 @@ process.stdin.on('end', () => {
         const data = JSON.parse(input || '{}');
         if (data.tool_name !== 'Bash' && data.tool_name !== 'PowerShell') return process.exit(0);
 
-        const cmd = String((data.tool_input || {}).command || '');
+        let cmd = String((data.tool_input || {}).command || '');
+        // A here-string body is text: an apostrophe in it would mispair the quotes below (#6632).
+        if (data.tool_name === 'PowerShell') cmd = cmd.replace(/@(['"])[ \t]*\r?\n[\s\S]*?\r?\n\1@/g, "''");
         if (!/\bfetch\b/.test(cmd)) return process.exit(0);
 
         // Neutralise separators inside quotes first, so a quoted refspec stays in its segment.
