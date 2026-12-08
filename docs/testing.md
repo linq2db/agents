@@ -920,6 +920,10 @@ In `from a in t from b in t.Where(…) from c in …`, the later sources keep th
 
 A range variable becomes a table alias, and Informix gets it unquoted ([#6501](https://github.com/linq2db/linq2db/issues/6501)). With one of these names the query fails there with `A syntax error has occurred`, and only the CI leg `Lin w_DB2InformixDuckDB` shows it. When the alias is not what the test is about, pick another name (`n`, `firstName` and `person` work) rather than gating Informix. (#6612: `LeftJoinKeptByStringCompare`, `from name in db.Person…`.)
 
+### `new DateTime(…)` inside a query runs on the server and fails on PostgreSQL 9.2 / 9.3
+
+linq2db translates the constructor (`make_timestamp` on PostgreSQL, which 9.2 and 9.3 don't have) even when every argument is a constant. Unless the constructor is what the test covers, put the value in a local variable outside the lambda. A run on a newer PostgreSQL only doesn't show the failure. (#5913)
+
 ### Integer division is not truncating everywhere
 
 Access renders a C# `int / int` as its floating `/`: `TruncateDivide` (`AccessSqlExpressionConvertVisitor.cs`) is used only by internal lowerings, so `7 / 5 * 3` reads 4.2 there. A raw `"{0} / {1}"` template on DuckDB returns `DOUBLE`, which then fails as a bitwise operand. When division semantics are not what the test is about, give it operands that divide exactly, or skip the inexact case in the generator (#6427: the precedence matrix's `ExactDivisionVisitor`).
@@ -1210,6 +1214,12 @@ A table handle keeps the mapping schema it was created under; `UseMappingSchema`
 - **A `CreateTempTable(…, setTable)` cell with `IEnumerable` items excludes remote contexts.** That overload fills the table by BulkCopy even for an empty list, which throws `ArgumentException: Data context must be of DataConnection or DataContext type` on `.LinqService`. Use `[DataSources(false)]`, or pass an `IQueryable` (INSERT … SELECT) to keep remote coverage. (#5951)
 
 Inputs measured not to separate are in [`dead-ends.md`](dead-ends.md) → *MAPPING: inputs that do not separate a handle's schema from the live one*.
+
+### A test that cancels a running command needs a query that blocks on the server
+
+A large result doesn't keep the command running. The server sends ahead into the socket buffers, and a cancel that arrives after the last row does nothing. Return enough rows to reach the client, then block: `SELECT * FROM generate_series(1,10000) UNION ALL SELECT 10001 FROM pg_sleep(20)`. Keep the sleep below the 30 s command timeout, so a lost cancel fails the test's own assertion.
+
+(#6632: `CancelCommandInterceptorAsyncTest` cancelled a 1,000,000-row `generate_series` at row 10 and failed now and then on CI. After a 2 s client stall, PostgreSQL 16 had already sent about 900,000 rows. A 100,000-row query finished before the cancel every time.)
 
 ### Remote-transport tests: cancel on a signal, and one configuration string per server target
 
