@@ -127,7 +127,7 @@ gh api -X PUT repos/linq2db/linq2db/pulls/<n>/merge-async -f sha=<head-sha> -f m
 gh api repos/linq2db/linq2db/pulls/<n>/merge-async/<uuid>
 ```
 
-`bypass_rules=true` is the `--admin` equivalent; `status: merged` carries the merge commit sha. GitHub then
+`bypass_rules=true` is the `--admin` equivalent; drop it when `mergeStateStatus` is `CLEAN`. `status: merged` carries the merge commit sha. GitHub then
 retargets the stacked child to `master` and deletes the parent branch, which makes a merge-style child
 `CONFLICTING` — sync it per [`pr-and-push.md`](../../docs/pr-and-push.md) → *A branch cut from another open
 branch goes `CONFLICTING`…*. (#5673, 2026-11-06.)
@@ -142,6 +142,11 @@ gh pr merge <b> --repo linq2db/linq2db.baselines --squash
 A baselines PR can sit in a GitHub stack too and refuse `gh pr merge` with the same *"part of a stack"* error.
 Use the `merge-async` recipe from step c against `repos/linq2db/linq2db.baselines`, without
 `bypass_rules` — it isn't needed there. (#6194 / baselines #2269, 2026-11-10.)
+
+**A baselines PR that reads `CONFLICTING` is rebased, not closed.** Run
+`pwsh -NoProfile -File .claude/scripts/rebase-baselines-branch.ps1 -Pr <n> -DryRun`, where `<n>` is the linq2db PR. Check
+that the conflicting files are ones master updated after the PR's last test run, then run it without `-DryRun` and
+merge. (#6133 / baselines #2350, 2026-12-08: one file conflicted, next to 1,389 new ones.)
 
 Then move to the next PR. Report each PR's outcome as it completes rather than saving a summary for the
 end — the run is long and the user needs to see it progressing.
