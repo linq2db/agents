@@ -113,6 +113,8 @@ Measurement instrument for the `probe` rows: a temporary `Probe6531` hook (remov
 - E-9 `Tests/Linq/Update/UpdateFromTests.Row.cs:UpdateWithOutputFromScalarSettersSharingSubquery` — the OUTPUT clause reads a column of the coalesced pair's sub-query.
 - E-10 `Tests/Linq/Update/UpdateFromTests.Row.cs:UpdateFromSubqueryRowCorrelatedValues` — `[IncludeDataSources(true, …)]`: the existing row-lift test also runs over `.LinqService` (its provider list unchanged).
 - E-11 `Tests/Linq/Update/UpdateFromTests.Row.cs:UpdateFromSubqueryRowShouldRemainSimple2` — the same for this Oracle 12+ row-lift test.
+- E-12 `Source/LinqToDB/Internal/SqlProvider/BasicSqlOptimizer.cs:FlattenRowConstructors` — the split sub-query is no longer re-attached to the UPDATE's FROM as an OUTER APPLY (A-1).
+- E-13 `Tests/Linq/Update/UpdateFromTests.Row.cs:UpdateFromSubqueryRowWithSecondSource` — regression test of A-1.
 
 ## P7 Impact map (M/L)
 
@@ -185,7 +187,9 @@ Rows up to G-09 describe the working tree on `e66e836ab5` (2026-11-30), committe
 
 ## P11 Amendments (M/L)
 
-_None._ The plan is not approved yet; every revision so far was made to the draft before approval (critic rounds 1–2 and the G-09 review, recorded in P12 and P9). Draft revision after PR #6553 opened, at the user's request: E-9's Firebird 5 exclusion became `[ActiveIssue(6554)]` (L-8, TO-8); no source edit-point changed.
+- A-1 (2026-12-08, review finding MIN002, commit `cfecd00771` pushed by the reviewer) — E-12, E-13. Each split setter owns a copy of the sub-query, so nothing read the re-attached one; when the optimizer kept it and it read the target, PostgreSQL 9.3 (`42P10`) and DuckDB (`Referenced table … not found`) rejected the statement, and the 9.2 / 9.3 dialects on PostgreSQL 16 regressed from master. E-13 is red on PostgreSQL.9.3 and DuckDB without E-12, green with it (direct and remote). Row-setter tests of `UpdateFromTests` and `SqlRowTests.UpdateRow*`: 0 failed on SQLite.MS, DuckDB, PostgreSQL.9.3/16, Oracle.23.Managed, DB2, Firebird.2.5/5, SapHana.Odbc; Informix.DB2 6 failed on the undecodable local driver message only; Sybase not run. The author's commits `72dd221d98` and `331eece939` are described in the PR body, not here.
+
+Before A-1: the plan is not approved yet; every revision so far was made to the draft before approval (critic rounds 1–2 and the G-09 review, recorded in P12 and P9). Draft revision after PR #6553 opened, at the user's request: E-9's Firebird 5 exclusion became `[ActiveIssue(6554)]` (L-8, TO-8); no source edit-point changed.
 
 ## P12 Critic verdict (M/L)
 
