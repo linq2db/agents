@@ -137,6 +137,10 @@ Split the work: build the payload first (GET, transform, `Set-Content` to `.buil
 
 Single-statement `gh` writes (`gh api -X PATCH …`, `gh issue comment/close/edit`, `gh label create/edit/delete`) go through fine — the deny is specific to multi-statement writes to another user's content. Prefer one `gh` call per invocation either way. Note `gh` has been observed **missing from the Bash tool's PATH** in some sessions (`gh: command not found` on every call) while working normally through the PowerShell tool, so verify before relying on the Bash form.
 
+### A PowerShell command refused because of text inside a string
+
+"Claude Code couldn't fully check this command against your permission rules" means nothing ran. The check reads text that looks like a PowerShell type, quoted text included: a Markdown link whose label starts with `#` and a number, or words such as `class`, `enum`, `configuration`. The same command gets the same answer again. Write such text with the `Write` / `Edit` tool and keep the PowerShell call for the rest. (#6633: a memory-index edit whose replacement text was a Markdown link.)
+
 ### Launch any long run detached, with a hidden window
 
 The Bash tool caps at 600 000 ms (10 min) and **kills** whatever is still running — it took out a full DB2 leg at ~26 min and a capped-cache sweep at ~19 min on #5614, losing both results. Scope is any long `dotnet` invocation, **builds included**: a cold `Tests/Linq/Tests.csproj` build crosses 10 minutes under memory pressure and dies identically. The window must also be hidden — maintainer: *"when run tests, use hidden window, don't make it a visible process"*.

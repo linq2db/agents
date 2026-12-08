@@ -250,3 +250,6 @@ foreach ($mu in $mutations) {
 }
 
 Write-JsonOutput ([ordered]@{ ok = $ok; restored = $restored; runs = $runs })
+
+# Without it the exit code is the last test run's, and that run is red whenever its mutation was caught.
+exit ($ok ? 0 : 1)
