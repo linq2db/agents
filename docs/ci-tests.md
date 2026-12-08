@@ -247,6 +247,8 @@ then `gh run view <id> --repo linq2db/linq2db --json jobs` for the per-leg verdi
 
 Every PR comment — Azure Pipelines' own status reply included — starts a `tests (comment)` run titled `tests #<n>` (#6485); non-`/azp` ones end `skipped`. To find the run a trigger started, take the first `tests #<n>` run created at or after the comment's `created_at`, not the newest.
 
+**A run lost to a GitHub Actions outage stays `queued` with zero jobs, and the push may have no `build` run at all.** Check `actions/runs/<id>/jobs` (empty hours after creation) and `actions/runs?head_sha=<head>` (empty). Don't wait for it: sync if behind and trigger again. (#6282: run 47900332525 was still queued with no jobs five hours later; another run 12 minutes before it ended in `startup_failure`.)
+
 **Per-test failures come out of a different place on each system.** A GitHub leg's last step runs `Build/CI/report-trx.ps1`, which prints a `#### Failed (N)` block and one line per failure carrying the test, its provider and the message — the reliable extraction point, and one `Grep` away:
 
 ```
