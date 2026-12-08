@@ -111,6 +111,11 @@ completion notification — do not poll its output file. Exit 0 = green, 1 = non
 4 = a fork PR's workflow run awaits maintainer approval — approving runs the fork's code on CI, so ask the
 user before approving the printed run id, then re-arm.
 
+`wait-pr-checks.ps1` doesn't watch the one required check, Azure's `build`. Take its build id from
+`gh pr checks <n> --repo linq2db/linq2db --required`, then run `.claude/scripts/azp-wait.ps1 -BuildId <id>` with
+`run_in_background`. Never loop on `gh pr checks`. (#6282, 2026-12-08: a hand-rolled loop read a GitHub API
+timeout as "finished".)
+
 On non-green, read the failure before touching anything:
 `gh run view --repo linq2db/linq2db --job <job-id> --log-failed`, with the job id from the check's
 `detailsUrl`. Fix, verify locally, push, re-gate. Cap re-attempts per
