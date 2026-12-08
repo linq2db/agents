@@ -920,6 +920,10 @@ In `from a in t from b in t.Where(…) from c in …`, the later sources keep th
 
 A range variable becomes a table alias, and Informix gets it unquoted ([#6501](https://github.com/linq2db/linq2db/issues/6501)). With one of these names the query fails there with `A syntax error has occurred`, and only the CI leg `Lin w_DB2InformixDuckDB` shows it. When the alias is not what the test is about, pick another name (`n`, `firstName` and `person` work) rather than gating Informix. (#6612: `LeftJoinKeptByStringCompare`, `from name in db.Person…`.)
 
+### `new DateTime(…)` inside a query runs on the server and fails on PostgreSQL 9.2 / 9.3
+
+linq2db translates the constructor (`make_timestamp` on PostgreSQL, which 9.2 and 9.3 don't have) even when every argument is a constant. Unless the constructor is what the test covers, put the value in a local variable outside the lambda. A run on a newer PostgreSQL only doesn't show the failure. (#5913)
+
 ### Integer division is not truncating everywhere
 
 Access renders a C# `int / int` as its floating `/`: `TruncateDivide` (`AccessSqlExpressionConvertVisitor.cs`) is used only by internal lowerings, so `7 / 5 * 3` reads 4.2 there. A raw `"{0} / {1}"` template on DuckDB returns `DOUBLE`, which then fails as a bitwise operand. When division semantics are not what the test is about, give it operands that divide exactly, or skip the inexact case in the generator (#6427: the precedence matrix's `ExactDivisionVisitor`).
