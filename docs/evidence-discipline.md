@@ -57,6 +57,8 @@ a single paragraph.
 
 (#6427 TO-5: five workaround removals were proven in one build, one red per covering test.)
 
+**Compile a new probe in one worktree before queueing its master control.** A probe with a typo fails in both trees, and each failed run waits for its own place in the build queue. Start the control, with the same file, once the first tree compiles. In a probe's expression trees, pass `string.Join` an array: with separate arguments C# picks the `ReadOnlySpan` overload, which is CS8640 / CS9226. (#6581 round 3: three builds lost to probe typos, one of them the control.)
+
 **A master control that returns no rows on SQLite.MS is not yet "the C# answer" — read its SQL and parameter types first.** Microsoft.Data.Sqlite binds a `System.Char` parameter as its integer code, so a `DECLARE @x Char` holding `'F'` never equals a stored `'F'`, and a wrong compare reads as a correct empty result. Check one more provider before characterising master. (#6277: master's typed `p.Gender.Equals(apiLocal)` returned 0 rows on SQLite.MS, threw `InvalidCastException` on PostgreSQL.18 and matched a row on ClickHouse.Driver — the same `@api = 'F'` in all three.)
 
 **On a branch with several stacked fixes to one mechanism, a master control can fail for a reason unrelated to the change under test.** When master lacks an earlier fix the probe's shape also needs, its red says nothing about the change you are measuring. Run the control on the commit just before that change, and read master only for the "pre-existing?" question. (#5969 round 4: master failed every `~x`-under-`BOR` probe because it has no `BOR` arm at all; the parent of the `~x` fix, `bcefe37bb`, was the control that measured the fix.)
