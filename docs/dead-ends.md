@@ -676,3 +676,11 @@ Checks 1-2 made self-reading shapes linear, but cross-referencing columns stayed
 **Failed because:** (1) `InitQuery` pushes for every CTE body, so #6279 chains inside `.AsCte()` stayed 2^n (299 MB at depth 16). (2) It matches only the pushed CTE reference itself, not a member over it; all 4 stale answers in `CteTests.RecursiveTest` remained. (3) An operand combining a CTE field with another column (`ct.ChildID + g.GrandChildID`) answers with the other column while the field is unresolved, so the stale answer is not `[null/null]` (8 divergences); and widened-column chains (`(double)p.ID + 1.0 + …`) went 2^n (211 MB). (4) `QueryVisitor` `Find` does not descend into column references, so it would need a second copy of `GetColumnDescriptorCore`'s walk (set aside on reading, not run).
 
 **Don't re-attempt:** gating stores by phase or by the answer. Version the state instead: `CteContext.RegisterField` bumps `ExpressionBuilder.DescriptorStateVersion`, and the version is part of `ProbeCacheKey` (`a3939e302`). Verify any change with a shadow that re-probes every hit and compares by reference, run over `CteTests` / `CteMaterializedTests` plus a fixture where a CTE join-key field meets another column. (#6584, 2026-12-05)
+
+## EXPR-TRANS: telling a reference to a grouping from a projection over it by type or by aggregation root
+
+**Tried:** `BuildAggregationRoot(ref)` resolving to the `GroupByContext`, plus `ref.Type == GroupByContext.ElementType` (`ReadGroupingDirectly`, `c315305ad`).
+
+**Failed because:** `SelectContext` answers the aggregation root with its `InnerContext` whatever its body returns, and `GroupByContext.ElementType` is the result selector's type for `GroupBy(key, resultSelector)`. A result-selector row, or another grouping of the same type, passed the check: wrong sums, `SUM(!!!)` and wrong keys, where master was correct.
+
+**Don't re-attempt:** a type check. Resolve with `BuildPurpose.Traverse`, which follows what each projection returns, and step through `PassThroughContext` (`DistinctContext` stops a traversal). (#6343, `cedbf3416`)

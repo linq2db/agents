@@ -194,3 +194,4 @@ Minor differences that are routine and should not be called out:
 - Paging: `TOP` (SqlServer, Sybase), `LIMIT/OFFSET` (PostgreSQL, MySQL, SQLite), `ROWNUM`/`FETCH FIRST N ROWS` (Oracle), etc.
 - String literals: `N'...'` (SqlServer nchar) vs `'...'`.
 - Boolean rendering: `1`/`0` vs `true`/`false`.
+- Combined batches: `-- Command N` blocks where the batch runs through `DbBatch` (PostgreSQL, `SqlServer.*.MS`), one `;`-joined block elsewhere (`SqlServer.*` on System.Data.SqlClient, SQLite). `SqlServer.CS.MS` is joined too: its sequential-access test interceptor turns `DbBatch` off (`CanRunDbBatch`). (#6299)
