@@ -46,10 +46,10 @@ Measured 2026-12-08 on master `4fa370ea3`, net11.0 Testing, SQLite.MS: a 10 s sl
 
 ## P6 Edit-points
 
-- E-1 `Tests/Base/Parallelization/ResourceLaneDispatcher.cs:ResourceLaneDispatcher` — constructor takes the active tests; count, signal, bounded wait; the Ungated comment's "running it concurrently is safe" corrected.
+- E-1 `Tests/Base/Parallelization/ResourceLaneDispatcher.cs:ResourceLaneDispatcher` — constructor takes the active tests; count, signal, bounded wait; the Ungated comment's "running it concurrently is safe" corrected; `IsPendingUngated` (A-2).
 - E-2 `Tests/Base/Parallelization/ResourceLaneDispatcherInstaller.cs:TryInstall` — passes `ActiveTests`.
 - E-3 `Tests/Base/Parallelization/LaneDisposition.cs:Ungated` — doc: exclusive items wait for it.
-- E-4 `Tests/Linq/Infrastructure/ParallelExecutionTests.cs:ParallelExecutionTests` — TO-1, TO-3 … TO-6. Harness: a private dispatcher with a stub strategy and a recording `IParallelDiagnostics`; work items are a `WorkItem` subclass running a delegate, with a fresh `TestExecutionContext` (null listener, so no phantom results), dispatched from a thread the test owns, because `_gateHeld` is static and set on the test's own thread.
+- E-4 `Tests/Linq/Infrastructure/ParallelExecutionTests.cs:ParallelExecutionTests` — TO-1, TO-3 … TO-6; TO-7 in `CreateDatabaseTestIsClassifiedUngated` (A-2). Harness: a private dispatcher with a stub strategy and a recording `IParallelDiagnostics`; work items are a `WorkItem` subclass running a delegate, with a fresh `TestExecutionContext` (null listener, so no phantom results), dispatched from a thread the test owns, because `_gateHeld` is static and set on the test's own thread.
 
 ## P7 Impact map (M/L)
 
@@ -69,6 +69,7 @@ Measured 2026-12-08 on master `4fa370ea3`, net11.0 Testing, SQLite.MS: a 10 s sl
 - TO-4 `ExclusiveItemDoesNotWaitWithoutUngatedItems`: no wait is logged for a null list, a list without ungated tests, and an ungated test with the `[NonParallelizable]` mark on itself, its parent or its grandparent. — providers: none — proof: control (mutations: count every active test; drop the ancestor check; check the leaf only)
 - TO-5 `ExclusiveItemsStopWaitingAfterTimeout`: with a 100 ms limit and a listed ungated test that is never dispatched, two exclusive items complete and exactly one wait is logged. — providers: none — proof: control (mutations: infinite wait; wait again per item)
 - TO-6 `CancelRunReleasesWaitingExclusiveItem`: with an infinite limit and a listed ungated test that is never dispatched, `CancelRun` lets the waiting exclusive item complete. — providers: none — proof: control (mutation: no release in `CancelRun`)
+- TO-7 `CreateDatabaseTestIsClassifiedUngated` (A-2): under the installed dispatcher, the running ungated test is still pending in it. — providers: every `CreateDatabaseSources` provider — proof: control (mutation: `TryInstall` passes no active tests)
 
 ## P9 Verification gates
 
@@ -79,11 +80,13 @@ Measured 2026-12-08 on master `4fa370ea3`, net11.0 Testing, SQLite.MS: a 10 s sl
   - TO-4 `ExclusiveItemDoesNotWaitWithoutUngatedItems`: red under `count-every-test` (1 case), `no-ancestor-check` (3 cases) and `leaf-only-check` (2 cases).
   - TO-5 `ExclusiveItemsStopWaitingAfterTimeout`: red under `infinite-wait` and `wait-per-item`.
   - TO-6 `CancelRunReleasesWaitingExclusiveItem`: red under `no-cancel-release`.
+  - TO-7 (A-2), 2026-12-09, net11.0 Testing, SQLite.MS, `ParallelExecutionTests` + `CreateDatabase`: 16 passed / 0 failed / 1 skipped; red under `no-active-tests` (`CreateDatabaseTestIsClassifiedUngated("SQLite.MS")`: `IsPendingUngated` was false). After critic round 2, `ParallelExecutionTests` + `DefaultValueTests` + `CreateDatabase`, SQLite.MS: net11.0 Testing and net462 Debug each 23 passed / 0 failed / 1 skipped.
+  - `test-diff-sweep.ps1` at `9e1c399ef`: 0 hits in every category.
   - `test-diff-sweep.ps1` at `9f5876ede`: chains 0, nestedChains 0, narrowedSets 0, narrowedWithoutReason 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 0, continuationChains 0, oneLineQueries 0, dbLessFixtures 0.
 - G-02: blocked — CI #6633: the change emits no SQL, so a baselines PR with changed files is a finding.
 - G-06: pass — the diff is the 4 files of E-1 … E-4.
 - G-07: pass — nothing under `Tests/Tests.Playground`; the `IntNullable` and `TestsInitialization` probes were reverted before the commit.
-- G-09: pass — `code-reviewer` on `fable` read `0c7370a3c` (2026-12-08, covers: none): no correctness defect, 2 MIN, 1 SUG, 1 NIT. `9f5876ede` fixes MIN001 (probe output in the run log), MIN002 (`Classify` called for exclusive tests) and NIT001 (comments without the time bound); SUG001 is in P10.
+- G-09: pass — `code-reviewer` on `fable` read `0c7370a3c` (2026-12-08, covers: none): no correctness defect, 2 MIN, 1 SUG, 1 NIT. `9f5876ede` fixes MIN001 (probe output in the run log), MIN002 (`Classify` called for exclusive tests) and NIT001 (comments without the time bound); SUG001 is in P10. Round 1 of `/review-pr` (2026-12-09, `9e1c399ef`, covers: whole PR, `9f5876ede` delta flagged): no correctness defect; NIT001 (a third comment without the bound) and the wiring-coverage observation, both fixed in A-2.
 
 ## P10 Adjudicated (M/L)
 
@@ -91,7 +94,12 @@ Measured 2026-12-08 on master `4fa370ea3`, net11.0 Testing, SQLite.MS: a 10 s sl
 
 ## P11 Amendments (M/L)
 
-_None._
+- A-1 (2026-12-09, sync merge `9e1c399ef`) — master merged into the branch. In the files P6 and P7 name it changed nothing; in `Tests/Base` it changed only `SupportsDateTimeOffsetContextAttribute.cs`, which the dispatcher does not read. The branch gates on no `[ActiveIssue]`. No block changes.
+- A-2 (2026-12-09, review round 1 at `9e1c399ef`) — NIT001: the `Ungated` case comment in `Dispatch` said the exclusive lane starts "only after" the ungated items; it now states the time bound. Out-of-scope observation promoted: no committed test failed if `TryInstall` stopped passing `ActiveTests`. E-1 adds `ResourceLaneDispatcher.IsPendingUngated(testId)`; E-4 extends `CreateDatabaseTestIsClassifiedUngated` with TO-7. `TestContext.CurrentContext.ActiveTests` is null inside a test body (measured), so the check uses the running ungated test's own id rather than a count of the run's `CreateDatabase` cases.
+  - re-derives: P7 (new public member; only caller `ParallelExecutionTests`, searched `IsPendingUngated` over `Tests/`), P8 TO-7, P9 G-01.
+  - class: searched `only after|starts? after|after every|waits? for` over `Tests/Base/Parallelization/*.cs`, `ParallelExecutionTests.cs`, `TestsInitialization.cs` (pattern widened after critic round 2) — `LaneDisposition.cs:30` and `ResourceLaneDispatcher.cs:71`, `:218` state the bound; `:33` (the write lock waiting for resource lanes) and `:305` (the shutdown timeout) are other waits. The `IsPendingUngated` summary describes the list, which keeps a test after the lane stops waiting (timeout, cancel).
+  - TO-7 asserts the installed dispatcher's type when `TestBase.ParallelExecutionEnabled` is set (critic round 2), so a context that stops carrying it fails instead of skipping. A non-parallel run has no dispatcher to wire and checks nothing.
+  - conventions: `testing.md` *Test layout* read; TO-7 extends the existing fixture test, no new fixture. `test-diff-sweep.ps1 -IncludeWorkingTree` on the worktree: 1 `chains` hit (the new assertion), split onto three lines; final run: chains 0, nestedChains 0, narrowedSets 0, narrowedWithoutReason 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 0, continuationChains 0, oneLineQueries 0, dbLessFixtures 0.
 
 ## P12 Critic verdict (M/L)
 
@@ -101,3 +109,8 @@ _None._
 - Deadlock walk by the critic: none found. Searched the dispatcher, the lane strategy, the latch, `TestBase` setup / teardown, and decompiled NUnit 5.0.0 `CompositeWorkItem`, `WorkItem`, `ParallelWorkItemDispatcher`, `WorkItemBuilder`.
 - not re-attacked: `0c7370a3c` (the implementation) and `9f5876ede` (the review fixes); G-09 is the diff's independent read.
 - Not re-attacked: the rewritten TO-2 … TO-6, the E-4 harness and D-1's revised wording.
+
+**Round 2 — weak** — `plan-critic` on `fable`, 2026-12-09, A-1 and A-2 over `9e1c399ef` plus the uncommitted A-2 change.
+
+- Mechanism holds: no spurious-failure path found (the only removal from the pending list is the ungated lane's `afterItem`; timeout, `CancelRun`, `Shutdown` and the inline routes never remove an id); A-1's "no block changes" holds.
+- Accepted and folded into A-2: the `class:` pattern missed "waits for them" (`:71`) and the new `IsPendingUngated` summary overstated the wait; TO-7 skipped silently when the context lacked the dispatcher; TO-7 not run on net462.
