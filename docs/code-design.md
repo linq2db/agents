@@ -69,6 +69,16 @@ Distinguish a shadow from a **cooperative chain**, which is intended and must no
 
 Measured 2026-09-14 at `7577b4bfb`: exactly one shadow in the common table (`Expressions.cs:493-661`) — `Math.Pow` (`:626` → `Sql.Power`) makes `MathMemberTranslatorBase.cs:103` dead, so `Math.Pow` translates via the `Sql.Power` registration at `:104` while `Math.Abs` goes through the registry directly. The `string`, `ConvertTo`, `Parse` and `ToString` regions are disjoint from their translators. The **12 provider-specific `MapMember` sections** (`Expressions.cs:670-1001`) have *not* been swept for the same overlap.
 
+### Classify a call by its translation, never by its attributes
+
+Whether a call is a window function, an aggregate, server-side only or anything else is decided by its **translation**, not by its declaration. A member translator — a `*MemberTranslatorBase` registration and its per-provider overrides, e.g. each provider's `WindowFunctionsMemberTranslator` — may turn a call into any SQL (a window function, an aggregate, a subquery, a plain expression) or decline it, and the answer can differ by provider and by argument. Translated members carry no `[Sql.Expression]` / `[Sql.Extension]` attribute, or one that no longer describes them: attributes are being retired (see above).
+
+So builder logic that needs to know what a call *is* translates it and inspects the SQL: `QueryHelper.IsWindowFunction`, `QueryHelper.ContainsAggregationOrWindowFunction`, the `SqlFlags` of the placeholder's `Sql`. **Never classify a call by `GetExpressionAttribute(...)`** (`IsWindowFunction`, `IsAggregate`, `PreferServerSide`, `ServerSideOnly`) **or by the method's declaring type** (`typeof(WindowFunctionBuilder)`, `Sql.Ext`). The existing attribute reads in `ExpressionBuildVisitor` (`ConvertExtension`, `MappedFunctionAllowsClientCalculation`), `ExpressionBuilder.QueryBuilder` and `ExpressionTreeOptimizationContext` translate attribute-mapped members or make older client/server decisions; don't extend them to new decisions.
+
+A translation made only to inspect its result runs inside `Builder.CreateSnapshot()` and is `Accept()`ed only when the result is kept. A dropped translation that is not rolled back stays in the build cache, and a later caller reads SQL for a call it would have left on the client.
+
+(#6577 review round 2: #6512 recognised window calls by `WindowFunctionBuilder` / `IsWindowFunction` / `IsAggregate`; #6577's first gate translated whole members and dropped the results without a rollback, so a `bool.ToString()` after a `Where` ran in SQL — BLK001.)
+
 ### `DbType` carries the column type and nothing else
 
 `ColumnAttribute.DbType` is emitted **verbatim** by `BasicSqlBuilder.BuildCreateTableStatement` in place of the built type, which makes it tempting to smuggle other column-definition syntax through it — an identity clause, a default, a constraint. That is **not supported**: the value must be the type alone. Anything else works only for as long as nothing else in the builder writes to the same slot, and silently produces unparseable DDL the moment something does.
