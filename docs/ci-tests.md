@@ -249,7 +249,7 @@ Every PR comment — Azure Pipelines' own status reply included — starts a `te
 
 **A run lost to a GitHub Actions outage stays `queued` with zero jobs, and the push may have no `build` run at all.** Check `actions/runs/<id>/jobs` (empty hours after creation) and `actions/runs?head_sha=<head>` (empty). Don't wait for it: sync if behind and trigger again. (#6282: run 47900332525 was still queued with no jobs five hours later; another run 12 minutes before it ended in `startup_failure`.)
 
-**Per-test failures come out of a different place on each system.** A GitHub leg's last step runs `Build/CI/report-trx.ps1`, which prints a `#### Failed (N)` block and one line per failure carrying the test, its provider and the message — the reliable extraction point, and one `Grep` away:
+**Per-test failures come out of a different place on each system.** A GitHub leg's last step runs `Build/CI/report-trx.ps1`, which prints a `#### Failed (N)` block and one line per failure carrying the test, its provider and the message — the reliable extraction point, and one `Grep` away **on the leg's log file** (`gh-run-logs.ps1`'s `jobs[].path`). A `Grep` with the `logsDir` folder as `path` finds nothing, because `.build/` is gitignored ([`windows-gotchas.md`](windows-gotchas.md)) (#5959, #6633):
 
 ```
 - `BulkCopyAutoOnlyRowByRow("SapHana.Odbc")` - [Failed] System.Data.Odbc.OdbcException : …
