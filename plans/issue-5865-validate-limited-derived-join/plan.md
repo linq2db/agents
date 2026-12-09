@@ -419,3 +419,39 @@ What the red leg also cost: its `Rebase test baselines branch` step is skipped o
 
 After C-1/C-2: `SQLite.MS` 19/19 and `Sybase.Managed` 20/20 over the six touched tests, each name
 confirmed `passed` in the detailed log rather than inferred from a green summary.
+
+## Review round 2 (2026-12-09, MaceWindu + igor-tkachev, relayed by the desktop CI monitor)
+
+Both reviews are agentic, and they contradict each other on one point — so every claim below was
+re-derived locally before acting on it. Three inline threads (MIN001 Shouldly, MAJ001 the
+`LoadWith(...).Take(n)` remap, MIN002 the `WhereTests` EXISTS comment) were already closed by
+`4eb5f7fd1f`; confirmed by `git blame` on the lines each names, then replied in-thread and resolved. Two
+points from the review *summaries* were still open:
+
+- **R-1 — the control's comment stated a provider fact that is false.**
+  `LimitedFormLoadWithReturnsAllDetails` said Sybase "handles correctly" the two-level
+  `FROM (SELECT DISTINCT ... (SELECT TOP n ...)) JOIN` shape. It does not: ASE does not keep that `TOP`
+  local either, so the detail preamble over-fetches, and the answer survives only because details of
+  parents that were never loaded are dropped on attach. Comment rewritten to say that. The suggested
+  *Sybase control test* stays declined, for the reason igor gave: it would pin the over-fetch, which is
+  not the behaviour this branch owns.
+- **R-2 — #5939's three `Select_KeyedQuery_*IsPerParent` fixtures: `AllSybase` removed on measurement.**
+  One review holds a per-parent limit inexpressible on a provider with neither APPLY nor window
+  functions — and Sybase does declare `IsWindowFunctionsSupported = false`, so that premise applies to
+  it; the other measured 10/10 passing with the exclusion removed. Settled by running it rather than by
+  picking a reviewer: with `AllSybase` dropped from the three `[DataSources]` parameters,
+  `EagerLoadingStrategyKeyedQueryTests` is 122/122 on `Sybase.Managed` and 126/126 on `SQLite.MS`, and
+  all ten Sybase cases appear as `passed` in the detailed log — `Select_KeyedQuery_DetailTakeIsPerParent`
+  under `Default`, `KeyedQuery` *and* `CteUnion`, both association fixtures direct and over
+  `LinqService`. The fixtures can disagree: each compares per-parent `Take(2)` content company by
+  company, so a limit escalated to the whole batch fails them. `AllNativeAccess` left in place — no
+  evidence either way there, and Access is outside this branch.
+
+Open question left by R-2, recorded rather than resolved: *what* shape ASE actually executes for a
+per-parent `Take` without APPLY or window functions was not traced. The un-gating rests on the
+measurement, not on a mechanism — so if these three fixtures ever regress on Sybase, start by dumping
+their SQL rather than assuming the gate was removed carelessly.
+
+Commit `5c6ab212`. The matrix in flight at the time (Azure 26956, GHA
+[48338688960](https://github.com/linq2db/linq2db/actions/runs/48338688960)) predates it, so `test-all`
+was re-triggered on the new head.
