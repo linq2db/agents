@@ -375,3 +375,47 @@ All three findings accepted and fixed on 2026-12-09; measured, not reasoned.
   chains, matching what master's own new tests in that file do.
 
 After the fixes: 370/370 on `Sybase.Managed` + `SQLite.MS`, both direct and `.LinqService`.
+
+## CI round 2 (2026-12-09, first full matrix over fix + un-gating + round-1 fixes)
+
+Azure `test-all` [26942](https://dev.azure.com/linq2db/linq2db/_build/results?buildId=26942) is green —
+258 710 passed, 0 failed — but proves only SQL Server and the CLI: its `Lin` job is an 8-second no-op now
+that the Linux providers run on GitHub Actions. **Read both halves; the Azure green alone would have
+reported this branch as clear.** The provider matrix is GHA run
+[48277087014](https://github.com/linq2db/linq2db/actions/runs/48277087014) (`tests #5900`), and it is red on
+1 leg of 26 with exactly 2 failures.
+
+- **C-1 — `JoinTests.SqlLinqCrossJoinSubQuery` (`Sybase.Managed`, `Sybase.Managed.LinqService`).** Not a
+  regression: the test carried `[ActiveIssue(5895, ErrorMessage = "Assert.That(resultList,
+  Has.Count.EqualTo(expectedList.Count))")]`, i.e. it was gated on *the silent truncation this branch
+  refuses*, with #5895's own measurement in `Details` ("returns 10 rows where 70 are due"). `D-2`'s
+  FROM-side rule turns that assertion failure into
+  `ErrorHelper.Sybase.Error_JoinToDerivedTableWithTakeInvalid`, so the gate's expected message stopped
+  matching. Converted to a declared refusal (`ThrowsForProvider`), keeping the measurement as a comment.
+  #5895 is #5865's sibling — same root, filed separately — and the PR now claims it: the refusal is the
+  only resolution ASE admits, since it has no window function to page with and clearing
+  `IsDerivedTableTakeSupported` stops the query translating at all (both facts measured in #5895 itself).
+- **C-2 — `Layout sweep` (`build` workflow, run
+  [48276351761](https://github.com/linq2db/linq2db/actions/runs/48276351761)) fails on `-FailOn
+  chains,regionBlocks`,** all hits on this branch's own added lines: two `#region` blocks
+  (`EagerLoadingTests`, `JoinToLimitedTests`) and seven one-line call chains. Plus two non-blocking
+  `issueNamedMembers` warnings on `Issue5865Master` / `Issue5865Detail`, which is testing.md's *Naming in
+  a feature fixture* rule. Fixed: regions removed (the region title folded into the comment so "FROM
+  side" survives), chains split one call per line, types renamed `ManyParentsMaster` /
+  `ManyParentsDetail`. The two limited FROM-side sources in `JoinToLimitedTests` are hoisted into locals
+  rather than split inside the `from` clause, which query syntax cannot indent sanely.
+  **Gate obligation added:** `test-diff-sweep.ps1 -IncludeWorkingTree` must read 0 on `chains`,
+  `regionBlocks` and `issueNamedMembers` before a push. It was never run on this branch — the sweep is an
+  author-side gate in definition-of-done.md, and CI is what caught it.
+
+Left alone deliberately: 37 `narrowedWithoutReason` warnings on the
+`[DataSources(TestProvName.AllNativeAccess)]` lines in `EagerLoadingStrategyKeyedQueryTests`. Those are
+the sites `A-5` un-gated — the diff only removed `AllSybase` from them. Master never carried a reason for
+the Access exclusion and the fixture has no note explaining it, so a reason line here would be invented
+rather than recorded. Non-blocking category.
+
+What the red leg also cost: its `Rebase test baselines branch` step is skipped on a failure, so run
+48277087014 produced no `baselines/pr_5900` update. Baselines need a green `test-all`.
+
+After C-1/C-2: `SQLite.MS` 19/19 and `Sybase.Managed` 20/20 over the six touched tests, each name
+confirmed `passed` in the detailed log rather than inferred from a green summary.
