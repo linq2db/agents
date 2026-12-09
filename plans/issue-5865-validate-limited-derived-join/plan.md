@@ -108,8 +108,15 @@ impossible. No narrowing to disclose.
 
 - **chosen:** three lines in `ExpressionBuilder.ResolveStrategy`, beside the existing
   `CteUnion → KeyedQuery` remap: if the strategy is `Default`, the provider sets the flag, and
-  `buildContext.SelectQuery.IsLimited`, use `KeyedQuery`. It carries parent keys instead of joining, so
-  the offending shape is never built.
+  `buildContext is FirstSingleBuilder.FirstSingleContext`, use `KeyedQuery`. It carries parent keys
+  instead of joining, so the offending shape is never built.
+- **narrowed in review from `buildContext.SelectQuery.IsLimited` to the element-operator context**
+  (`P12` R-1, `P11` A-6). `IsLimited` also caught `LoadWith(…).Take(n)`, which does **not** produce the
+  offending shape, and the keyed strategy writes the parent keys out as an N-way `UNION ALL` derived
+  table — so `Take(300)` exhausted ASE's procedure cache where the merge base returned every detail up
+  to `Take(1000)`. The discriminator is structural, not a heuristic: measured, `First()`/`Single()` build
+  a `FirstSingleContext` and `Take(n)` a `TakeSkipContext`. Preferred over the available alternative of
+  testing `TakeValue` for `SqlValue` vs `SqlParameter`, which holds only while `ParameterizeTakeSkip` is on.
 - **rejected: set `SelectQuery.DoNotRemove` on the cloned parent from the eager-load builder.** Implemented
   and then withdrawn on the user's steer — *"просто не давай схлопувати підзапити в потрібному місці"*. It
   pokes one AST node from the builder to steer an optimizer decision made elsewhere.
@@ -124,8 +131,10 @@ impossible. No narrowing to disclose.
   optimizer surgery, and `KeyedQuery` is measured working on Sybase (`U-5`).
 - **failure mode of the choice:** when `KeyedQuery` itself declines (`ComplexParentReference`), the chain
   falls back to `Default` and the query is refused rather than silently wrong. Observed once in the suite
-  (`Issue4596Test`, `U-7`). Also: every Sybase `LoadWith` + `Take`/`First` now takes `KeyedQuery`, whose
-  Sybase coverage is currently zero — see `P10`.
+  (`Issue4596Test`, `U-7`). And the keyed path is itself bounded on Sybase: with no `VALUES`, its key
+  table is an N-way `UNION ALL` whose SQL text grows with the key count, so an element-operator query is
+  safe (one key) but anything routed here with hundreds of keys would hit the procedure cache — which is
+  exactly why the remap is confined to the element operators.
 
 ### D-2 — Extend the validator rule to the `FROM` side, at depth 1 only
 
@@ -139,7 +148,9 @@ impossible. No narrowing to disclose.
 - **why this:** the flag's own doc says *"any JOIN to subquery which has TOP"* — "any" already claims
   both sides; the rule under-implemented its own contract.
 - **failure mode of the choice:** a query correct by accident — outer cardinality already ≤ the limit —
-  now throws. Measured: two tests, both `EXISTS`-shaped, where the row count cannot matter. See `P10`.
+  now throws. Two tests moved to a declared refusal; both are `EXISTS`-shaped, and review measured that
+  `EXISTS` is **not** invariant under this defect, so for those two the refusal is a correctness fix
+  rather than a cost. See `P10`.
 
 ### D-3 — Keep the optimizer untouched
 
@@ -217,6 +228,15 @@ impossible. No narrowing to disclose.
 - **TO-7** *(SC-5, characterization)* full `Sybase.Managed` suite before and after, diffed by test id.
 - **TO-8** *(new, characterization)* `EagerLoadingStrategyKeyedQueryTests` on Sybase, whose 37 blanket
   exclusions this branch removes because `D-1` makes Sybase depend on that strategy: **76/76 pass**.
+- **TO-9** *(new, red→green; review R-1)* `EagerLoadingTests.LimitedFormLoadWithManyParents` — 300 masters
+  × 2 details, `LoadWith(…).Take(300).ToList()`, asserting 300 masters and 600 details. The parent count
+  is the discriminating input: it must stay above ASE's procedure-cache threshold (~240 keys measured),
+  or the fixture passes under either strategy. **Mutation recorded:** restoring `IsLimited` in place of
+  the `FirstSingleContext` test reddens it with `AseException: There is not enough procedure cache to run
+  this procedure, trigger, or SQL batch` — the review's reported error verbatim — and the narrowed
+  condition returns it to green. Carries no `OrderBy`: that lands in the preamble's derived table, which
+  Sybase refuses under `Error_OrderBy_in_Derived` for its own, pre-existing reason, and the count
+  assertions need no ordering.
 
 ## P9 Verification gates
 
@@ -247,17 +267,22 @@ measurements on the way: validator alone 49 failed (37 new); after `D-4` 47; aft
 
 ## P10 Adjudicated (M/L)
 
-- **Two `EXISTS`-shaped queries now refuse where they returned correct data — but they never covered the
-  defect.** `Issue_SubQueryFilter1/2` put a `First()` subquery beside another `FROM` source; under
-  `EXISTS` only emptiness matters, and ASE's defect cannot empty a non-empty set. Measured rather than
-  reasoned, because `AssertQuery` skips the comparison entirely when both sides are empty
-  (`TestBase.AssertQuery.cs:465`) and a constant-`false` predicate would have made both tests vacuous:
-  `Patient` has **1** row (`PersonID = 2`), `Any(John)` is false, `Any(Tester)` is true, and both
-  queries return **1** row. So the comparison does run — the tests are not vacuous — but with a single
-  `Patient` row and an emptiness-only predicate, a correct and a TOP-mangled plan give the same answer.
-  Gating them therefore costs a real but narrow data check and **no** coverage of the shape, which
-  nothing covered. Accepted; narrowing the rule on an `EXISTS` context would add cross-cutting state and
-  diverge from the joined-side rule, which has been equally conservative since 2022.
+- **Refusing the two `EXISTS`-shaped queries is a correctness fix, and this entry previously said the
+  opposite.** `Issue_SubQueryFilter1/2` put a `First()` subquery beside another `FROM` source. The
+  earlier text argued the escalated `TOP` is harmless there because only emptiness matters and ASE
+  cannot empty a non-empty set — **refuted** in review (`P12` R-2) with a measured ASE counter-example:
+  with `P(1,2,3)` and `E(1,'A'),(2,'B'),(3,'B')`, `EXISTS(SELECT * FROM E e, (SELECT TOP 1 id FROM P) t
+  WHERE e.name='B' AND e.id=t.id)` returns **true** where the correct answer is **false**, because ASE
+  does not apply the `TOP` before the join predicate. So `EXISTS` is not invariant, the refusal is
+  required rather than merely conservative, and the "exempt `EXISTS` later" idea the old wording invited
+  would reintroduce wrong answers. The invariance claim was reasoned, never run — the failure mode
+  [`evidence-discipline.md`](../../docs/evidence-discipline.md) names for a rationale written for one's
+  own design choice.
+  What survives from the old entry is the coverage observation, which was measured: `AssertQuery` skips
+  its comparison when both sides are empty (`TestBase.AssertQuery.cs:465`), and here `Patient` has 1 row,
+  `Any(John)` is false, `Any(Tester)` is true and both queries return 1 row — so the tests did compare
+  real data, but with one `Patient` row a correct and a mangled plan give the same answer, so they never
+  covered the shape. `JoinToLimitedTests` does.
 - **The 37 `EagerLoadingStrategyKeyedQueryTests` Sybase exclusions are removed in this branch.** They
   sat beside `AllAccess` with no comment and had never been measured; with `D-1` making Sybase depend
   on the keyed strategy, zero coverage was not tenable. Measured 76/76 green (TO-8). Removed with one
@@ -290,11 +315,24 @@ measurements on the way: validator alone 49 failed (37 new); after `D-4` 47; aft
   table — is unreachable), but the asymmetry is now in one rule and should be raised in review.
 
 - **A-4** `E-7` added after the user pushed back on `P10`'s claim that the two `EXISTS` tests were
-  adequate coverage — *"тоді треба зробити тест чутливим"*. Those two cannot be made sensitive (the
-  defect is provably invariant under `EXISTS`), so the sensitivity was moved to two new fixtures over
+  adequate coverage — *"тоді треба зробити тест чутливим"*. Those two were thought unable to be made
+  sensitive, on an `EXISTS`-invariance argument review later refuted (`P12` R-2); either way the
+  sensitivity belonged on the shape itself, so it was moved to two new fixtures over
   the shape itself, each with a guard against the seed data drifting into an insensitive state.
 - **A-5** `E-8` added on the user's decision — *"якщо вони почали працювати, то так"* — after `U-5`
   measured the keyed strategy working on Sybase. `TO-8` is its verification.
+
+- **A-6** `D-1` narrowed from `IsLimited` to `FirstSingleBuilder.FirstSingleContext` in response to
+  review R-1, with `TO-9` as its guard. `E-1` is unchanged as an edit-point; the condition inside it is.
+- **A-7** `P10`'s `EXISTS` entry and `D-2`'s failure mode rewritten after review R-2 refuted the
+  invariance argument they rested on. The entry now reads the other way: the refusal is required.
+- **A-8** Two master merges landed on this branch while it waited for review (2026-12-07, 2026-12-09;
+  196 then 13 commits). The first had three conflicts, all in test files; resolution is in that merge
+  commit's message. Of note for a future reader: master narrowed the Access exclusion in
+  `EagerLoadingStrategyKeyedQueryTests` to `AllNativeAccess` and added four **new** tests there that
+  exclude Sybase themselves — those four are master's behaviour and were deliberately left alone
+  ([`AGENTS.md`](../../AGENTS.md) → stay in scope). Also: `LatestTargetFramework` is now `net11.0`, so
+  `-c Testing` no longer builds `net10.0`.
 
 ## P12 Critic verdict (M/L)
 
@@ -316,3 +354,24 @@ measurements on the way: validator alone 49 failed (37 new); after `D-4` 47; aft
 - **O-7 — `TO-1`/`TO-2` conflated engine-level and provider-level.** Accepted; obligations rewritten.
 - **O-8 — the dispatch premise was stale and a `ProbeLog` debug hook was in the tree.** Accepted; all
   instrumentation is removed and `git diff Source/` shows three files.
+
+## PR review round 1 (2026-10-10 / 2026-10-12, both agentic)
+
+All three findings accepted and fixed on 2026-12-09; measured, not reasoned.
+
+- **R-1 — MAJ001 (igor-tkachev):** `IsLimited` also caught `LoadWith(…).Take(n)`, routing a correct query
+  into the keyed strategy, whose Sybase key table is an N-way `UNION ALL`. Reported: `Take(300)` throws
+  on procedure cache where the merge base returned every detail up to `Take(1000)`. Reproduced here
+  verbatim by mutation. Fixed by `A-6`'s narrowing; guarded by `TO-9`. Of the two remedies the finding
+  offered, the element-operator restriction was taken rather than "let Default build and fall back",
+  because `Default`'s refusal arrives as a throw from `SelectManyBuilder`, not as the `null` the fallback
+  loop reads — so that route would need the dispatcher taught a new terminal transition as well.
+- **R-2 — MIN002 (igor-tkachev):** the `EXISTS`-invariance claim in the `WhereTests` comment is false,
+  shown with an ASE counter-example. Comment replaced with the finding's own suggestion; `P10` and `D-2`
+  rewritten (`A-7`). This is the one finding that made the branch's position *stronger*.
+- **R-3 — MIN001 (MaceWindu):** new value assertions used NUnit `Assert.That`; the repo standard is
+  Shouldly. Converted in `JoinToLimitedTests` (which also gained the `using`) and in the two
+  `EagerLoadingTests` fixtures; the two `Assert.EnterMultipleScope()` blocks became plain Shouldly
+  chains, matching what master's own new tests in that file do.
+
+After the fixes: 370/370 on `Sybase.Managed` + `SQLite.MS`, both direct and `.LinqService`.
