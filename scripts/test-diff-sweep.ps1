@@ -481,7 +481,7 @@ foreach ($l in $diff) {
 			if ($text -match '^\s*(?:(?:public|private|protected|internal|sealed|static|partial|abstract)\s+)*(?:class|record)\s+(?<name>\w+)') {
 				# an inheritance hierarchy (a base list, or `[InheritanceMapping]` above) is a shape the shared models lack
 				$modelName    = $Matches['name']
-				$isHierarchy  = $text -match '\w\s*:\s*\w' -or (@($recent | Where-Object { $_ -match 'InheritanceMapping' }).Count -gt 0)
+				$isHierarchy  = $text -match '\w\s*:\s*\w' -or (@($recent | Select-Object -Last 6 | Where-Object { $_ -match 'InheritanceMapping' }).Count -gt 0)
 				$pendingModel = if ($isHierarchy) { $null } else { [pscustomobject]@{ file = $file; line = $line; name = $modelName; tabs = (Get-Tabs $text); columns = 0; simple = $true } }
 			}
 			elseif ($pendingModel -and $text -match "^\t{$($pendingModel.tabs)}\}") {
@@ -709,7 +709,8 @@ foreach ($l in $diff) {
 	if (-not $l.StartsWith('+')) { $pendingModel = $null }
 
 	$recent.Add($l)
-	if ($recent.Count -gt 6) { $recent.RemoveAt(0) }
+	# room for a long attribute block between a reason comment and its parameter-line [DataSources] (#6553: six lines)
+	if ($recent.Count -gt 40) { $recent.RemoveAt(0) }
 }
 if ($pendingTrace) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
 
