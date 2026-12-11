@@ -35,6 +35,8 @@ Usage
                 [ { "name": "drop-Greater", "file": "Source/…/X.cs", "old": "…", "new": "…" }, … ]
               The control set a plan's G-01 records, one mutation per clause, in one run (#6597: seven
               mutations hand-looped). Every `old` is checked to occur exactly once before any arm runs.
+              `old` / `new` match the worktree's line endings: for a file with `eol=crlf`
+              (`git ls-files --eol <file>`), spell line breaks `\r\n` in the JSON. (#6512)
               `old` / `new` use the file's own line endings: files under Source/ are CRLF, so a multi-line
               `old` written with "\n" matches nothing and the run is refused (#6615).
   -ProbeLog   optional; a file the tests write. Removed before each arm and copied to OutDir.
