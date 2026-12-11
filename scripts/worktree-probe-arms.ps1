@@ -35,6 +35,8 @@ Usage
                 [ { "name": "drop-Greater", "file": "Source/…/X.cs", "old": "…", "new": "…" }, … ]
               The control set a plan's G-01 records, one mutation per clause, in one run (#6597: seven
               mutations hand-looped). Every `old` is checked to occur exactly once before any arm runs.
+              `old` / `new` use the file's own line endings: files under Source/ are CRLF, so a multi-line
+              `old` written with "\n" matches nothing and the run is refused (#6615).
   -ProbeLog   optional; a file the tests write. Removed before each arm and copied to OutDir.
               Test cases run in parallel, so serialise the writes (a static lock around the append):
               an unguarded File.AppendAllText throws IOException and ends that case early (#5913).
