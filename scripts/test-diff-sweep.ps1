@@ -160,7 +160,10 @@ testing.md's "a chain inside the projection follows rule 1" makes it a defect. (
 
 Output: one JSON document — { base, path, chains: [{file, line, text}], nestedChains: [...],
 narrowedSets: [{file, line, attribute, lineAbove, hasReason}], narrowedWithoutReason: [the narrowedSets entries whose
-lineAbove is not a comment; a single-provider translator test is exempt, so read them], shouldlySubjectGates: [{file, line, errorMessage}],
+lineAbove is not a comment; a single-provider translator test is exempt, so read them], issueCitedExclusions: [the narrowedSets
+entries whose reason cites an issue number: an excluded provider that returns a wrong result is gated with
+[ActiveIssue(<n>, Configurations = ...)] instead (testing.md; #6615 SUG002, #6326 SUG001). A provider limitation tracked by an
+issue is a valid exclusion, so read each], shouldlySubjectGates: [{file, line, errorMessage}],
 typeOnlyShouldlyGates: [{file, line, text}], continuationIndents: [{file, line, text, expectedTabs, actualTabs}],
 unanchoredAssertionGates: [{file, line, errorMessage}], narrowedContinuations: [{file, line, attribute, text}],
 cacheMissOutsideQueryCacheTest: [{file, line, test, text}], handDuplicatedAreEqual: [{file, line, text}],
@@ -814,6 +817,7 @@ $json = [ordered]@{
 	nestedChains         = @($nested)
 	narrowedSets         = @($sets)
 	narrowedWithoutReason = @($sets | Where-Object { -not $_.hasReason })
+	issueCitedExclusions = @($sets | Where-Object { $_.lineAbove -match '(?<![\w/])(?:linq2db)?#\d{3,}\b|/issues/\d+' })
 	shouldlySubjectGates = @($gates)
 	typeOnlyShouldlyGates = @($typeOnly)
 	continuationIndents  = @($indents)

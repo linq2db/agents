@@ -64,6 +64,7 @@ $testRules = [ordered]@{
 	shouldlySubjectGates           = 'Gate ErrorMessage is the asserted expression, which CI never prints (testing.md, Gating an assertion failure).'
 	keylessLocalTables             = 'CreateLocalTable on a keyless class fails on YDB (testing.md, YDB requires a primary key).'
 	narrowedWithoutReason          = 'Narrowed provider set without a // line naming why each excluded family is out (testing.md, State the reason at the attribute).'
+	issueCitedExclusions           = 'Narrowed provider set whose reason cites an issue: a wrong result is gated with [ActiveIssue(<n>, Configurations = ...)], not excluded (testing.md).'
 }
 $styleRules = [ordered]@{
 	misaligned_column      = 'Name column breaks the block''s alignment (code-design.md, column-aligned formatting).'
