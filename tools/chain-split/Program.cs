@@ -2,7 +2,8 @@
 // test-diff-sweep.ps1 report names. Usage, from the repository root:
 //   .claude/scripts/test-diff-sweep.ps1 -Repo <worktree> -IncludeWorkingTree > <worktree>/.build/.agents/sweep.json
 //   dotnet run --project .claude/tools/chain-split -c Release -- <worktree> <worktree>/.build/.agents/sweep.json
-// Edits the files in place; review the diff. Chains nested in an argument stay on the call's line, and chains that
+// Edits the files in place; review the diff. Chains nested in an argument stay on the call's line (a builder chain in
+// a lambda argument, w => w.PartitionBy(...).OrderBy(...), still breaks rule 1: split it by hand), and chains that
 // are an operand of a binary operator are listed on stdout and left alone (pull both into a local by hand); text
 // inside string literals (generator-test input) is never touched.
 // A chain: a member-access sequence whose head is a call-like expression (invocation, object creation,

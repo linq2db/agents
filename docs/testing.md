@@ -761,6 +761,18 @@ These are the maintainer's house rules for **new** test code, and they win over 
        .Execute(context);
    ```
 
+   So is a builder chain inside a lambda argument. It reads a range variable, so it cannot move to a local; break it inside the lambda (#6512 NIT001):
+
+   ```csharp
+   // not this
+   let wnd = Sql.Window.DefineWindow(w => w.PartitionBy(t.CategoryId).OrderBy(t.Id))
+
+   // this
+   let wnd = Sql.Window.DefineWindow(w => w
+       .PartitionBy(t.CategoryId)
+       .OrderBy(t.Id))
+   ```
+
    **Fixing a branch's hits is mechanical:** `.claude/scripts/test-diff-sweep.ps1` finds the one-line chains a branch added, and [`.claude/tools/chain-split`](../tools/chain-split/Program.cs) (a small Roslyn rewriter) splits them in place from the sweep's JSON — usage in its header. It leaves chains nested in an argument on the call's line; pull those into a local by hand, as above. (2026-11: 158 chains split by the tool, 26 nested ones by hand.)
 
 2. **Query syntax, multi-line, one clause per line.** Use query syntax whenever the query has a `join` or `SelectMany`. A plain `Where`/`Select` chain can stay method syntax, laid out per rule 1.

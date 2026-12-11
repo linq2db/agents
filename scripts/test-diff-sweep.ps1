@@ -129,8 +129,8 @@ recorded on the amendment's `conventions:` line. Done by hand it was done as a l
 remembered touching, and three review rounds on #5943 (2, 5, 6) each found a chain or a reason line in a
 test the list omitted. This reads every added line instead.
 
-It reports candidates, not verdicts: a chain inside a lambda body or a provider-specific translator test
-with its reason in the test comment can be fine. Read each hit.
+It reports candidates, not verdicts: a provider-specific translator test with its reason in the test comment
+can be fine. A fluent builder chain inside a lambda argument is not (see `nestedChains` below). Read each hit.
 
 Invoke directly via the PowerShell tool:
 
@@ -157,6 +157,8 @@ arguments, not for an NUnit constraint chain inside `Assert.That(...)` (`Is.Not.
 that is a testing.md *Test layout* rule-1 defect, so read every `nestedChains` hit for one. (#6450 NIT001.)
 The same goes for a query chain inside a projection member's argument (`Sql.Between(table.Where(...).Max(...), ...)`):
 testing.md's "a chain inside the projection follows rule 1" makes it a defect. (#6438 NIT001.)
+So is a fluent builder chain inside a lambda argument (`Sql.Window.DefineWindow(w => w.PartitionBy(...).OrderBy(...))`,
+a `Sql.Ext` / `Sql.Window` builder): chain-split leaves it on the call's line, so split it by hand. (#6512 NIT001.)
 
 Output: one JSON document — { base, path, chains: [{file, line, text}], nestedChains: [...],
 narrowedSets: [{file, line, attribute, lineAbove, hasReason}], narrowedWithoutReason: [the narrowedSets entries whose
