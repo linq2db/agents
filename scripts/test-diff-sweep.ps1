@@ -635,10 +635,13 @@ foreach ($l in $diff) {
 			$attribute  = $Matches[0]
 			$attrArgs   = $Matches['args']
 			$isNarrowed = $Matches[1] -eq 'IncludeDataSources' -or ($attrArgs -match '\S' -and $attrArgs -notmatch '^\s*(true|false)\s*$')
+			# A whitelist of Feature* constants (`FeatureOutputQuery`) names its capability: the providers left out lack it
+			# (#6299: five hits on a pattern 190 master tests use without a comment)
+			$isFeature  = $Matches[1] -eq 'IncludeDataSources' -and $attrArgs -match '^\s*((true|false)\s*,\s*)?Feature\w+(\s*,\s*Feature\w+)*\s*$'
 
 			if ($isNarrowed) {
 				$above     = Get-LineAbove
-				$hasReason = [bool]($above -and $above -match '^\s*//')
+				$hasReason = [bool]($above -and $above -match '^\s*//') -or $isFeature
 				# On a parameter line the line above is the signature. The comment above [Test] usually describes the test,
 				# so it counts as the reason only when it names a provider family the attribute names.
 				if (-not $hasReason -and $above -match '\($' -and $text -match '\]\s*[\w<>\[\]?,.]+\s+\w+\s*[,)]') {
