@@ -684,3 +684,11 @@ Checks 1-2 made self-reading shapes linear, but cross-referencing columns stayed
 **Failed because:** `SelectContext` answers the aggregation root with its `InnerContext` whatever its body returns, and `GroupByContext.ElementType` is the result selector's type for `GroupBy(key, resultSelector)`. A result-selector row, or another grouping of the same type, passed the check: wrong sums, `SUM(!!!)` and wrong keys, where master was correct.
 
 **Don't re-attempt:** a type check. Resolve with `BuildPurpose.Traverse`, which follows what each projection returns, and step through `PassThroughContext` (`DistinctContext` stops a traversal). (#6343, `cedbf3416`)
+
+## EXPR-TRANS: a `PreferClientCalculation` regression from the window-call walk through a mapped wrapper
+
+**Tried:** (#6512 round 2) checking whether `IsWindowOrAggregateCall` walking through an attributed non-window wrapper (`Mark(Sql.Window.RowNumber(...))`, `[Sql.Expression]`) ignores `PreferClientCalculation`, which would build in SQL a wrapper that master computes on the client.
+
+**Failed because:** master also evaluates that wrapper in SQL with the option on, with no filter and with a filter (`Select`/`Where`/`Select`). The PR head returns the same values. Measured on SQLite.MS, with a wrapper whose SQL and .NET bodies disagree.
+
+**Don't re-attempt:** raising the walk's handling of an attributed wrapper around a window call as a `PreferClientCalculation` regression. Master pulls no such wrapper to the client.
