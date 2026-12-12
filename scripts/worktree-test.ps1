@@ -66,11 +66,22 @@ Input (named parameters):
                            `.claude/docs/windows-dev-gotchas.md` -> "A build
                            killed for memory inverts the UseSharedCompilation
                            advice".
-  -NoRestore               optional; adds `--no-restore` to the -SerialBuild
-                           step. Safe once the worktree has restored at least
+  -NoRestore               optional; adds `--no-restore` to the -SerialBuild /
+                           -BuildProperty build step. Safe once the worktree has restored at least
                            once, and skips a startup spike that is itself enough
                            to be killed on a starved box.
-  -OutputDetailed          optional; adds `--output Detailed`. MTP routes a test's
+  -BuildProperty <list>    optional; MSBuild properties as `Name=Value`, each passed as
+                           `-p:Name=Value` to a build step of its own (to
+                           <LogPath>-build.log), and the tests then run with
+                           --no-build: `dotnet test` hands a `-p:` it doesn't
+                           recognise to the test platform (testing.md -> "Don't
+                           pass MSBuild switches to `dotnet test`"). For a branch
+                           whose base predates a package-vulnerability bump on
+                           master, restore fails NU1902 / NU1903 until the next
+                           master merge: `-BuildProperty NuGetAudit=false`.
+                           Comma-separated like -ExpectTests; a value holding a
+                           `;` spells it `%3B`. Exclusive with -NoBuild.
+  -OutputDetailed         optional; adds `--output Detailed`. MTP routes a test's
                            stdout to the run output only when the test FAILS or is
                            skipped, so a passing probe's `TestContext.Out.WriteLine`
                            / `Console.WriteLine` is generated and then discarded.
@@ -228,6 +239,7 @@ param(
     [switch]$OutputDetailed,
     [switch]$SharedCompilation,
     [switch]$NoRestore,
+    [string[]]$BuildProperty,
     [switch]$NoTestProgress,
     [switch]$NoBuild,
     [switch]$NoCreateDatabase,
@@ -246,6 +258,8 @@ $ErrorActionPreference = 'Stop'
 
 # -File passes `-ExpectTests A,B` as the single string "A,B".
 $ExpectTests = @($ExpectTests | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$BuildProperty = @($BuildProperty | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$propArgs      = @($BuildProperty | ForEach-Object { "-p:$_" })
 
 # `'A|' + (@(...) | % { ... }) -join '|'` concatenates before it joins, so the terms arrive space-separated. The test
 # host then dies at start (TestPlatformFormatException, exit -532462766), which reads like a host crash (#6185).
@@ -276,7 +290,7 @@ if ($PerProvider) {
 
     $passThrough = @()
     foreach ($kv in $PSBoundParameters.GetEnumerator()) {
-        if ($kv.Key -in 'Provider', 'PerProvider', 'NoBuild', 'SerialBuild', 'SharedCompilation', 'NoRestore', 'OutFile') { continue }
+        if ($kv.Key -in 'Provider', 'PerProvider', 'NoBuild', 'SerialBuild', 'SharedCompilation', 'NoRestore', 'BuildProperty', 'OutFile') { continue }
         if ($kv.Value -is [System.Management.Automation.SwitchParameter]) { if ($kv.Value) { $passThrough += "-$($kv.Key)" } }
         elseif ($kv.Value -is [array]) { $passThrough += "-$($kv.Key)"; $passThrough += ($kv.Value -join ',') }
         else { $passThrough += "-$($kv.Key)"; $passThrough += [string]$kv.Value }
@@ -287,7 +301,8 @@ if ($PerProvider) {
         # @() around the whole if: a one-element result unrolls to a string, and splatting a string into a native
         # command passes it character by character.
         $buildArgs = @(if ($i -gt 0 -or $NoBuild) { '-NoBuild' }
-                       else { if ($SerialBuild) { '-SerialBuild' }; if ($SharedCompilation) { '-SharedCompilation' }; if ($NoRestore) { '-NoRestore' } })
+                       else { if ($SerialBuild) { '-SerialBuild' }; if ($SharedCompilation) { '-SharedCompilation' }; if ($NoRestore) { '-NoRestore' }
+                              if ($BuildProperty.Count) { '-BuildProperty'; $BuildProperty -join ',' } })
         $out  = & pwsh -NoProfile -File $PSCommandPath @passThrough -Provider $Provider[$i] @buildArgs
         $code = $LASTEXITCODE
         $json = ($out | Out-String).Trim()
@@ -353,6 +368,10 @@ if ($NoBuild -and $SerialBuild) {
     Exit-WithError -Message '-NoBuild and -SerialBuild are mutually exclusive' -NextAction 'drop one of them'
 }
 
+if ($NoBuild -and $BuildProperty.Count) {
+    Exit-WithError -Message '-NoBuild and -BuildProperty are mutually exclusive: the properties apply to a build' -NextAction 'drop one of them'
+}
+
 if ($LinqToDBAsset -and -not $Tfm) {
     Exit-WithError -Message '-LinqToDBAsset needs -Tfm: the overlay replaces linq2db.dll in one TFM output folder' -NextAction 'pass -Tfm net10.0'
 }
@@ -382,13 +401,15 @@ if (-not $NoBuild -and $Project -match 'Tests\.Playground') {
     }
 }
 
-if ($SerialBuild) {
+if ($SerialBuild -or $BuildProperty.Count) {
     $buildLogPath = $LogPath -replace '\.log$', '-build.log'
-    # UseSharedCompilation=false is the default because a stale VBCSCompiler is the usual cause of a
-    # killed build. Under MEMORY pressure it is backwards - a fresh csc.exe needs its own multi-GB
-    # working set while the resident server already has one - hence -SharedCompilation.
-    $sharedFlag   = if ($SharedCompilation) { '-p:UseSharedCompilation=true' } else { '-p:UseSharedCompilation=false' }
-    $buildArgs    = @('build', $projectFull, '-c', $Configuration, '-m:1', $sharedFlag)
+    $buildArgs    = @('build', $projectFull, '-c', $Configuration) + $propArgs
+    if ($SerialBuild) {
+        # UseSharedCompilation=false is the default because a stale VBCSCompiler is the usual cause of a
+        # killed build. Under MEMORY pressure it is backwards - a fresh csc.exe needs its own multi-GB
+        # working set while the resident server already has one - hence -SharedCompilation.
+        $buildArgs += @('-m:1', $(if ($SharedCompilation) { '-p:UseSharedCompilation=true' } else { '-p:UseSharedCompilation=false' }))
+    }
     if ($NoRestore) { $buildArgs += '--no-restore' }
     if ($Tfm) { $buildArgs += @('-f', $Tfm) }
 
@@ -417,6 +438,9 @@ if ($SerialBuild) {
 
         exit 1
     }
+
+    # dotnet test would build again without the properties
+    if ($BuildProperty.Count) { $NoBuild = $true }
 }
 
 function Get-MSBuildProperty([string]$ProjectPath, [string]$Property, [string]$TargetFramework) {
@@ -443,8 +467,8 @@ if ($LinqToDBAsset) {
     # Warnings off: the asset's code compiled against the net BCL warns where the real asset doesn't (CS0114 on
     # BulkCopyReader.DisposeAsync - a new slot, which is the asset's actual semantics - and nullable flow).
     $simulateArgs = @('build', $assetProject, '-c', $Configuration, '-f', $Tfm, '-p:BuildProjectReferences=false',
-        '-p:TreatWarningsAsErrors=false', '-p:DisableImplicitFrameworkDefines=true', "-p:DefineConstants=$($assetDefines -join '%3B')")
-    $restoreArgs  = @('build', $assetProject, '-c', $Configuration, '-f', $Tfm, '-p:BuildProjectReferences=false')
+        '-p:TreatWarningsAsErrors=false', '-p:DisableImplicitFrameworkDefines=true', "-p:DefineConstants=$($assetDefines -join '%3B')") + $propArgs
+    $restoreArgs  = @('build', $assetProject, '-c', $Configuration, '-f', $Tfm, '-p:BuildProjectReferences=false') + $propArgs
 
     Push-Location -LiteralPath $repoFull
     try {
