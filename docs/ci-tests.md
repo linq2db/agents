@@ -448,6 +448,10 @@ Everything above is Azure. A red GitHub leg (`tests (comment)`) is checked again
 
 No master run has the test, so neither baseline above exists. Read the fix's predicate first: a guard conditioned on a provider flag is inert wherever the flag is off, so those providers' failures are pre-existing by construction. Confirm on one of them by removing the PR's `Source/` diff in the PR's own worktree and running the test there: the build is incremental and the test is already present, where a master worktree has neither. Restore with `git restore` before committing. (#6229: the nested APPLY test failed on ClickHouse, YDB, Informix, Oracle 11 and SAP HANA. The guard requires `IsApplyJoinSupported`, so only HANA could be affected; with the guard removed, Oracle 11 threw the same error and HANA failed with a syntax error, so the gates hid no regression.)
 
+### A baselines diff the PR cannot produce — re-run that leg before investigating
+
+A PR whose diff cannot change SQL text (test infrastructure, build, docs) can still get a baselines PR with changed `.sql` files. Check first that the tested commit contains the master change behind the expected form, then re-run the leg that pushed those files (`gh run rerun <run> --failed`, or the whole leg). If the next push restores them, the PR did not cause the drift: that run produced unstable SQL text. Note it on the PR's queue entry; the instability itself is a defect per [`bug-investigation.md`](bug-investigation.md) → *Non-deterministic baselines*, not something to ignore. (#6633: 13 DuckDB date-diff files dropped the parentheses #5913 had added, though the merge ref contained #5913; the re-run of `Lin w_DB2InformixDuckDB` restored them and the baselines PR went to 0 files.)
+
 ## A leg that went red with no matching code change — check the container image
 
 A third cause, beside PR-introduced and pre-existing: **the environment moved.** The provider
