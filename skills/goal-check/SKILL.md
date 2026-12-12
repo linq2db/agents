@@ -81,7 +81,10 @@ Use the reply structure:
 - **Questions:** the disposition. The options are **multi-select**, because stopping and drafting a comment combine:
   - **continue**: go on with the review (from `/review-pr`) or end the check (standalone);
   - **stop**: don't review this PR now;
-  - **probe**: run `reproProbe` as a playground repro through `/test` (offered only when `reproProbe` is set);
+  - **probe**: run `reproProbe` (offered only when `reproProbe` is set). A probe that compares refs — master, the PR,
+    a competing PR, an earlier head — runs through `.claude/scripts/worktree-probe-arms.ps1`, one arm per ref, not a
+    hand-rolled checkout loop; a single-ref repro goes through `/test` as a playground test. (#6577 round 3: two
+    hand-rolled loops, and a static field shared by parallel test cases misnamed the output.)
   - **comment**: draft a goal-level comment on the PR or issue. It cites the evidence links and, on `unclear`, poses `questionsForAuthor`. Follow [`github-authoring.md`](../../docs/github-authoring.md). Posting it is a **separate** go-ahead.
   - **issue**: on `rescope`, run `/create-issue` for the design-level fix, linked to the PR.
 
