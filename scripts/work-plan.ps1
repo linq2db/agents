@@ -53,9 +53,9 @@ param(
     # overflows a tool-output cap.
     [switch] $Summary,
 
-    # section only: comma-separated block ids (a [string], since -File does not split arrays), a case-insensitive
+    # section only: block ids (-File hands 'P10,P11' over as one string, the PowerShell tool as an array; both work), a case-insensitive
     # regex, the characters kept either side of a hit, and the chunk size for long lines (0 = no cut).
-    [string] $Section,
+    [string[]] $Section,
     [string] $Match,
     [int] $Context = 240,
     [int] $MaxLineChars = 1500,
@@ -1715,8 +1715,8 @@ function Invoke-Section {
     }
 
     $wanted = @()
-    if (-not [string]::IsNullOrWhiteSpace($Section)) {
-        $wanted = @($Section.Split(',', [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim().ToUpperInvariant() })
+    if (-not [string]::IsNullOrWhiteSpace($Section -join ',')) {
+        $wanted = @(($Section -join ',').Split(',', [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim().ToUpperInvariant() })
         $known  = @($index | ForEach-Object { $_.id })
         $bad    = @($wanted | Where-Object { $known -notcontains $_ })
         if ($bad.Count -gt 0) {
