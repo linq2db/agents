@@ -300,6 +300,21 @@ that appears "stuck" is simply the one in flight when the agent died, and every 
 memory-freeing step killing `WindowsTerminal`, which is what the hosted image runs the pipeline agent
 inside, so the kill took the agent's own process tree with it.
 
+**When the PR can't have caused it, retry only the lost jobs, on the same build.** `gh run rerun` covers the
+GitHub legs only; on Azure, once the build has completed, retry its stage from the PowerShell tool:
+
+```powershell
+# retry.json: { "state": "retry", "forceRetryAllJobs": false }
+az devops invoke --area build --resource stages --organization https://dev.azure.com/linq2db `
+  --route-parameters project=linq2db buildId=<id> stageRefName=stage1 `
+  --http-method PATCH --in-file .build/.agents/retry.json --api-version 7.1
+```
+
+It prints nothing on success, so check the timeline: the abandoned jobs go to `pending` with `attempt` 2, and the
+succeeded jobs keep their results. `stageRefName` is the `identifier` of the timeline's `Stage` record. Needs an
+`az devops login` with Build *Read & execute*, and the same go-ahead as `/azp run`. (#6634: four SQL Server legs of
+build 26925 re-run this way, then green.)
+
 Per-task results tell you how far a job got — `/timeline` filtered to the job's children gives each task's
 `result` (`succeeded` / `failed` / `abandoned`) and duration, which separates "the first two TFM steps
 passed normally, the third sat for 316 minutes" from "the job was slow throughout".
