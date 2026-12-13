@@ -81,10 +81,10 @@ Probe: a stub `docker` and `sleep` on PATH, scripts and helpers copied into one 
 
 ## P9 Verification gates
 
-- G-01: blocked — CI: TO-5 needs the real legs. Probe (`docker`, `sleep` stubbed, scripts in one flat folder) on the uncommitted tree over `f3017e02f`, 2026-12-08: TO-1 `pull a, sleep 15, pull a, sleep 30, pull a, pull b`, exit 0; TO-2 exit 1, 0 runs, 0 logs, and with only Informix failing exit 1, 1 run, 0 logs; master's script in the same outage still polling (82 `docker logs`) when the probe's 100 s limit stopped it; TO-3 all 11 scripts exit 1, 5 pulls, sleeps `15 30 45 60`, 0 runs, and with the helper removed `oracle1112.sh` goes on to 2 runs; TO-4 all 11 scripts: 32 runs, 0 without a matching pull, and 1 unmatched after changing the `mysql:5.7` tag
+- G-01: pass — TO-5: GitHub run 48185683782 on `6813e8198`, 2026-12-09: all 11 legs E-2..E-12 feed are green, 32 pulls with a `Digest:` line for 32 `docker run` (ClickHouse 1, PostgreSQL1 6, PostgreSQL2 7, SAPHANA2 1, Oracle1112 2, Oracle1819 2, Oracle2123 2, MySQL 3, Firebird 4, YdbSybase 2, DB2InformixDuckDB 2), 0 failed pulls, so the retry itself ran only in the probe. Probe (`docker`, `sleep` stubbed, scripts in one flat folder) on the uncommitted tree over `f3017e02f`, 2026-12-08: TO-1 `pull a, sleep 15, pull a, sleep 30, pull a, pull b`, exit 0; TO-2 exit 1, 0 runs, 0 logs, and with only Informix failing exit 1, 1 run, 0 logs; master's script in the same outage still polling (82 `docker logs`) when the probe's 100 s limit stopped it; TO-3 all 11 scripts exit 1, 5 pulls, sleeps `15 30 45 60`, 0 runs; TO-3 mutation (helper file removed): red, `oracle1112.sh` goes on to 2 runs; TO-4 all 11 scripts: 32 runs, 0 without a matching pull; TO-4 mutation (`mysql:5.7` tag changed): red, 1 unmatched run
 - G-06: pass — diff read: only the pull lines, the source lines and two "pulled on demand" comments
 - G-07: n/a — nothing under `Tests/Tests.Playground/`
-- G-09: pass — adversarial read (Explore on sonnet) of the uncommitted tree over `f3017e02f`, 2026-12-08: no defects; `-q` dropped after it, when its pointer to `ci-tests.md` showed the digest line is needed; covers: none
+- G-09: pass — adversarial read (Explore on sonnet) of the uncommitted tree over `f3017e02f`, 2026-12-08: no defects; `-q` dropped after it, when its pointer to `ci-tests.md` showed the digest line is needed. Second read: inline `review-pr` by a session other than the author's, of `6813e8198`, 2026-12-08: no findings, TO-3 and the tag match of TO-4 re-run on all 11 scripts; covers: A-1..A-1
 
 ## P10 Adjudicated (M/L)
 
@@ -92,7 +92,7 @@ Probe: a stub `docker` and `sleep` on PATH, scripts and helpers copied into one 
 
 ## P11 Amendments (M/L)
 
-_None._
+- A-1 (2026-12-09) master merged twice (`945a1c80b`, `6813e8198`), both without conflicts; neither changes anything under `Build/` or `.github/`, so the design, `P6` and `P7` stand.
 
 ## P12 Critic verdict (M/L)
 
