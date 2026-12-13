@@ -90,6 +90,8 @@ pwsh -NoProfile -File .claude/scripts/post-pr-review.ps1 -ManifestScript .build/
 
 Set `verify = $true` on every run. After posting, the wrapper re-fetches the stored review body and each line comment from GitHub and byte-compares them to what was sent. Mismatches surface in the output's `verify` block and trigger exit code 2. Cheap insurance against any future stdio-encoding regression silently corrupting non-ASCII comment content. It compares bytes, not facts: a `path:line` or *line N* inside a body is posted as written. Before posting, re-derive every such reference at the manifest's `commitId`, and carry a finding's text over from the previous round's manifest **file** rather than rewriting it from memory — lines move between rounds, and a rewrite drifts. (#5987: a re-posted verify manifest carried two wrong line references and three drifted claims; a pre-post re-read caught all five, `verify` none.)
 
+**Re-read CI and the baselines tip right before posting.** The head can stay put while both change, and the user's answer to the gate can come an hour after the draft. Run `gh pr checks <n>`, fetch the baselines clone, and correct every CI or baselines statement in the manifest. When the baselines tip moved, diff the tip sha you reviewed against the new one, limited to the PR's tests. Run the same pathspec against `origin/master` as a control: an empty diff from a pathspec that matches no file proves nothing. (#6438: the draft said neither had results; by the approval the matrix was green and the baselines were regenerated, identical to the reviewed ones.)
+
 The wrapper already omits `event`, so the review is created as PENDING per the API rule in [`github-review-api.md`](github-review-api.md).
 
 ### Reporting back to the user

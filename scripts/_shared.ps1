@@ -312,11 +312,12 @@ function Split-DiffByFile {
 #                            then has a tab. Tab-then-spaces is legitimate
 #                            column alignment and is intentionally skipped.
 #   misaligned_column      — a line in a column-aligned block (same leading
-#                            tabs, `<type> <name>` shape, at least two lines
-#                            padded with 2+ spaces) whose name column differs
-#                            from the block's majority: a rename/retype that
-#                            was not re-padded. The alignment itself is never
-#                            flagged, only a line that breaks it (#5673).
+#                            tabs, `<type> <name>` or `<name> = <value>` shape,
+#                            at least two lines padded with 2+ spaces) whose
+#                            name or `=` column differs from the block's
+#                            majority: a rename/retype that was not re-padded.
+#                            The alignment itself is never flagged, only a
+#                            line that breaks it (#5673, `=` since #6438).
 function Find-StyleIssues {
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Body)
     $findings = @()
@@ -360,18 +361,29 @@ function Find-StyleIssues {
     return $findings
 }
 
-# Blocks of consecutive `<tabs><type> <name><terminator>` lines (parameters, fields, locals) sharing the same
-# leading tabs. A block counts as deliberately aligned when 2+ of its lines pad the name with 2+ spaces; a line whose
-# name column differs from the block's majority column is reported. Anything else ends a block.
+# Blocks of consecutive lines of one shape sharing the same leading tabs: `<type> <name><terminator>` (parameters,
+# fields, locals), then `<name> = <value>` (initializers, assignments). A block counts as deliberately aligned when 2+
+# of its lines pad the name (or the `=`) with 2+ spaces; a line whose column differs from the block's majority column is
+# reported, once even when both shapes catch it. Anything else ends a block.
 function Find-MisalignedColumns {
     param([Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines)
+    $declaration = '^(\t*)(?!(?:where|return|throw|case|goto|yield|await|using|new)\s)(?!.*=>)([^\s/*:].*?)( +)([A-Za-z_@]\w*)\s*(,|\)|;|=.*|\{.*)?\s*$'
+    $assignment  = '^(\t*)([A-Za-z_@][\w.]*)( +)(=)(?![=>]).*$'
+    $found       = @(Find-MisalignedShape -Lines $Lines -Shape $declaration) + @(Find-MisalignedShape -Lines $Lines -Shape $assignment)
+    return @($found | Group-Object line | ForEach-Object { $_.Group[0] } | Sort-Object line)
+}
+
+function Find-MisalignedShape {
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines,
+        [Parameter(Mandatory)][string]$Shape
+    )
     $out        = @()
     $block      = [System.Collections.Generic.List[object]]::new()
     $prevIndent = $null
-    $shape      = '^(\t*)(?!(?:where|return|throw|case|goto|yield|await|using|new)\s)(?!.*=>)([^\s/*:].*?)( +)([A-Za-z_@]\w*)\s*(,|\)|;|=.*|\{.*)?\s*$'
 
     for ($i = 0; $i -le $Lines.Count; $i++) {
-        $m = if ($i -lt $Lines.Count) { [regex]::Match($Lines[$i].TrimEnd("`r"), $shape) } else { $null }
+        $m = if ($i -lt $Lines.Count) { [regex]::Match($Lines[$i].TrimEnd("`r"), $Shape) } else { $null }
         $indent = if ($m -and $m.Success) { $m.Groups[1].Value } else { $null }
 
         if ($null -eq $indent -or $indent -ne $prevIndent) {
