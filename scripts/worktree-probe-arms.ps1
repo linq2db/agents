@@ -58,6 +58,10 @@ first message lines, so an arm's exception text needs no log parsing (#6197: thr
 Read `buildFailed` first: an arm that did not build ran nothing, which reads like a survived mutant.
 
 Each arm builds, so allow several minutes per arm and run it in the background.
+
+A run stopped mid-arm (a starved run killed by pid) restores nothing: Source/ stays on that arm. With a `worktree` arm,
+copy <OutDir>/worktree-source/ back over the worktree and diff it against the fix you expect; without one,
+`git checkout HEAD -- Source`.
 #>
 param(
 	[Parameter(Mandatory)][string]$Worktree,
