@@ -965,7 +965,7 @@ Two details the obvious fix gets wrong:
 
 - **Scope the key to YDB** — `[PrimaryKey(Configuration = ProviderName.Ydb)]`, or `[PrimaryKey(ProviderName.Ydb, n)]` for a composite, per the `Tests/Model/ParentChild.cs:23` precedent. An unconditional `[PrimaryKey]` changes the DDL on *every* provider, and a `string` column in a key is rejected by several of them once it maps to a long-text type.
 - **A nullable key column is untested on YDB.** A model whose test needs every column nullable (no never-NULL column, #6342) may not take a YDB key on any of them. Probe it, or exclude `TestProvName.AllYdb` with a reason line.
-- **YDB enforces PK uniqueness on insert**, so a natural key is not always available. Where fixture rows are deliberately non-unique — duplicate rows that make a `Distinct()` count differ from a row count, several rows per group so `AVG`/`MIN`/`MAX` differ from `SUM` — a natural key silently *merges* rows and voids exactly the discrimination the test was built for. Add a surrogate `Id` instead.
+- **YDB enforces PK uniqueness on insert**, so a natural key is not always available. Where fixture rows are deliberately non-unique — duplicate rows that make a `Distinct()` count differ from a row count, several rows per group so `AVG`/`MIN`/`MAX` differ from `SUM` — a natural key voids exactly the discrimination the test was built for: the insert fails (`Conflict with existing key`), or the rows merge. Add a surrogate `Id` instead. This also applies when a new test reuses a model that already carries a YDB key. (#6617: duplicate rows in `NullableOnlyRow`.)
 
 ### YDB accepts only `=` conjunctions in JOIN ON
 
