@@ -37,6 +37,10 @@ On 2026-12-02, 372 open issues (306 typed Bug, 66 untyped) carried no `status: h
 - U-7 Gate form outside Tests/Linq — resolved-by read (critic round 2): `Tests/Tests.Scaffold.Harness/ActiveIssueAttribute.cs:30,33,60-69` has `Arguments`, `ErrorType` and `ErrorMessage` (ordinal `Contains`, no patterns); `Details` is only appended to the reference text (`:42`). Scaffold/CLI gates set `ErrorType` and/or `ErrorMessage` (D-1).
 - U-8 Do the has-existing-test rows still fail as declared? — resolved-by design (critic round 2): a positive per-row record is required — an Inconclusive verdict whose message starts `[ActiveIssue] Known issue (` and contains `issues/<n>` followed by a non-digit (`Details` may follow the URL, `ActiveIssueAttribute.cs:169,287`), from the leg that runs the project (Azure test-all on this PR for Tests/Linq and EF, parsed with `ci-test-verdicts.ps1`; GitHub `build.yml` for Tests.Scaffold `:398` and Tests.Wasm `:426-440`). A row with no such record (skipped, `SkipCI`, no CI leg for its configuration) gets no `has-tests` and is listed in the PR body. 5925/5940/6045/6502 pin the buggy result by assertion; their record is a pass on CI plus the hand-read in `P7`.
 
+- U-9 (A-2) Which servers accept plain `UNION` in a recursive CTE? — resolved-by probe (2026-12-14, hand-written query with a `UNION ALL` control that ran everywhere): refused by Firebird 2.5, 3 and 5, DB2 (42925), Informix and ClickHouse; accepted by PostgreSQL 9.2, 9.3 and 18. The four families are excluded from the #5822 test.
+- U-10 (A-2) Which clause of the #6364 query does native Access reject? — resolved-by probe (2026-12-14, Access.Ace.OleDb): the join itself, with and without the `TenantId` condition ("JOIN expression not supported"). Native Access is excluded with that reason; LibRed keeps the gate.
+- U-11 (A-2) Why do ClickHouse and YDB throw in the #6317 `GroupJoin` test? — resolved-by probe (2026-12-14): "Provider does not support correlated subqueries", with and without a comparer. Both are excluded with that reason.
+
 ## P5 Decisions (M/L; rejected alternatives mandatory at L)
 
 ### D-1 — Gate failing tests with a pinned, narrowed `[ActiveIssue]`
@@ -76,6 +80,8 @@ On 2026-12-02, 372 open issues (306 typed Bug, 66 untyped) carried no `status: h
 - E-1 `Tests/Linq/**/*.cs` — new test methods (and fixture-local entities) per testable row, or for SC-1d rows the removal of the affected provider from an existing test's data-source exclusion plus a D-1 gate; a new feature-named fixture file only where no fixture covers the feature; `[ActiveIssue]` gates per D-1.
 - E-2 `Tests/EntityFrameworkCore/**/*.cs` `Tests/FSharp/**/*.fs` `Tests/Tests.Scaffold/**/*.cs` `Tests/LinqToDB.CLI/**/*.cs` — new tests for the rows whose bug lives in those projects (batch 10).
 - E-3 `Tests/Linq/Linq/MathFunctionTests.cs:Floor` `Tests/Linq/Linq/StringFunctionTests.cs:IndexOf3,LastIndexOf2,LastIndexOf3` `Tests/Linq/Update/MergeTests.Types.cs` — relink per SC-3; applied after batch 1's writers finish (MathFunctionTests and StringFunctionTests are batch-1 writer targets).
+- E-4 (A-2) `Tests/Linq/**/*.cs` — corrections from the review of `a27e0f3d4`: stale, misattributed and limitation gates, tests that do not exercise their issue, one reason line for each of the 123 narrowed provider sets, layout nits. Provider sets widened on purpose: the #6525 test (#6542 row in P7), the two Firebird tests that gain remote, and #6337 (SQLite as control). No other set is widened.
+- E-5 (A-2) `Tests/Linq/**/*.cs` `Tests/EntityFrameworkCore/**/*.cs` — new gated tests: 12 issues filed after the snapshot, the uncovered parts of #6418, #6369, #6360, #6345, #6397 and #6071, and the defects filed by this amendment.
 
 ## P7 Impact map (M/L)
 
@@ -94,6 +100,11 @@ On 2026-12-02, 372 open issues (306 typed Bug, 66 untyped) carried no `status: h
 - Gated issues against GitHub (A-1, 2026-12-13) — searched every `ActiveIssue(<n>` the diff adds at `a27e0f3d4` against the open issue list: 189 issues, 397 gates, all open. #5751 and #6281 were closed since `8ad79ad29`; their tests are removed — covered by E-1.
 - Open fix PRs over gated issues, refreshed (A-1, 2026-12-13) — searched `gh pr list --state open --json closingIssuesReferences,files`: 16 PRs that touch `Tests/` close 19 gated issues (#6151, #6427, #6453, #6510, #6517, #6527, #6529, #6600, #6606, #6607, #6624, #6625, #6626, #6630, #6642, #6658). Not re-checked here: whether the first seven already carried a test on 2026-12-02 — covered by E-1 (merge-order rule in P10).
 - Shared scaffold state (A-1) — searched the red PostgreSQL leg of GitHub run 47827942400: `TypeParser._typeCache` (`Source/LinqToDB.Scaffold/CodeModel/Types/Parser/TypeParser.cs:10`) is a static non-concurrent `Dictionary`, and the added `PostgreSqlTableWithSerialAndNextvalDefaultColumns` is one more parallel reader and writer of it — deferred: the fix is a `Source/` change, outside P3; disposition comes from the review.
+- Gate that outlives its issue (A-2, class of 9 review findings) — searched by three review passes: all 222 added tests read against their issue text, asking whether each gate flips when the issue is fixed. Hits: #6284 Access LibRed, #6537 PostgreSQL 9.2, #6421 SqlCe, #6165 ClickHouse and YDB, #5822 Firebird (limitations); #6525 Firebird 2.5, #6428 DuckDB, #6340 YDB, #6266 and #6273 SQLite, #6337 SQLite (other defects) — covered by E-4.
+- #6553 on the branch's UPDATE gates (A-2) — searched `git show 72877551c` and ran `UpdateFromTests.Row` on SQLite.MS and SQLite.Classic at `7adb6ffaf`: the #6422 remote gate is stale. #6553 also removes `RowFeature.Update` from DuckDB and PostgreSQL below 9.5, changes YDB, and declines more coalescings on Oracle 12+ and Informix. Every UPDATE gate the branch adds is therefore re-measured, wrong-looking or not: #6422 (all arms), #6337 (Oracle 12+, SQLite), #6421 (six arms), the ungated `UpdateSetRowFromSelectQueryAsSubQueryDefaultIfEmptyCorrelated`, and the DuckDB exclusion comment at `UpdateFromTests.Row.cs:578` — covered by E-4, TO-7.
+- #6542 has no test (A-2) — searched `6542` over `Tests/`: no hit. The #6525 test excludes `AllAccess`, `AllSqlCe`, `AllSybase` and `AllMySql57` for that defect, and the Firebird 2.5 gate pins it. Measured on SqlCe and Access with the exclusion removed — covered by E-4: the four families are un-excluded and gated under #6542 with Firebird 2.5.
+- Issues after the snapshot (A-2, 2026-12-14) — searched open Bug and untyped issues created since 2026-12-02 and not in `candidates.json`: 23. Open fix PR closes it: #6605, #6608, #6621, #6631, #6643, #6648. Open PR diff already has the test: #6592 (#6529), #6636 (#6615), #6639 and #6641 (#6642). Not a bug: #6618. The other 12: #6593, #6594, #6604, #6609, #6622, #6628, #6629, #6635, #6645, #6653, #6654, #6659 — covered by E-5.
+- `TypeParser._typeCache` race (A-2) — searched open PRs changing `TypeParser.cs`: #6651 makes it a `ConcurrentDictionary` with a red-first test — out-of-scope, merge order in P10.
 
 ## P8 Test obligations (M/L)
 
@@ -105,22 +116,29 @@ On 2026-12-02, 372 open issues (306 typed Bug, 66 untyped) carried no `status: h
 - TO-4 `dotnet build Tests/Linq/Tests.csproj -c Release -f net10.0` and `-c Debug -f net462` green; net462 filtered run of the gated tests; CI `/azp run test-all` with no failures outside added/E-3 tests, ≤2 rounds — providers: CI matrix — proof: characterization (no regression; proves no new behaviour).
 - TO-5 `regtests-apply.ps1 -WhatIf` (scratch script under `.build/.agents/regtests/`, written in Phase 7) reviewed by the user after the PR merges, then applied; a re-query of labels/milestones/state diffs empty against the manifest — providers: n/a — proof: characterization.
 - TO-6 per gated test: the control named in SC-6 recorded in manifest.json (`control: provider <X> passes` | `AssertQuery` | `unverified`) — providers: as TO-1 — proof: control (mutation: the test itself red on the affected provider, green on the control).
+- TO-7 (A-2) every corrected gate of E-4 runs on the providers it names and reports Inconclusive with its own issue, or the declared refusal passes; every ungated provider of the same test passes — providers: SQLite, DuckDB, SqlCe, Access.Ace.OleDb, Access.LibRed, PostgreSQL 9.2, 9.3 and 18, Oracle 11 and one of 12+, DB2, Firebird 2.5, 3 and 5, Informix, MySQL 5.7, Sybase.Managed, ClickHouse.Driver, YDB, all local or on the NAS; the remaining versions of those families on CI — proof: red→green (the #6422 remote case is red before). Includes every UPDATE gate of the #6553 row in P7. A test body reworked by E-4 (#6063, #6317 `GroupJoin`, #6337, #6022) first fails on master with its issue's symptom and has a passing control per SC-6, as TO-9 requires.
+- TO-8 (A-2) the #3184 test uses the reported model (nested discriminators, abstract mapped type) and fails on master; the issue leaves the fixed list — providers: `[DataSources]`, measured on the D-4 base set — proof: red→green per D-1.
+- TO-9 (A-2) each E-5 test fails on master with its issue's symptom, is pinned per D-1, and has a passing control per SC-6 — providers: each issue's reported providers plus the D-4 base set; #6593 Sybase.Managed, gate inside `#if NET11_0_OR_GREATER` (the attribute has no TFM targeting) with a net10.0 run that passes as the control; #6645 and #6397 Informix; #6369 YDB; #6345 EF Core on SQL Server — proof: red→green per D-1.
+- TO-10 (A-2) #6022 fails on remote as on direct, so its gates lose `SkipForLinqService` — providers: SQLite, SqlCe, Access.Ace.OleDb, SQL Server 2022, Sybase.Managed, DB2; SAP HANA on CI, because its client is not installed locally — proof: red→green (probe: `Sql.Property<int>(x, "[Id] + 100")` returned 101, 102 on both).
+- TO-11 (A-2) `test-diff-sweep.ps1` on the final head reports `narrowedWithoutReason` 0, and every reason line names evidence (issue text, manifest row or a recorded run); a set without evidence says so in its line ("measured on X only, the others were not checked") and is listed for the user; a reason is never inferred. Existing reason lines the #6553 row touches are re-measured too, since the sweep only checks that a line exists — providers: n/a — proof: characterization.
 
 ## P9 Verification gates
 
-- G-01: blocked — the merged head `a27e0f3d4` has no CI run yet. Recorded so far:
-  - TO-1, TO-6: local batches, then CI rounds 1 and 2 (Azure 26643, 26726; GitHub 47493699462) corrected the gates. Azure test-all 26770 on `8ad79ad29` succeeded.
-  - TO-1b: EF, scaffold and CLI projects ran in batch 10 and in CI (`build` 26769 succeeded on `8ad79ad29`).
-  - TO-2: attribution table in the PR body, each row red on the named version and green after.
-  - TO-3, TO-3b: gates in place; no mismatch on 26770.
-  - TO-4: GitHub `tests [all]` 47827942400 on `8ad79ad29` is red on one leg, PostgreSQL: 14 failures, all the `_typeCache` race (P7). Open until that is dispositioned and a run on the merged head is green.
-  - TO-5: not started, runs after the merge by design (P10).
-  - `test-diff-sweep.ps1` on `a27e0f3d4`: chains 0, nestedChains 11, narrowedSets 138, narrowedWithoutReason 123, issueCitedExclusions 2, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 3, narrowedContinuations 37, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 21, attributePadding 5, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 1, trailingWhitespace 0, keylessLocalTables 0, throwsGates 6, continuationChains 2, oneLineQueries 0, dbLessFixtures 0. `narrowedWithoutReason` fails the required Layout sweep since #6655.
-- G-02: pass — `baselines/pr_6587` against its merge base: 773 added, 0 modified, 0 deleted, so no existing SQL moved. The SQL in the added files was not read (user, 2026-12-13). The merge `a27e0f3d4` is pending its own run.
-- G-05: blocked — net462 ran in CI on the Windows Access legs, where round 2 found and fixed a net462-only failure (#6492). Pending for `a27e0f3d4`.
-- G-06: pass — diff against master read for `-` lines: 23 deletions, in the E-3 tests and un-excluded tests.
+- G-01: blocked — CI has not run on `8ac820c7e`. `test-all` waits for #6651 (P10). Recorded so far:
+  - TO-1, TO-1b, TO-2: CI rounds 1 and 2; Azure test-all 26770 on `8ad79ad29` succeeded. Attribution table in the PR body.
+  - TO-6: the mutant is the defect itself, as TO-6 defines it. Each gated test ran red on its affected providers and green on its control in the same run; tests without a healthy control say so in their reason line.
+  - TO-3, TO-3b: gates in place, no mismatch on 26770.
+  - TO-4: GitHub `tests [all]` 47827942400 on `8ad79ad29` was red on PostgreSQL only, all 14 failures the race that #6651 fixes.
+  - TO-5: not started, runs after the merge (P10).
+  - TO-7, TO-9, TO-10: every changed or new test run on SQLite.MS, SQLite.Classic, DuckDB, SqlCe, Access ACE OLE DB and ODBC, Access LibRed, PostgreSQL 9.2, 9.3 and 18, Oracle 11 and 19, DB2, Firebird 2.5, 3 and 5, Informix, MySqlConnector 5.7 and 8.0, MySql.Data 8.0, MariaDB 11, SqlServer 2022 (both clients), Sybase.Managed, ClickHouse.Driver and ClickHouse.MySql, YDB. All gates held except two older Informix ones (#6539, #6421), where the local client hides the server text. ClickHouse.Octonica could not keep a connection here. #6593 passes on net10.0 and fails on net11.0. #6345 fails on EF Core 10 with SQL Server and passes on EF Core 3.1.
+  - TO-8: both #3184 tests fail on every local provider and are gated.
+  - TO-11: `narrowedWithoutReason` 0. No set is left without evidence.
+  - `test-diff-sweep.ps1` on `8ac820c7e`: chains 0, nestedChains 13, narrowedSets 147, narrowedWithoutReason 0, issueCitedExclusions 2, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 3, narrowedContinuations 37, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 1, invisibleChars 0, issueNamedMembers 0, localModels 29, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 10, continuationChains 2, oneLineQueries 0, dbLessFixtures 0
+- G-02: pass — the delta on `8ad79ad29` was 773 added, 0 modified, 0 deleted; the added SQL was not read (user, 2026-12-13). `8ac820c7e` is pending its CI run.
+- G-05: pass — `8ac820c7e`'s tree builds on net462 (Debug), net10.0 (Release, analyzers), net11.0 (Testing), and EF Core 3.1, 10 and 11 (Release). The net462 and EF Core 11 builds predate the last edits, which touch no TFM-specific code except the #6345 `#if`, built on EF Core 3.1 and 10.
+- G-06: pass — deletions against master are in the E-3, un-excluded and A-2 tests.
 - G-07: n/a — nothing under `Tests/Tests.Playground/`
-- G-09: — (pending) the review this amendment precedes is the read
+- G-09: pass — `code-reviewer`: three passes over `a27e0f3d4`, then one over the uncommitted A-2 delta on `7adb6ffaf`, its findings fixed before `8ac820c7e`; covers: A-1..A-2
 ## P10 Adjudicated (M/L)
 
 - Merge order with the 39 open-PR rows: whichever of the sweep PR and a fix PR merges second sees the gate flip ("Test passed but is marked") — that is the intended signal; the sweep PR re-runs CI after its last master merge, and the fix PR's author removes the gate. Textual conflicts in shared fixtures are append-only and resolved by the second to merge.
@@ -132,6 +150,11 @@ On 2026-12-02, 372 open issues (306 typed Bug, 66 untyped) carried no `status: h
 - `["all"]` rows with an unscoped pinned gate (D-4) may surface per-configuration differences only on CI; accepted cost — every mismatch is loud ("passed but is marked" / "Expected … but found", `ActiveIssueAttribute.cs:282-289`) and bounded by D-4's 2-round budget (critic round 4).
 - `OrmBattleTests.cs:1653` (`LastIndexOf("t", 1, 3)` on `SqlServer.Northwind*`) is not a 6426 witness and stays untouched: measured in pwsh (critic round 3), those arguments throw `ArgumentOutOfRangeException` in .NET for every string, so there is no C# result to assert and SQL's answer for them is unspecified.
 - Rows needing server configuration (e.g. 4877 `max_prepared_transactions=0`) are not-testable, not cannot-reproduce.
+- Merge order with #6651 (A-2, user 2026-12-14): #6651 merges first, #6587 syncs, then `test-all` runs. Until then the PostgreSQL leg can be red from the race.
+- #4606 and #4718 stay gated (A-2, user 2026-12-14): #4606's option does nothing without a second option, which its reporter calls misleading; #4718's extra parameter is never read.
+- #6276 and #5816 also accept a descriptive refusal as a fix (A-2): the tests require the working query and `Details` says so. A refusal turns them red, which is loud.
+- 12 new-issue tests, not 16 (A-2): the user approved tests for 16 issues filed after the snapshot. #6592, #6636, #6639 and #6641 turned out to have a test in an open PR's diff (searched with `gh pr diff` over open PRs), so P3's pending-pr rule applies. Reported to the user 2026-12-14.
+- Five defects without an issue (A-2): red test first, then a duplicate search, then the draft goes to the user. Duplicate found → the gate cites the existing issue. Draft rejected → the provider is excluded with the measured reason and no gate. The PR is not pushed with a gate that cites a number that does not exist.
 
 ## P11 Amendments (M/L)
 
@@ -141,11 +164,27 @@ On 2026-12-02, 372 open issues (306 typed Bug, 66 untyped) carried no `status: h
   - Tests removed in `a27e0f3d4`: `NestedUnionLoadStrategyInDetachedCollectionFinalizesRoot` (#6281), because #6282 added the same query on more providers; `ComponentsAreReadInTheValueOffset` (#5751), because #5913 settled PostgreSQL components on UTC, which the test contradicted.
   - D-1 deviation, open: the SQLite gate on #6337 pins "a different defect than the issue's WHERE EXISTS" by its own `Details`. The PR body lists six more issues (#6356, #6340, #6165, #6539, #6169, #6422). Goes to the review.
   - re-derives: P7 (the four A-1 rows)
-  - conventions: `testing.md` *Test layout*, `test-diff-sweep.ps1` on `a27e0f3d4`, counts in G-01; non-zero categories are review items.
+  - conventions: `testing.md` *Test layout*, `test-diff-sweep.ps1` on `a27e0f3d4`, counts in G-01; `narrowedWithoutReason` and the layout hits are fixed under A-2 (E-4, TO-11).
+
+- A-2 (2026-12-14) Review of `a27e0f3d4`, walked with the user; every disposition is theirs. The approval of the edit set is void for E-4 and E-5 until the critic round below.
+  - Corrects D-1 violations: a gate pins only a failure its own issue's fix removes. A provider limitation is declared with a `Throws*` attribute or excluded with a reason. Another defect gets its own issue and the gate points there.
+  - New issues filed (user, 2026-12-14): #6661 DuckDB stores a string parameter cut at NUL; #6662 YDB `~` returns an unsigned value; #6663 SQLite `ROUND` just below a midpoint; #6664 `Sql.Row` with the same column twice; #6665 Access `Sqr` over NULL.
+  - Master merged again: `7adb6ffaf` brings #6553 only, no conflict; all gated issues are still open.
+  - #3184 leaves the fixed list. The reported model throws `Cannot construct object … Following members are not assignable: Type` on SQLite and DuckDB.
+  - D-4's two-round CI budget is spent; the user accepted further rounds for this amendment, E-4 and E-5 (2026-12-14).
+  - The manifest gains a row for each of the 12 new issues, for #6542 and for the five defects, so SC-5 / TO-5 cover them.
+  - class: gate that outlives its issue — 11 hits, all listed in P7; narrowed set without a reason — 123 hits, all in E-4.
+  - Measured outcome: #6609 already passes, red at `6c280560e` and green at `aab458807` (#6343), so it is ungated and goes to 6.7.0. The 11 other new issues are gated. #6422 also fails on DuckDB, which its issue does not name.
+  - Provider sets widened because the recorded exclusion had no cause: `DefaultIfEmpty…` tests gain ClickHouse, `UnionLoadStrategyComputedDetailColumn` gains native Access and Firebird 2.5, `JoinWithGroupingOrdered` gains YDB, the #6422 test gains DuckDB. Each was run; the first two needed no gate or one for the same issue.
+  - Adversarial read of the delta (`code-reviewer`, 2026-12-14, working tree over `7adb6ffaf`): 2 major, 8 minor, 1 suggestion, 2 nits, all taken. Majors: the #6345 gate covered EF Core 3.1, which does not translate the call; the Access `Sqr` gate pinned an OLE DB message on ODBC.
+  - re-derives: P4 (U-9, U-10, U-11), P7 (the four A-2 rows), P8 (TO-7 to TO-11), P10 (three A-2 entries)
+  - conventions: `testing.md` *Test layout*, *A narrowed provider set is a claim* / *State the reason at the attribute*, *Gating an assertion failure* and the sibling's capability idioms (`Throws*`), `test-diff-sweep.ps1` on `a27e0f3d4`: chains 0, nestedChains 11, narrowedSets 138, narrowedWithoutReason 123, issueCitedExclusions 2, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 3, narrowedContinuations 37, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 21, attributePadding 5, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 1, trailingWhitespace 0, keylessLocalTables 0, throwsGates 6, continuationChains 2, oneLineQueries 0, dbLessFixtures 0; re-run on the implemented tree.
 
 ## P12 Critic verdict (M/L)
 
-**Current verdict: holds** (round 8)
+**Current verdict: holds** (round 8 for the plan; round 9 on A-2 was weak, every objection folded in and measured)
+
+- **Round 9 (fable, delta A-2, tree `7adb6ffaf`, 2026-12-14) — weak.** No objection to E-4 or E-5. Taken: #6593 needs a TFM-scoped gate (TO-9); the #6553 row searched one provider family (P7, TO-7); LibRed and Oracle 12+ run locally (TO-7), Sybase added to TO-10; CI rounds cover E-4 as well; TO-11 says what a set without evidence reads; #6542's four excluded families get a row (P7, E-4); 12 versus 16 recorded (P10); U-9 to U-11 get syntax, a control and all arms; reworked bodies owe a red run (TO-7); order and fallback for the five unfiled defects (P10). Reviewer could not check the open PR diffs or run anything. Implemented in `8ac820c7e`; U-9 to U-11 resolved by probe before the edits they decide.
 
 Not re-attacked (A-1): `4ead7aa2f`, `e7ccad96d`, `1efe3d58b`, `ba1315930` — gate corrections and layout inside E-1 and E-2, no design change.
 
