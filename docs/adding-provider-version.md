@@ -61,12 +61,12 @@ Two distinct edits when adding a version:
 
 Neither the primary clone nor the sibling clone's `UserDataProviders.json` will have the new version's connection yet (it lives only in the PR's `UserDataProviders.json.template`). To run tests against it:
 
-1. Start the container (`docker start pgsql<nn>`; the PR's `Data/Setup Scripts/pgsql<nn>.cmd` creates it).
+1. Start the container (`docker start pgsql<nn>`; the PR's `Data/Setup Scripts/pgsql<nn>.cmd` creates it, `pgsql<nn>.sh` on a Linux host). The PR adds both scripts and lists both in `linq2db.slnx` (#6601: `pgsql19.cmd` had been missing there).
 2. In the **worktree** running the change, hand-write `UserDataProviders.json` from the `.template` connection entry (PG19 = `Server=localhost;Port=5419;…`), enabling only the new provider on the fast TFM bucket (NET100). It's gitignored — scratch, not committed.
 3. Run via `/test … worktree <abs-path>` (see [`worktree.md`](worktree.md) → *Running tests from a worktree*), prefixing `FullyQualifiedName~CreateData.CreateDatabase|` to initialise the empty DB before the target tests.
 
 ## After the merge / GA
 
 - Update [`test-databases.md`](test-databases.md)'s provider table with the new version row.
-- For a beta image, move to the GA tag once the stable image ships: in `Data/Setup Scripts/pgsql<nn>.cmd`, and by dropping the per-version `image=` override in `Build/Azure/scripts/pgsql2.sh` (CI starts every version from `pgsql1.sh` / `pgsql2.sh`). PG19 ran on `postgres:19beta1` until GA (2026-11-19), then moved to `postgres:19`.
+- For a beta image, move to the GA tag once the stable image ships: in `Data/Setup Scripts/pgsql<nn>.cmd` and `pgsql<nn>.sh`, and by dropping the per-version `image=` override in `Build/Azure/scripts/pgsql2.sh` (CI starts every version from `pgsql1.sh` / `pgsql2.sh`). PG19 ran on `postgres:19beta1` until GA (2026-11-19), then moved to `postgres:19`.
 - Re-check the GA release notes against what the beta-phase PR implemented; features committed after the beta can land in GA. File the ones that need new API as backlog tasks.

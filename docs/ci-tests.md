@@ -511,9 +511,9 @@ and a non-Docker-Hub registry needs that registry's token endpoint instead. Hub'
 (`https://hub.docker.com/v2/repositories/<ns>/<name>/tags/?page_size=100&ordering=last_updated`)
 maps digests back to tag names and carries `last_updated`, which is how you date the republish.
 
-**A pin goes in both files.** The Azure script and the `Data/Setup Scripts/` counterpart are
-separate copies of the same `docker run`; editing one leaves local runs on a different server from
-CI. Pin the *major* rather than a patch version so security rebuilds still land, and comment the pin
+**A pin goes in all three files.** The Azure script and the `Data/Setup Scripts/` `.cmd` and `.sh`
+(since #6601) are separate copies of the same `docker run`; editing one leaves local runs on a
+different server from CI. Pin the *major* rather than a patch version so security rebuilds still land, and comment the pin
 with the issue that lets it be lifted — otherwise the stopgap silently becomes the policy.
 
 **`toomanyrequests: You have reached your unauthenticated pull rate limit` is Docker Hub throttling the
