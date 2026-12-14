@@ -313,6 +313,31 @@ When the PR body calls itself an alternative to another open PR, or both close t
 
 **When another open PR renames or moves a file this PR edits, prove the edit survives the rename.** Run `git merge-tree --write-tree origin/pr/<other> origin/pr/<n>`. Then `git grep` a token this PR adds in the printed tree, and check that it sits at the new path and that the old path is gone. A clean merge does not show that rename detection matched the file: an unmatched rename merges cleanly too, and leaves the edit at the old path. Check the files the rename PR also changes, such as a build config both PRs read, against this PR's code. Record the result in `## Review notes`. (#6488 vs #6482: the article edit landed at `documentation/sql/…`, and the new `-ArticlesOnly` build mode handled the `redirects` resource entry that #6482 adds to `docfx.json`.)
 
+### 3h. Check the author: project contributor or not, and AI-generated signals
+
+Run this for every PR whose author is not a project contributor. A **project contributor** has `write`, `maintain` or `admin` on the repository: `gh api repos/linq2db/linq2db/collaborators/<login>/permission --jq .permission`. Anyone else is an outside author, however many PRs they have sent before.
+
+For an outside author, collect these signals before spawning the passes:
+
+- **Disclosure.** The PR body or commit trailers name an AI tool, for example `Co-Authored-By: Claude …`, `Generated with …`, `Copilot`, or a claude.ai / chatgpt.com session link.
+- **Volume across repositories.** `gh search prs --author <login> --created ">=<today − 14 days>" --limit 200 --json repository,createdAt` gives the PR count and the number of distinct repositories. Dozens of narrow fix PRs to unrelated repositories in a few days is the pattern of an agent pipeline.
+- **Fork bursts.** `gh api "users/<login>/repos?sort=created&per_page=30" --jq '.[] | [.created_at, .fork] | @tsv'` lists the newest repositories. Many forks created on the same day, each followed by a PR, are another sign.
+- **Account history.** Compare the account's creation date with its first PR. A dormant account that turns into a high-volume PR source is a further sign.
+- **Issue and fix together.** The same author opened the linked issue and the PR on the same day.
+
+Give a verdict: **disclosed** (the author states AI use), **undisclosed, likely generated** (no disclosure, and the volume or fork signals are present), or **no signal**. Name the signals and numbers behind it.
+
+Report the verdict in the step-9 summary **to the user only**. It is a judgement about a person, so it never goes into the review body, a comment or a commit.
+
+For **disclosed** and **likely generated**, review in deep mode, whatever the size of the diff:
+
+- **Whole class.** Check that the change fixes the whole class of the defect, not only the reported shape. Run variants of the repro and the neighbouring paths the edited code serves.
+- **Wider runs.** Run the edited area on more providers than the PR's own tests cover, head against merge base.
+- **Hot path.** If the change touches a hot path (expression comparison, cache keys, optimizer, materialisation, query runner), take a directional timing.
+- **Root cause.** Check that the root cause the PR states matches the code. A plausible fix that does not address the cause is a finding.
+
+(Surfaced in 12.2026: several outside accounts sent narrow fix PRs to dozens of repositories within days, without disclosure. Their linq2db PRs fixed the reported shape and left the same defect class open next to it (#6656), or regressed a neighbouring path (#6646).)
+
 ### 4. Pre-review confirmation
 
 After the target-branch check passes and the change summary is in hand, ask the user two bundled questions in a single prompt so both answers land in one reply (per `agent-rules.md` → **Batching and user interaction**):
