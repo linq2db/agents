@@ -329,6 +329,8 @@ Give a verdict: **disclosed** (the author states AI use), **undisclosed, likely 
 
 Report the verdict in the step-9 summary **to the user only**. It is a judgement about a person, so it never goes into the review body, a comment or a commit.
 
+Check the description against CONTRIBUTING.md › *Pull requests from outside contributors* as well. List any required section that is missing or empty (`Reproduction`, `Root cause`, `Tests`, `Provider impact`, `AI assistance`), a root cause that only restates the change, an issue and PR opened by the author on the same day, and the author's open-PR count when it is above two. The policy lets a maintainer close such a PR without a detailed review, so put the list in the step-9 summary as well. The user decides whether to close or review.
+
 For **disclosed** and **likely generated**, review in deep mode, whatever the size of the diff:
 
 - **Whole class.** Check that the change fixes the whole class of the defect, not only the reported shape. Run variants of the repro and the neighbouring paths the edited code serves.
