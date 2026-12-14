@@ -2,7 +2,7 @@
 
 ## Round 1 — reviewed HEAD eeabca1b1ebb797d705d8e2bd089cba3e86ad512
 
-All five findings were fixed on the branch: MIN001 in `238f1e6e9`, the others in `cd4ad0f59`.
+All five findings were fixed on the branch: MIN001 in `238f1e6e9`, the others in `cd4ad0f59`. Two more lines of NIT002's kind (`2.9.6.md:32`, `5.0.0.md:425`) escaped the review's per-line count and were found afterwards by `docs-page-sweep.ps1`; fixed in `b7116ddc8`.
 
 ## Attribution
 
