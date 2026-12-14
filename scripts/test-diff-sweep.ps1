@@ -147,6 +147,8 @@ Contract
   -IncludeWorkingTree  also sweep uncommitted changes (`git diff <Base>` instead of `<Base>...`) and untracked
                        files under -Path, every line counted as added; not with -Ref
   -OutFile <path>  write the JSON there and print one line { ok, outFile, bytes }, as style-sweep.ps1 does
+  -Summary         print one line of hit counts instead, every category with zeros included: `chains 0, nestedChains 1, ...`.
+                   Paste it into a work plan amendment's `conventions:` line, which needs them all; not with -OutFile
 
 Fixer for `chains` hits: `split-test-chains.ps1 -File <path> -Lines '<n,n,...>'` (read each hit first).
 
@@ -183,7 +185,8 @@ param(
 	[string]$Ref,
 	[string]$Path = 'Tests/',
 	[switch]$IncludeWorkingTree,
-	[string]$OutFile
+	[string]$OutFile,
+	[switch]$Summary
 )
 
 $global:ScriptBaseName = 'test-diff-sweep'
@@ -195,6 +198,10 @@ if (-not (Test-Path -LiteralPath $Repo)) {
 
 if ($Ref -and $IncludeWorkingTree) {
 	Exit-WithError '-Ref and -IncludeWorkingTree are exclusive' -NextAction 'drop one: -Ref sweeps a committed ref, -IncludeWorkingTree the checkout'
+}
+
+if ($Summary -and $OutFile) {
+	Exit-WithError '-Summary and -OutFile are exclusive' -NextAction 'drop one: -Summary prints the hit counts, -OutFile saves the hits'
 }
 
 $range = if ($Ref) { "$Base...$Ref" } elseif ($IncludeWorkingTree) { $Base } else { "$Base..." }
@@ -858,6 +865,12 @@ $json = [ordered]@{
 	oneLineQueries = @($oneLineQueries)
 	dbLessFixtures = @($dbLessFixtures)
 } | ConvertTo-Json -Depth 4
+
+if ($Summary) {
+	$categories = ($json | ConvertFrom-Json).PSObject.Properties | Where-Object { $_.Name -notin 'base', 'path' }
+	($categories | ForEach-Object { "$($_.Name) $(@($_.Value).Count)" }) -join ', '
+	return
+}
 
 if (-not $OutFile) {
 	$json
