@@ -168,7 +168,7 @@ On 2026-12-02, 372 open issues (306 typed Bug, 66 untyped) carried no `status: h
 
 - A-2 (2026-12-14) Review of `a27e0f3d4`, walked with the user; every disposition is theirs. The approval of the edit set is void for E-4 and E-5 until the critic round below.
   - Corrects D-1 violations: a gate pins only a failure its own issue's fix removes. A provider limitation is declared with a `Throws*` attribute or excluded with a reason. Another defect gets its own issue and the gate points there.
-  - New issues filed (user, 2026-12-14): #6661 DuckDB stores a string parameter cut at NUL; #6662 YDB `~` returns an unsigned value; #6663 SQLite `ROUND` just below a midpoint; #6664 `Sql.Row` with the same column twice; #6665 Access `Sqr` over NULL.
+  - New issues filed (user, 2026-12-14): #6661 DuckDB stores a string parameter cut at NUL; #6662 YDB `~` returns an unsigned value; #6663 SQLite `ROUND` just below a midpoint; #6664 `Sql.Row` with the same column twice; #6665 Access `Sqr` over NULL; and #6667, found by the #6364 probe: Access OLE DB counts the `WHERE` marker before one in a join condition, so the values are swapped. Its test `ParameterInLeftJoinConditionBesideParameterInWhere` is gated on Access OLE DB; ODBC, LibRed and SQLite pass.
   - Master merged again: `7adb6ffaf` brings #6553 only, no conflict; all gated issues are still open.
   - #3184 leaves the fixed list. The reported model throws `Cannot construct object … Following members are not assignable: Type` on SQLite and DuckDB.
   - D-4's two-round CI budget is spent; the user accepted further rounds for this amendment, E-4 and E-5 (2026-12-14).

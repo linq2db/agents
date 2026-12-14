@@ -167,7 +167,9 @@ entries whose reason cites an issue number: an excluded provider that returns a 
 [ActiveIssue(<n>, Configurations = ...)] instead (testing.md; #6615 SUG002, #6326 SUG001). A provider limitation tracked by an
 issue is a valid exclusion, so read each], shouldlySubjectGates: [{file, line, errorMessage}],
 typeOnlyShouldlyGates: [{file, line, text}], continuationIndents: [{file, line, text, expectedTabs, actualTabs}],
-unanchoredAssertionGates: [{file, line, errorMessage}], narrowedContinuations: [{file, line, attribute, text}],
+unanchoredAssertionGates: [{file, line, errorMessage}], limitationGates: [{file, line, details}; a gate whose
+Details names a missing feature or another defect, which its issue's fix may not remove: read each],
+narrowedContinuations: [{file, line, attribute, text}],
 cacheMissOutsideQueryCacheTest: [{file, line, test, text}], handDuplicatedAreEqual: [{file, line, text}],
 invisibleChars: [{file, line, codepoint}], issueNamedMembers: [{file, line, name}], localModels: [{file, line, name, columns}],
 attributePadding: [{file, line, text, column, neighbourColumn}], issueFixtureFiles: [{file}],
@@ -223,6 +225,7 @@ $gates  = @()
 $typeOnly    = @()
 $indents     = @()
 $unanchored  = @()
+$limitations = @()
 $continued   = @()
 $cacheCalls  = @()
 $areEquals   = @()
@@ -695,6 +698,13 @@ foreach ($l in $diff) {
 			}
 		}
 
+		# a gate that describes a missing feature or another defect outlives its issue (#6587); Details has its own
+		# line in most gates, so the line is matched, not the attribute
+		if ($text -match '\bDetails\s*=\s*"(?<det>(?:[^"\\]|\\.)*)"' -and
+			$Matches['det'] -match '(?i)\bhas no\b|\bcannot parse\b|\bdoes not support\b|\bno \w+(?: \w+)? support\b|\brejects\b.*\binstead of\b|\b(?:different|another|separate) defect\b') {
+			$limitations += [pscustomobject]@{ file = $file; line = $line; details = $text.Trim() }
+		}
+
 		# not an attribute line: a gate's `ErrorMessage` may quote the call
 		if ($text -match '\.GetCacheMissCount\s*\(' -and $text -notmatch '^\s*(//|\[)') {
 			$cacheCalls += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
@@ -828,6 +838,7 @@ $json = [ordered]@{
 	typeOnlyShouldlyGates = @($typeOnly)
 	continuationIndents  = @($indents)
 	unanchoredAssertionGates = @($unanchored)
+	limitationGates = @($limitations)
 	narrowedContinuations = @($continued)
 	cacheMissOutsideQueryCacheTest = @($cacheOutside)
 	handDuplicatedAreEqual = @($areEquals)
