@@ -405,6 +405,7 @@ Quote any path that may contain spaces. Bit PR #5539 rounds 2 + 4 (Copilot caugh
 - **`./script.ps1 | Select-Object -Last N` loses everything when the script throws.** `-Last` buffers until the pipeline ends, and a terminating error discards the buffer, so a failure comes back with no reason (`docs/build.ps1` printed only `DocFx build failed`).
 - **A redirect into a missing directory fails before the script runs** — `Out-File: Could not find a part of the path`. In a fresh worktree `.build\` does not exist yet, and the tool still reports exit 0.
 - **Do:** `& ./script.ps1 *> <existing-dir>\<name>.log`, then `Grep` the log; create the directory first if the tree is fresh. (#6300)
+- **Not for a corpus script that prints JSON through `Write-JsonOutput`:** called with `&`, it writes past PowerShell's streams, so `*>` leaves an empty file. Read the tool output, or the background task's output file, instead: [`script-authoring.md`](script-authoring.md). (#6651: `worktree-probe-arms.ps1 … *> file` left 0 bytes.)
 
 ## NTFS is case-insensitive — a path "created" in the wrong case is the original
 
