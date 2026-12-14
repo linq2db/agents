@@ -37,7 +37,7 @@ Only when the user explicitly invokes `/review-pr <ref>`. Reference forms and re
 
 ## Steps
 
-Permission-prompt discipline, PR resolution, context loading, subagent spawning, API classification, posting, and the command-usage audit closing step are defined once in [`review-orchestration.md`](../../docs/review-orchestration.md). This skill layers `initial`-mode specifics on top: a **scope confirmation gate** (step 4 below), a **target-branch warning** (step 3), an opt-in **goal analysis** (step 3a), and the **review-body assembly** (step 8).
+Permission-prompt discipline, PR resolution, context loading, subagent spawning, API classification, posting, and the command-usage audit closing step are defined once in [`review-orchestration.md`](../../docs/review-orchestration.md). This skill layers `initial`-mode specifics on top: an **admission gate for outside authors** (step 3h), a **scope confirmation gate** (step 4 below), a **target-branch warning** (step 3), an opt-in **goal analysis** (step 3a), and the **review-body assembly** (step 8).
 
 ### 1. Resolve the target PR
 
@@ -313,32 +313,38 @@ When the PR body calls itself an alternative to another open PR, or both close t
 
 **When another open PR renames or moves a file this PR edits, prove the edit survives the rename.** Run `git merge-tree --write-tree origin/pr/<other> origin/pr/<n>`. Then `git grep` a token this PR adds in the printed tree, and check that it sits at the new path and that the old path is gone. A clean merge does not show that rename detection matched the file: an unmatched rename merges cleanly too, and leaves the edit at the old path. Check the files the rename PR also changes, such as a build config both PRs read, against this PR's code. Record the result in `## Review notes`. (#6488 vs #6482: the article edit landed at `documentation/sql/…`, and the new `-ArticlesOnly` build mode handled the `redirects` resource entry that #6482 adds to `docfx.json`.)
 
-### 3h. Check the author: project contributor or not, and AI-generated signals
+### 3h. Admission gate for outside authors
 
-Run this for every PR whose author is not a project contributor. A **project contributor** has `write`, `maintain` or `admin` on the repository: `gh api repos/linq2db/linq2db/collaborators/<login>/permission --jq .permission`. Anyone else is an outside author, however many PRs they have sent before.
+Run this for every PR whose author is not a project contributor, **before step 4 and before any review pass is spawned**. A **project contributor** has `write`, `maintain` or `admin` on the repository: `gh api repos/linq2db/linq2db/collaborators/<login>/permission --jq .permission`. An API error is not an answer: report it and treat the author's status as unknown rather than as outside. Anyone else is an outside author, however many PRs they have sent before.
 
-For an outside author, collect these signals before spawning the passes:
+The point of the gate is to keep the review cost proportionate. A PR that does not show its own value and verification is reported to the user, who decides whether it is worth a review; it is not reviewed in depth first.
 
-- **Disclosure.** The PR body or commit trailers name an AI tool, for example `Co-Authored-By: Claude …`, `Generated with …`, `Copilot`, or a claude.ai / chatgpt.com session link.
-- **Volume across repositories.** `gh search prs --author <login> --created ">=<today − 14 days>" --limit 200 --json repository,createdAt` gives the PR count and the number of distinct repositories. Dozens of narrow fix PRs to unrelated repositories in a few days is the pattern of an agent pipeline.
-- **Fork bursts.** `gh api "users/<login>/repos?sort=created&per_page=30" --jq '.[] | [.created_at, .fork] | @tsv'` lists the newest repositories. Many forks created on the same day, each followed by a PR, are another sign.
-- **Account history.** Compare the account's creation date with its first PR. A dormant account that turns into a high-volume PR source is a further sign.
-- **Issue and fix together.** The same author opened the linked issue and the PR on the same day.
+**1. Policy compliance.** Check the description against CONTRIBUTING.md › *Pull requests from outside contributors*. List each required section that is missing or empty (`Reproduction`, `Root cause`, `Why here`, `Tests`, `Provider impact`, `Verification`, `AI assistance`), a root cause that only restates the symptom or the change, a `Why here` that names no other path it checked, a `Verification` with no concrete runs, a linked issue no maintainer has confirmed, changes unrelated to the stated problem, and the author's open PRs in this repository when there are more than two.
 
-Give a verdict: **disclosed** (the author states AI use), **undisclosed, likely generated** (no disclosure, and the volume or fork signals are present), or **no signal**. Name the signals and numbers behind it.
+**2. Three separate assessments.** Report each with the evidence and numbers behind it, and keep them apart: using AI is not the problem, and a high volume of PRs does not prove AI use.
 
-Report the verdict in the step-9 summary **to the user only**. It is a judgement about a person, so it never goes into the review body, a comment or a commit.
+- **AI usage:** *disclosed* (the description, a commit trailer such as `Co-Authored-By: Claude …`, `Generated with …`, or a session link names the tool), *suspected* (no disclosure, but the text or commits carry tool fingerprints), or *no evidence*. The absence of a trailer proves nothing.
+- **Contribution behaviour:** *normal*, *elevated* or *farming indicators*. Evidence:
+  - PRs and distinct repositories in the last 14 days: `gh search prs --author <login> --created ">=<today − 14 days>" --limit 1000 --json repository,createdAt`. At the limit, the count is a lower bound: say so.
+  - Fork bursts: `gh api --paginate "users/<login>/repos?sort=created&per_page=100" --jq '.[] | [.created_at, .fork, .name] | @tsv'`. A fork counts as a signal only when a PR from it to the upstream follows; match them by repository name.
+  - Account history: a dormant account that turns into a high-volume PR source. Lack of public activity is not proof of anything.
+  - Self-filed issues followed at once by fixes, **repeated across unrelated repositories**. A single same-day issue and fix is normal for someone who hit a bug and fixed it, and carries little weight on its own.
+- **History with this project:** merged substantive PRs in linq2db, their quality, regressions they caused and helped fix, reaction to review findings, abandoned PRs. A long-standing outside contributor is not a first-time account.
 
-Check the description against CONTRIBUTING.md › *Pull requests from outside contributors* as well. The policy puts the burden on the contributor: the description must show understanding of the problem and that the author verified the change, and the maintainer then decides whether to review. List any required section that is missing or empty (`Reproduction`, `Root cause`, `Why here`, `Tests`, `Provider impact`, `Verification`, `AI assistance`), a root cause that only restates the symptom or the change, a `Why here` that names no other path it checked, a `Verification` with no concrete runs, an issue and PR opened by the author on the same day, and the author's open-PR count when it is above two. The policy lets a maintainer close such a PR without a detailed review, so put the list in the step-9 summary as well. The user decides whether to close or review.
+When the data cannot be collected (rate limit, API error, private activity), say **insufficient data** for that assessment instead of *no evidence* / *normal*.
 
-For **disclosed** and **likely generated**, review in deep mode, whatever the size of the diff:
+**3. Disposition.** Stop and report the compliance list and the three assessments **to the user only**, and wait for a decision: close, ask the author for the missing evidence, or review. They are judgements about a person, so they never go into the review body, a comment or a commit. A compliant PR from an author with normal behaviour or good project history goes straight on to step 4 with a one-line note.
+
+**4. Review depth after admission.** Choose the depth from technical risk, the quality of the author's verification, contribution behaviour and project history. AI disclosure alone never raises the depth, so that being honest about AI use is not penalised. Use deep mode when the change touches a core or hot path, when the verification is thin, or when behaviour shows farming indicators:
 
 - **Whole class.** Check that the change fixes the whole class of the defect, not only the reported shape. Run variants of the repro and the neighbouring paths the edited code serves.
 - **Wider runs.** Run the edited area on more providers than the PR's own tests cover, head against merge base.
 - **Hot path.** If the change touches a hot path (expression comparison, cache keys, optimizer, materialisation, query runner), take a directional timing.
 - **Root cause.** Check that the root cause the PR states matches the code. A plausible fix that does not address the cause is a finding.
 
-(Surfaced in 12.2026: several outside accounts sent narrow fix PRs to dozens of repositories within days, without disclosure. Their linq2db PRs fixed the reported shape and left the same defect class open next to it (#6656), or regressed a neighbouring path (#6646).)
+Name the defect pattern in the finding when it fits: a *symptom-level* or *overfitted* fix (made to pass the reported repro), *incomplete generalization* (the same class stays open next to it), or an *adjacent-path regression*. Findings stand on the code, never on the code's suspected origin.
+
+(Surfaced in 12.2026: several outside accounts sent narrow fix PRs to dozens of repositories within days, without disclosure. Their linq2db PRs fixed the reported shape and left the same defect class open next to it (#6656, incomplete generalization), or regressed a neighbouring path (#6646, adjacent-path regression).)
 
 ### 4. Pre-review confirmation
 
