@@ -292,6 +292,12 @@ Mutations recorded in G-01 (run with `mutation-run.ps1`, one per arm; A-1 list, 
 - **what:** `335961cc88` merges `origin/master` at `e6c8e6c0f0` without conflicts. Neither commit touches a file P6 or P7 names, the trampolines or the `.claude` gitlink; no edit-point is added and no gate changes.
 - **records:** test-all on `335961cc88`: Azure 27209, GHA 49571388425 (G-02 for A-4 and A-5).
 
+### A-6 — 2026-12-15: review-queue sync with master (`109ac7b20`)
+
+- **why:** the PR was behind master by #6510 (`264bb333a1`) and #6603 (`4f1510677`); the reviewer's sync (`gh pr update-branch`) merged them.
+- **what:** `109ac7b20` merges `origin/master` at `264bb333a1` without conflicts. #6603 changes only documentation URLs in `Source/` strings and docs. #6510 changes `SqlCteTableField` nullability (`SqlCteTableField.cs`) and adds `CteTests`; D-1 names `SqlCteTableField.Table` among the field kinds the corrector handles, and TO-13 wraps a CTE source. Reasoned, unprobed: a CTE field read outside the wrapper is a column of the LEFT-joined wrapper, so nullable either way, and inside the wrapper the CTE is a plain FROM source. No file P6 names changes, no edit-point is added, the branch adds no `[ActiveIssue]` gate.
+- **records:** the Azure test-all on `335961cc88` (27209) was cancelled by this sync; its GHA half (49571388425) had finished green, 28/28. test-all on `109ac7b20`: Azure 27237, GHA 49637729757 (G-02 for A-6, measures the #6510 interaction).
+
 ## P12 Critic verdict (M/L)
 
 **Current verdict: weak** — five rounds, no refutation; every objection folded in.
