@@ -284,6 +284,12 @@ On a leg with many `[ActiveIssue]` gates, start triage with `-Verdict failure` �
 
 ### A job that "hung" with no test failures — read the abandonment marker first
 
+**In `gh pr checks`, an abandoned Azure job reads `skipping` with a long duration, not `fail`.** A
+`test-all (<leg>) skipping 55m…` line beside a red `test-all` is agent loss. Confirm it in one inline call before
+launching `azp-build-failures.ps1`:
+`gh api "https://dev.azure.com/linq2db/linq2db/_apis/build/builds/<id>/timeline?api-version=7.1" --jq '.records[] | select(.type=="Job" and .result!="succeeded") | [.name,.result,(.issues//[]|map(.message)|join(" | "))]|@tsv'`.
+(#6299, build 27175)
+
 A failed task whose `reportedFailedTotal` is `0`, on a job that ran far past its usual duration, is usually
 **not** a hang in whatever step it stopped on. Check the head of that step's log for:
 
