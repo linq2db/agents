@@ -30,7 +30,9 @@ Two guards, both cheap, both mandatory:
 ## Attributing many "passes on master" tests to releases
 
 A regression sweep turns up tests that pass on master for issues still open. Close such an issue as fixed
-only after its test is shown **failing on a version that still has the bug**. A pass on master proves
+only after its test is shown **failing on a version that still has the bug, with the error the report
+describes**. Read the message of the failing run, not only its colour, and check that the commit between
+red and green has something to do with the issue. A pass on master proves
 nothing alone: in PR #6587, 4 of 15 such tests (#6078, #6549, #5838, #4606) did not reproduce their
 report at all (see `agents/test-writer.md` → *Reproducing a reported issue*). This is the endpoint guard
 above, applied to every candidate.
@@ -47,8 +49,13 @@ To find the release, test the releases rather than the commits, and all candidat
    disappear at older tags. Keep a full copy outside the worktree.
 4. When a fix PR is known, one build at its parent commit replaces the release walk.
 
-Stay inside the MTP era (below). In PR #6587, `v6.0.0` and `v6.3.0` were the wall, and #3184 / #4708 got
-their failing proof from the parent of #5647 instead (2026-06-27, after #5612). For an older range, use the
+**Counter-example: #3184.** Its test was red at the parent of #5647 and green after it, so PR #6587 listed the
+issue as fixed in 6.4.0. The red was a lost column value, the report is about an exception, and #5647 is a
+PostgreSQL identity fix. The test had flattened the reported two-level mapping; with the reported model every
+read still throws on master.
+
+Stay inside the MTP era (below). In PR #6587, `v6.0.0` and `v6.3.0` were the wall, and #4708 got
+its failing proof from the parent of #5647 instead (2026-06-27, after #5612). For an older range, use the
 package probe under *Probe outside the harness* rather than building tags.
 
 ## Era detection: one invocation does not span the range
