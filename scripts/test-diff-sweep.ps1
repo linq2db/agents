@@ -122,6 +122,14 @@ letting through:
      `origin/pr/6448` 1 hit, `OracleForUpdateTests`; `origin/master~300...origin/master` 1, a false positive
      (`IdentityStoreVariantTests` derives `TestBase` through `IdentityTestData`), so read each.
 
+Raw strings
+-----------
+An added line strictly inside a multi-line C# raw string literal (`"""` ... `"""`, also `$"""` / `$$""""`) is data - the
+expected output of a code fix, generated source - and every check skips it, except `trailingWhitespace` and
+`invisibleChars` (a stripped trailing space or a raw invisible character changes the string's value). The opening and
+the closing line are swept as code. Self-test: `scripts/test-diff-sweep.selftest.ps1`.
+(#6430: 38 `chains` hits, all expected code-fix output in `Tests.Analyzers`; no statement-level chain was left.)
+
 Why this script exists
 ----------------------
 `/work-plan` amend step 4 asks for the branch's test diff to be swept against those rules and the result
@@ -361,6 +369,80 @@ $providerFamilies = [ordered]@{
 	SapHana = 'SAP\s*HANA|HANA'; ClickHouse = 'ClickHouse'; Ydb = 'YDB'; DuckDB = 'DuckDB'
 }
 
+# The 1-based numbers of the lines that lie strictly inside a multi-line C# raw string literal (`"""` ... `"""`,
+# also `$"""` / `$$"""`; the opening and the closing line are not included). Their text is data - the expected
+# output of a code fix, a generated source - not code, so the layout checks skip it. The scan follows the C# lexical
+# grammar enough to not be fooled by a quote in a comment, a char literal or an ordinary / verbatim string.
+function Get-RawStringLines([string[]] $lines) {
+	$inside   = [System.Collections.Generic.HashSet[int]]::new()
+	$rawQuote = 0          # > 0: inside a raw string opened with that many quotes
+	$verbatim = $false     # inside a multi-line verbatim string
+	$block    = $false     # inside a /* */ comment
+	for ($n = 0; $n -lt $lines.Count; $n++) {
+		$s = $lines[$n]
+		if ($rawQuote -gt 0) { [void]$inside.Add($n + 1) }
+		$i = 0
+		while ($i -lt $s.Length) {
+			if ($rawQuote -gt 0) {
+				# the closing delimiter: a run of at least as many quotes as the opening one
+				$m = [regex]::Match($s.Substring($i), '"{' + $rawQuote + ',}')
+				if (-not $m.Success) { $i = $s.Length; continue }
+				$i += $m.Index + $m.Length
+				$rawQuote = 0
+				# the closing line is code again
+				[void]$inside.Remove($n + 1)
+				continue
+			}
+			if ($verbatim) {
+				$m = [regex]::Match($s.Substring($i), '^(?:[^"]|"")*"(?!")')
+				if (-not $m.Success) { $i = $s.Length; continue }
+				$i += $m.Length
+				$verbatim = $false
+				continue
+			}
+			if ($block) {
+				$k = $s.IndexOf('*/', $i)
+				if ($k -lt 0) { $i = $s.Length; continue }
+				$i = $k + 2
+				$block = $false
+				continue
+			}
+			$c = $s[$i]
+			if ($c -eq '/' -and $i + 1 -lt $s.Length -and $s[$i + 1] -eq '/') { break }
+			if ($c -eq '/' -and $i + 1 -lt $s.Length -and $s[$i + 1] -eq '*') { $block = $true; $i += 2; continue }
+			if ($c -eq "'") {
+				$m = [regex]::Match($s.Substring($i), "^'(?:\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{1,4}|.)|[^\\'])'")
+				$i += if ($m.Success) { $m.Length } else { 1 }
+				continue
+			}
+			if ($c -eq '"') {
+				$run = [regex]::Match($s.Substring($i), '^"+').Length
+				$isVerbatim = ($i -gt 0 -and $s[$i - 1] -eq '@') -or ($i -gt 1 -and $s[$i - 1] -eq '$' -and $s[$i - 2] -eq '@')
+				if ($run -ge 3 -and -not $isVerbatim) { $rawQuote = $run; $i += $run; continue }
+				if ($run -eq 2 -and -not $isVerbatim) { $i += 2; continue }
+				if ($isVerbatim) { $verbatim = $true; $i++; continue }
+				# an ordinary string, to its closing quote or the end of the line
+				$m = [regex]::Match($s.Substring($i), '^"(?:[^"\\]|\\.)*"?')
+				$i += $m.Length
+				continue
+			}
+			$i++
+		}
+	}
+	return ,$inside
+}
+
+# the lines of $file as the sweep sees them: the working tree with -IncludeWorkingTree, else the swept ref (HEAD without -Ref)
+$rawLinesByFile = @{}
+function Get-RawLinesOf([string] $path) {
+	if (-not $rawLinesByFile.ContainsKey($path)) {
+		$src = if ($IncludeWorkingTree) { @(Get-Content -LiteralPath (Join-Path $Repo $path)) }
+			else { @(git -C $Repo show "$(if ($Ref) { $Ref } else { 'HEAD' }):$path") }
+		$rawLinesByFile[$path] = if ($path -match '\.cs$' -and ($src -join "`n").Contains('"""')) { Get-RawStringLines $src } else { $null }
+	}
+	return $rawLinesByFile[$path]
+}
+
 foreach ($l in $diff) {
 	if ($pendingTrace -and ($l -match '^\+\+\+ ' -or $l -match '^@@ ')) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
 	if ($l -match '^\+\+\+ b/(.*?)\t?$') { $file = $Matches[1]; $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; $locals = @{}; $pendingLocal = $null; $pendingKeyless = $null; continue }
@@ -440,6 +522,14 @@ foreach ($l in $diff) {
 				$invisible += [pscustomobject]@{ file = $file; line = $line; codepoint = ('U+{0:X4}' -f $n) }
 				break
 			}
+		}
+
+		# a line inside a multi-line raw string literal is data (expected code-fix output, generated source), not code:
+		# trailing whitespace and invisible characters above still count, every layout check below does not
+		if ($file -match '\.cs$' -and ($rawLines = Get-RawLinesOf $file) -and $rawLines.Contains($line)) {
+			$recent.Add($l)
+			if ($recent.Count -gt 40) { $recent.RemoveAt(0) }
+			continue
 		}
 
 		# check 11: `Issue<N>` names belong only in the EF `IssueModel` and generated T4/CLI scaffold output, whose names
