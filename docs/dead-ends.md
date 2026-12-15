@@ -504,6 +504,14 @@ Measured on ACE OleDb / ODBC (#6203): under DISTINCT every NULL-aware key is rej
 
 **Don't re-attempt:** a `[SqlQueryDependent]` argument as the carrier for a build-time-evaluation probe. Use a plain argument the builder evaluates itself, such as `CountBy`'s comparer (`CountByBuilder.cs:46`), which reproduced it as #6139. (#5879, U-10)
 
+## TESTS-LINQ: probing a window function in a child collection over the `Parent` / `Child` model
+
+**Tried:** probes of the shape `db.Parent.Select(p => new { p.ParentID, A = db.Child.Where(c => c.ParentID == p.ParentID).Select(c => new { c.ChildID, Rn = Sql.Window.RowNumber(w => w.OrderBy(c.ChildID)) }).ToList() })`, with and without an `OrderBy` above the key filter, to reach `KeyedQuery`'s refused-attempt rollback.
+
+**Failed because:** on SQLite every variant threw `ServerSideOnlyException: 'RowNumber' is server-side API` under `Default`, `KeyedQuery` and `CteUnion`, on master (2026-12-15) and on the PR alike, so the probe reached nothing. The same shape over `EagerLoadingStrategyKeyedQueryTests`' local `PkParent` / `PkChild` tables runs (`Select_KeyedQuery_WindowOverFilter`). The cause was not traced.
+
+**Don't re-attempt:** window-function eager-load probes on the shared `Parent` / `Child` model. Build them on the fixture's local tables. (#6615 round 5, three attempts)
+
 ## TESTS-INFRA: one `Microsoft.SqlServer.Types` for both SqlClients on net8+
 
 **Tried:** replacing the Redist dotMorten 1.5.0 test reference (`Tests/linq2db.Providers.props`) with the official `Microsoft.SqlServer.Types` 170.x, and with dotMorten 2.5.0, to un-gate the MDS hierarchyid / spatial tests.

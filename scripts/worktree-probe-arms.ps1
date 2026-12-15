@@ -42,6 +42,9 @@ Usage
               (`git ls-files --eol <file>`), spell line breaks `\r\n` in the JSON. (#6512)
               `old` / `new` use the file's own line endings: files under Source/ are CRLF, so a multi-line
               `old` written with "\n" matches nothing and the run is refused (#6615).
+              To force an early `return`, use a condition that names no variable, e.g.
+              `if (!string.IsNullOrEmpty("mutant")) return true;`. `if (query != null)` makes the compiler treat
+              `query` as maybe-null below it, and the arm fails to build with CS8602 (#6615).
   -ProbeLog   optional; a file the tests write. Removed before each arm and copied to OutDir.
               Test cases run in parallel, so serialise the writes (a static lock around the append):
               an unguarded File.AppendAllText throws IOException and ends that case early (#5913).
