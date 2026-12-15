@@ -25,6 +25,9 @@ Usage
               whose Source/ is checked out for that arm. Only Source/ is swapped: a ref older than
               a master merge whose tests are in the tree fails to compile (CS1061 on master-only
               members). Use the first merge commit after it that still carries the code under test.
+              Head without one commit X: on a local branch, `git revert --no-commit X`, then
+              `git checkout HEAD -- Tests` before committing, and pass that commit as the arm. A plain revert also
+              reverts X's test edits, so the probed test can leave the filter (#6647: the arm ran 0 tests).
               `worktree` is the uncommitted fix: with it in the list, modified files under Source/ are copied to
               <OutDir>/worktree-source, `head` and the refs run without them, and they are written back at the end
               (unstaged). Red on head, green on the fix, in one run: `-Arms head,worktree`. Added, deleted or renamed
