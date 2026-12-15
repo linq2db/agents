@@ -72,6 +72,10 @@ Consequences:
   surface it, post a commit status against the PR's head sha (`POST /repos/{o}/{r}/statuses/{sha}`);
   a PR renders its head commit's statuses in the checks list.
 
+## A partial re-run keeps the outputs of the jobs that passed
+
+"Re-run failed jobs" and a re-run of a single job do not run the jobs that already passed. Their recorded outputs feed the re-run. A check that lives in its own job (a version guard, a "should this deploy" decision) is therefore not repeated, and its old answer can be wrong by then. "Re-run all jobs" evaluates it again. Put the check in the job it protects when a stale answer does damage; otherwise say next to the recovery steps that a partial re-run skips it. (#6595: the docs deploy reads `latest`'s output, so a partial re-run of an older release's run can deploy over a newer one.)
+
 ## `${{ … }}` is evaluated everywhere in a workflow file — comments included
 
 The expression parser runs over the **whole file** before anything executes, not just over the

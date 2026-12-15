@@ -55,6 +55,9 @@ param(
 		'CLI tests (macos-15)'
 		'x86 FPU-unmasked JIT sweep'
 		'WASM runtime tests'
+		'Layout sweep'
+		'Scaffold tests (ubuntu-24.04)'
+		'Scaffold tests (windows-2025)'
 	)
 )
 
@@ -65,8 +68,13 @@ $pendingStates = @('QUEUED', 'IN_PROGRESS', 'PENDING', 'WAITING', 'REQUESTED', '
 function Get-Rollup {
 	# --json takes ONE comma-joined argument: a space after the comma makes PowerShell pass two
 	# arguments and gh dies with "accepts at most 1 arg(s), received 2".
-	$raw = gh pr view $Pr --repo $Repo --json 'headRefOid,statusCheckRollup'
-	if ($LASTEXITCODE -ne 0 -or -not $raw) { return $null }
+	# stderr is kept for the failure message only: gh prints a multi-line hint there on every successful call.
+	$out = gh pr view $Pr --repo $Repo --json 'headRefOid,statusCheckRollup' 2>&1
+	$raw = @($out | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
+	if ($LASTEXITCODE -ne 0 -or -not $raw) {
+		$script:ghError = @($out | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] }) -join ' '
+		return $null
+	}
 	$json = $raw | ConvertFrom-Json
 	$rows = foreach ($c in $json.statusCheckRollup) {
 		[pscustomobject]@{
@@ -78,7 +86,9 @@ function Get-Rollup {
 	[pscustomobject]@{ Head = $json.headRefOid; Rows = @($rows) }
 }
 
-$transient = 0
+$transient  = 0
+$ghError    = ''
+$lastStatus = ''
 
 while ($true) {
 	$all = Get-Rollup
@@ -87,7 +97,7 @@ while ($true) {
 	# only when the API stays down.
 	if ($null -eq $all) {
 		$transient++
-		'[{0}] PR {1} transient gh failure {2}/3' -f (Get-Date).ToString('HH:mm:ss'), $Pr, $transient
+		'[{0}] PR {1} transient gh failure {2}/3: {3}' -f (Get-Date).ToString('HH:mm:ss'), $Pr, $transient, $ghError
 		if ($transient -ge 3) {
 			'gh pr view failed 3 polls in a row'
 			exit 3
@@ -103,15 +113,19 @@ while ($true) {
 
 	# A leg absent from the rollup is not green - right after a push the workflow may not have
 	# registered its checks yet, and treating "absent" as "done" merges an ungated head.
-	'[{0}] PR {1} head={2} gated={3}/{4} pending={5} missing=[{6}]' -f `
-		(Get-Date).ToString('HH:mm:ss'), $Pr, $all.Head.Substring(0, 8), $rows.Count, $Gate.Count, $pending.Count, ($missing -join ',')
+	$status = 'PR {0} head={1} gated={2}/{3} pending={4} missing=[{5}]' -f `
+		$Pr, $all.Head.Substring(0, 8), $rows.Count, $Gate.Count, $pending.Count, ($missing -join ',')
+	if ($status -ne $lastStatus) {
+		'[{0}] {1}' -f (Get-Date).ToString('HH:mm:ss'), $status
+		$lastStatus = $status
+	}
 
 	if ($pending.Count -eq 0 -and $missing.Count -eq 0) { break }
 
 	# A fork PR's workflow run parks in action_required until a maintainer approves it; its legs never
 	# register, so without this the wait burns the full timeout on "missing" (#6146).
 	if ($missing.Count -gt 0) {
-		$runs = gh run list --repo $Repo --commit $all.Head --json 'databaseId,workflowName,conclusion' | ConvertFrom-Json
+		$runs = gh run list --repo $Repo --commit $all.Head --json 'databaseId,workflowName,conclusion' 2>$null | ConvertFrom-Json
 		$held = @($runs | Where-Object { $_.conclusion -eq 'action_required' })
 		if ($held.Count) {
 			foreach ($r in $held) {

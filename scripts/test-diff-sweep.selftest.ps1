@@ -1,0 +1,55 @@
+#!/usr/bin/env pwsh
+<#
+Self-test of test-diff-sweep.ps1's raw-string handling: text inside a multi-line C# raw string literal
+(`"""` ... `"""`, also `$"""` and `$$""""`) is data, not code, so the layout checks must not report it.
+
+    pwsh -NoProfile -File .claude/scripts/test-diff-sweep.selftest.ps1
+
+It builds a throw-away git repository with an empty `Tests/RawStringFixture.cs` as the base and
+`testdata/test-diff-sweep.raw-strings.fixture.cs` as the head, sweeps the head and expects exactly the two chains
+written outside any string (fixture lines 9 and 26), none of the lookalikes inside the raw strings (lines 12-20), and
+the sweep must still report a chain placed right after a raw string closes. Exit code 0 = pass, 1 = fail.
+Re-run it after touching `Get-RawStringLines` or the sweep's per-line checks.
+#>
+
+[CmdletBinding()]
+param()
+
+$ErrorActionPreference = 'Stop'
+
+$sweep   = Join-Path $PSScriptRoot 'test-diff-sweep.ps1'
+$fixture = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.raw-strings.fixture.cs'
+$dir     = Join-Path ([IO.Path]::GetTempPath()) ("sweep-selftest-" + [guid]::NewGuid().ToString('N'))
+$failed  = $false
+
+function Assert-Lines([string] $name, [int[]] $actual, [int[]] $expected) {
+	$a = ($actual | Sort-Object) -join ','
+	$e = ($expected | Sort-Object) -join ','
+	if ($a -eq $e) { Write-Host "ok   $name [$a]" }
+	else { Write-Host "FAIL ${name}: expected [$e], got [$a]"; $script:failed = $true }
+}
+
+try {
+	New-Item -ItemType Directory -Path "$dir/Tests" | Out-Null
+	git -C $dir init -q -b master
+	git -C $dir config user.email selftest@example.invalid
+	git -C $dir config user.name selftest
+	Set-Content -LiteralPath "$dir/Tests/RawStringFixture.cs" -Value '// base'
+	git -C $dir add -A
+	git -C $dir commit -q -m base
+	git -C $dir update-ref refs/remotes/origin/master HEAD
+	Copy-Item -LiteralPath $fixture -Destination "$dir/Tests/RawStringFixture.cs"
+	git -C $dir commit -q -am head
+
+	$json = & pwsh -NoProfile -File $sweep -Repo $dir -Base origin/master
+	$r    = ($json -join "`n") | ConvertFrom-Json
+	Assert-Lines 'chains outside raw strings' @($r.chains | ForEach-Object { $_.line }) @(9, 26)
+	Assert-Lines 'nestedChains' @($r.nestedChains | ForEach-Object { $_.line }) @()
+	Assert-Lines 'continuationChains' @($r.continuationChains | ForEach-Object { $_.line }) @()
+}
+finally {
+	Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+if ($failed) { exit 1 }
+Write-Host 'test-diff-sweep raw-string self-test passed'

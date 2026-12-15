@@ -126,6 +126,8 @@ Posting is publicly visible and incurs CI cost, so follow the standard confirmat
 
 **One `/azp run <pipeline>` comment starts *both* CI systems — there is no separate GitHub trigger to issue.** `.github/workflows/tests-comment.yml` fires on `startsWith(github.event.comment.body, '/azp run')` and resolves the Azure pipeline name against a `surfaces` map, so the same comment Azure consumes also launches the GitHub `tests` workflow's legs. Offering "re-run `/azp run test-all` **and** the GitHub tests workflow" as two actions is wrong, and the second one has no command behind it. Verify both started the same way you verify anything else: `gh pr checks <n>` for the Azure legs, and the workflow-runs query below for the GitHub half.
 
+**A push shortly after the trigger can leave the two halves on different commits.** Azure binds its build to the head at trigger time. The GitHub half reads the head later, when its `authorize` job gets a runner, and posts its `tests [all]` status on that commit. So a pending or green `tests [all]` on the head does not show that the Azure half tested it. Check for a `test-all` check-run on the head (`gh api repos/linq2db/linq2db/commits/<head>/check-runs`), or read the build's `triggerInfo.'pr.sourceSha'` (`https://dev.azure.com/linq2db/linq2db/_apis/build/builds/<id>`). When the Azure half is on an older commit, post `/azp run test-all` again. (#6553: pushed 6 minutes after the trigger, `authorize` started 14 minutes after it; Azure 27081 stayed on the old head.)
+
 **A push cancels nothing; a new `test-all` cancels every older in-flight test run on the PR — `test-all` and per-db, on both CIs.** A per-db run cancels nothing. Since #6288 (`autoCancel: false`) a follow-up push leaves the old `test-all` (and a manual *Rerun failed jobs*) running, so re-posting `/azp run test-all` is what supersedes it. Before posting `test-all` on a PR, check for per-db runs in flight there: they will be killed. Mechanics (#6485): `tests-comment.yml`'s `cancel_superseded` cancels older GitHub runs titled `tests #<n>` and, via the `AZURE_DEVOPS_PAT` secret, Azure `test-*` builds queued more than 30 s before the comment; `testing.yml`'s `cancel_superseded` job is the slower fallback by build id, waiting for an agent like any job.
 
 **An Azure build cannot be cancelled from a session** — except by superseding it: a new `/azp run test-all` cancels the PR's older runs, and needs the same go-ahead as any CI trigger. The Azure scripts read the public project anonymously, cancelling needs an authenticated `PATCH …/builds/<id>`, and the Azure Pipelines app has no `/azp cancel`. Asked to stop a run, say so at once and hand back `https://dev.azure.com/linq2db/linq2db/_build/results?buildId=<id>` for each in-flight build (`…/_apis/build/builds?branchName=refs/pull/<n>/merge`, status `notStarted` / `inProgress`); never probe environment variables for a token, which is credential exploration. (2026-08-17.)
@@ -138,7 +140,7 @@ Posting is publicly visible and incurs CI cost, so follow the standard confirmat
 
 - **The 600 s ceiling.** The watch converts a wait into a notification only while the run fits the Bash tool's 600 s limit; past that the task is killed and reported as *"failed with exit code 1"*, indistinguishable from the run failing — a silent false red.
 - **The output file.** It re-prints the **entire job tree every interval**, so `Read`ing it costs O(intervals × tree): one read returned 986 lines / ~25 k tokens of the same tree repeated. For anything longer than ~10 minutes — a provider `test-all` is hours — skip the watch, check `gh api repos/<o>/<r>/actions/runs/<id>/jobs --jq '[.jobs[] | .conclusion // .status] | group_by(.) | map({state: .[0], count: length})'` on a wide cadence, then pull the non-green ones by name.
-- **A PR's DB-free gate → [`wait-pr-checks.ps1`](../scripts/wait-pr-checks.ps1).** It does that wide-cadence poll and returns one summary plus an exit code (0 green / 1 non-green / 2 timed out), gating on the six GH legs and treating the Azure contexts as informational (see [`github-actions.md`](github-actions.md) → *`build.yml` is a superset of Azure's `build` pipeline*).
+- **A PR's DB-free gate → [`wait-pr-checks.ps1`](../scripts/wait-pr-checks.ps1).** It does that wide-cadence poll and returns one summary plus an exit code (0 green / 1 non-green / 2 timed out), gating on the GH legs in its default `-Gate` list and treating the Azure contexts as informational (see [`github-actions.md`](github-actions.md) → *`build.yml` is a superset of Azure's `build` pipeline*).
 - **`-Gate` overrides that list, which is how you wait on a single provider leg**: an offloaded leg surfaces as one commit status named `tests [<surface>]`, so `-Gate @('tests [clickhouse.all]')` waits on the ClickHouse leg and nothing else (#5962, a 75-minute wait that returned one line).
 - **The gate is the status name, never the job name:** `-Gate @('Lin l_SqlServer2017_2019')` matches nothing, because a dispatched run's jobs are not in the PR's check rollup, so the wait reports the leg `missing` until it times out — 45 minutes on #6161, while the run had already succeeded.
 - **With a run id** (`azp-run.ps1` prints it), [`gh-run-wait.ps1`](../scripts/gh-run-wait.ps1) `-RunId <id> [-JobFilter <regex>]` waits on the run itself.
@@ -169,6 +171,10 @@ On test-all, the Azure Windows SQL Server ≤2016 legs run the Linq tests on NET
 **Find *which* pipeline failed with `gh pr checks <n>`, not `gh api commits/<headSha>/check-runs`.** The auto-triggered `build` pipeline (and any pipeline Azure runs against the PR *merge* commit) attaches its check to that merge SHA — a different commit than the PR head — so `gh api repos/linq2db/linq2db/commits/<headSha>/check-runs` can silently omit it. Seen on #5703: the head's `check-runs` listed only `test-all` (all green) while `gh pr checks 5703` showed `build	fail` (buildId 22173, sourceVersion = the Azure merge commit). Treat `gh pr checks <n>` as the authoritative "is CI failing?" list; use the `check-runs` API only to resolve a *specific* named check's `buildId`.
 
 **On a red GitHub Actions run**, `gh run rerun <run-id> --failed` re-runs only the failed jobs and leaves the others' green in place — against a flaky leg it also *distinguishes* a flake from a real failure in one cheap run — and `gh run view --job <job-id> --log-failed` prints only the failed steps, instead of `--log` on a job that produced tens of thousands of lines. Not for a `tests` leg: those job logs run to several MB, and `--log-failed` stream-errors on a single job too (#6316: a 7.8 MB DB2 leg). To triage one red `tests` leg, read its check-run annotations first: `gh api repos/linq2db/linq2db/check-runs/<job-id>/annotations`. They list up to 10 failing tests with the start of each message, plus a line saying how many more failures are in the summary table. Download the log only when the messages aren't enough to tell what failed (#6316: all 12 ClickHouse failures were identified this way). For the log, use `gh-run-logs.ps1 -RunId <id> -JobFilter <leg>`, then `ci-test-verdicts.ps1 -Dir`.
+
+**`--log-failed` waits for the whole run, not the job.** While any other job is still running it refuses with `run <id> is still in progress; logs will be available when it is complete`, and `gh api …/actions/jobs/<id>/logs` fails too. A finished failed job's findings are in its check-run annotations already; a `Layout sweep` failure is also reproduced locally with `ci-layout-annotations.ps1 -Base origin/master -Ref origin/pr/<n> -FailOn <the workflow's list>`. (#6553)
+
+**A red `tests` leg whose only annotation is `report-trx: results directory 'TestResults' does not exist` ran no tests.** Name the failed step with `gh api repos/linq2db/linq2db/actions/jobs/<job-id> --jq '.steps[] | select(.conclusion=="failure") | .name'` (`gh run view --json` has no `steps` field). A failure in `Start the database` or an earlier step is infrastructure: re-run the leg, don't attribute it to the PR. (#6343: `Lin j_Oracle1819` died at `Start the database`.)
 
 **Before attributing a red `tests` leg to the PR, or re-running it, check whether master has fixed that test since the branch point:** `git log --oneline origin/pr/<n>..origin/master -- <failing test file>`. A hit means the failure is not the PR's. (#6464: `Issue356Tests.Test1Unsorted` red on 6 ClickHouse contexts, made order-independent on master by #6465 after the PR branched.)
 
@@ -278,6 +284,12 @@ On a leg with many `[ActiveIssue]` gates, start triage with `-Verdict failure` �
 
 ### A job that "hung" with no test failures — read the abandonment marker first
 
+**In `gh pr checks`, an abandoned Azure job reads `skipping` with a long duration, not `fail`.** A
+`test-all (<leg>) skipping 55m…` line beside a red `test-all` is agent loss. Confirm it in one inline call before
+launching `azp-build-failures.ps1`:
+`gh api "https://dev.azure.com/linq2db/linq2db/_apis/build/builds/<id>/timeline?api-version=7.1" --jq '.records[] | select(.type=="Job" and .result!="succeeded") | [.name,.result,(.issues//[]|map(.message)|join(" | "))]|@tsv'`.
+(#6299, build 27175)
+
 A failed task whose `reportedFailedTotal` is `0`, on a job that ran far past its usual duration, is usually
 **not** a hang in whatever step it stopped on. Check the head of that step's log for:
 
@@ -293,6 +305,21 @@ that appears "stuck" is simply the one in flight when the agent died, and every 
 "hanging" on `Extract test scripts` (a `DownloadPipelineArtifact` task) — the actual cause was a
 memory-freeing step killing `WindowsTerminal`, which is what the hosted image runs the pipeline agent
 inside, so the kill took the agent's own process tree with it.
+
+**When the PR can't have caused it, retry only the lost jobs, on the same build.** `gh run rerun` covers the
+GitHub legs only; on Azure, once the build has completed, retry its stage from the PowerShell tool:
+
+```powershell
+# retry.json: { "state": "retry", "forceRetryAllJobs": false }
+az devops invoke --area build --resource stages --organization https://dev.azure.com/linq2db `
+  --route-parameters project=linq2db buildId=<id> stageRefName=stage1 `
+  --http-method PATCH --in-file .build/.agents/retry.json --api-version 7.1
+```
+
+It prints nothing on success, so check the timeline: the abandoned jobs go to `pending` with `attempt` 2, and the
+succeeded jobs keep their results. `stageRefName` is the `identifier` of the timeline's `Stage` record. Needs an
+`az devops login` with Build *Read & execute*, and the same go-ahead as `/azp run`. (#6634: four SQL Server legs of
+build 26925 re-run this way, then green.)
 
 Per-task results tell you how far a job got — `/timeline` filtered to the job's children gives each task's
 `result` (`succeeded` / `failed` / `abandoned`) and duration, which separates "the first two TFM steps
@@ -444,6 +471,10 @@ Everything above is Azure. A red GitHub leg (`tests (comment)`) is checked again
 
 No master run has the test, so neither baseline above exists. Read the fix's predicate first: a guard conditioned on a provider flag is inert wherever the flag is off, so those providers' failures are pre-existing by construction. Confirm on one of them by removing the PR's `Source/` diff in the PR's own worktree and running the test there: the build is incremental and the test is already present, where a master worktree has neither. Restore with `git restore` before committing. (#6229: the nested APPLY test failed on ClickHouse, YDB, Informix, Oracle 11 and SAP HANA. The guard requires `IsApplyJoinSupported`, so only HANA could be affected; with the guard removed, Oracle 11 threw the same error and HANA failed with a syntax error, so the gates hid no regression.)
 
+### A baselines diff the PR cannot produce — re-run that leg before investigating
+
+A PR whose diff cannot change SQL text (test infrastructure, build, docs) can still get a baselines PR with changed `.sql` files. Check first that the tested commit contains the master change behind the expected form, then re-run the leg that pushed those files (`gh run rerun <run> --failed`, or the whole leg). If the next push restores them, the PR did not cause the drift: that run produced unstable SQL text. Note it on the PR's queue entry; the instability itself is a defect per [`bug-investigation.md`](bug-investigation.md) → *Non-deterministic baselines*, not something to ignore. (#6633: 13 DuckDB date-diff files dropped the parentheses #5913 had added, though the merge ref contained #5913; the re-run of `Lin w_DB2InformixDuckDB` restored them and the baselines PR went to 0 files.)
+
 ## A leg that went red with no matching code change — check the container image
 
 A third cause, beside PR-introduced and pre-existing: **the environment moved.** The provider
@@ -486,9 +517,9 @@ and a non-Docker-Hub registry needs that registry's token endpoint instead. Hub'
 (`https://hub.docker.com/v2/repositories/<ns>/<name>/tags/?page_size=100&ordering=last_updated`)
 maps digests back to tag names and carries `last_updated`, which is how you date the republish.
 
-**A pin goes in both files.** The Azure script and the `Data/Setup Scripts/` counterpart are
-separate copies of the same `docker run`; editing one leaves local runs on a different server from
-CI. Pin the *major* rather than a patch version so security rebuilds still land, and comment the pin
+**A pin goes in all three files.** The Azure script and the `Data/Setup Scripts/` `.cmd` and `.sh`
+(since #6601) are separate copies of the same `docker run`; editing one leaves local runs on a
+different server from CI. Pin the *major* rather than a patch version so security rebuilds still land, and comment the pin
 with the issue that lets it be lifted — otherwise the stopgap silently becomes the policy.
 
 **`toomanyrequests: You have reached your unauthenticated pull rate limit` is Docker Hub throttling the

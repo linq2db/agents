@@ -29,6 +29,10 @@ Usage
           from recurring (#6586 NIT001, the seventh recurrence across reviewed branches), nor an added #region
           that the job had annotated (#6563 NIT002).
 
+The `Layout sweep` job checks out linq2db/agents `master`, not the gitlink. A sweep fix pushed to the corpus
+applies to every PR at its next run: re-run the failed leg (`gh run rerun <run> --failed`), with no linq2db
+commit (#6299).
+
 Writes `::warning file=…,line=…,title=…::…` lines to stdout and, when GITHUB_STEP_SUMMARY is set, a markdown
 table of every hit to that file. Exit codes: 0 = swept, no -FailOn hit; 1 = a sweep failed to run;
 2 = a -FailOn category hit.
@@ -64,6 +68,7 @@ $testRules = [ordered]@{
 	shouldlySubjectGates           = 'Gate ErrorMessage is the asserted expression, which CI never prints (testing.md, Gating an assertion failure).'
 	keylessLocalTables             = 'CreateLocalTable on a keyless class fails on YDB (testing.md, YDB requires a primary key).'
 	narrowedWithoutReason          = 'Narrowed provider set without a // line naming why each excluded family is out (testing.md, State the reason at the attribute).'
+	issueCitedExclusions           = 'Narrowed provider set whose reason cites an issue: a wrong result is gated with [ActiveIssue(<n>, Configurations = ...)], not excluded (testing.md).'
 }
 $styleRules = [ordered]@{
 	misaligned_column      = 'Name column breaks the block''s alignment (code-design.md, column-aligned formatting).'

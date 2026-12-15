@@ -122,6 +122,14 @@ letting through:
      `origin/pr/6448` 1 hit, `OracleForUpdateTests`; `origin/master~300...origin/master` 1, a false positive
      (`IdentityStoreVariantTests` derives `TestBase` through `IdentityTestData`), so read each.
 
+Raw strings
+-----------
+An added line strictly inside a multi-line C# raw string literal (`"""` ... `"""`, also `$"""` / `$$""""`) is data - the
+expected output of a code fix, generated source - and every check skips it, except `trailingWhitespace` and
+`invisibleChars` (a stripped trailing space or a raw invisible character changes the string's value). The opening and
+the closing line are swept as code. Self-test: `scripts/test-diff-sweep.selftest.ps1`.
+(#6430: 38 `chains` hits, all expected code-fix output in `Tests.Analyzers`; no statement-level chain was left.)
+
 Why this script exists
 ----------------------
 `/work-plan` amend step 4 asks for the branch's test diff to be swept against those rules and the result
@@ -129,8 +137,8 @@ recorded on the amendment's `conventions:` line. Done by hand it was done as a l
 remembered touching, and three review rounds on #5943 (2, 5, 6) each found a chain or a reason line in a
 test the list omitted. This reads every added line instead.
 
-It reports candidates, not verdicts: a chain inside a lambda body or a provider-specific translator test
-with its reason in the test comment can be fine. Read each hit.
+It reports candidates, not verdicts: a provider-specific translator test with its reason in the test comment
+can be fine. A fluent builder chain inside a lambda argument is not (see `nestedChains` below). Read each hit.
 
 Invoke directly via the PowerShell tool:
 
@@ -147,6 +155,8 @@ Contract
   -IncludeWorkingTree  also sweep uncommitted changes (`git diff <Base>` instead of `<Base>...`) and untracked
                        files under -Path, every line counted as added; not with -Ref
   -OutFile <path>  write the JSON there and print one line { ok, outFile, bytes }, as style-sweep.ps1 does
+  -Summary         print one line of hit counts instead, every category with zeros included: `chains 0, nestedChains 1, ...`.
+                   Paste it into a work plan amendment's `conventions:` line, which needs them all; not with -OutFile
 
 Fixer for `chains` hits: `split-test-chains.ps1 -File <path> -Lines '<n,n,...>'` (read each hit first).
 
@@ -157,12 +167,19 @@ arguments, not for an NUnit constraint chain inside `Assert.That(...)` (`Is.Not.
 that is a testing.md *Test layout* rule-1 defect, so read every `nestedChains` hit for one. (#6450 NIT001.)
 The same goes for a query chain inside a projection member's argument (`Sql.Between(table.Where(...).Max(...), ...)`):
 testing.md's "a chain inside the projection follows rule 1" makes it a defect. (#6438 NIT001.)
+So is a fluent builder chain inside a lambda argument (`Sql.Window.DefineWindow(w => w.PartitionBy(...).OrderBy(...))`,
+a `Sql.Ext` / `Sql.Window` builder): chain-split leaves it on the call's line, so split it by hand. (#6512 NIT001.)
 
 Output: one JSON document — { base, path, chains: [{file, line, text}], nestedChains: [...],
 narrowedSets: [{file, line, attribute, lineAbove, hasReason}], narrowedWithoutReason: [the narrowedSets entries whose
-lineAbove is not a comment; a single-provider translator test is exempt, so read them], shouldlySubjectGates: [{file, line, errorMessage}],
+lineAbove is not a comment; a single-provider translator test is exempt, so read them], issueCitedExclusions: [the narrowedSets
+entries whose reason cites an issue number: an excluded provider that returns a wrong result is gated with
+[ActiveIssue(<n>, Configurations = ...)] instead (testing.md; #6615 SUG002, #6326 SUG001). A provider limitation tracked by an
+issue is a valid exclusion, so read each], shouldlySubjectGates: [{file, line, errorMessage}],
 typeOnlyShouldlyGates: [{file, line, text}], continuationIndents: [{file, line, text, expectedTabs, actualTabs}],
-unanchoredAssertionGates: [{file, line, errorMessage}], narrowedContinuations: [{file, line, attribute, text}],
+unanchoredAssertionGates: [{file, line, errorMessage}], limitationGates: [{file, line, details}; a gate whose
+Details names a missing feature or another defect, which its issue's fix may not remove: read each],
+narrowedContinuations: [{file, line, attribute, text}],
 cacheMissOutsideQueryCacheTest: [{file, line, test, text}], handDuplicatedAreEqual: [{file, line, text}],
 invisibleChars: [{file, line, codepoint}], issueNamedMembers: [{file, line, name}], localModels: [{file, line, name, columns}],
 attributePadding: [{file, line, text, column, neighbourColumn}], issueFixtureFiles: [{file}],
@@ -176,7 +193,8 @@ param(
 	[string]$Ref,
 	[string]$Path = 'Tests/',
 	[switch]$IncludeWorkingTree,
-	[string]$OutFile
+	[string]$OutFile,
+	[switch]$Summary
 )
 
 $global:ScriptBaseName = 'test-diff-sweep'
@@ -188,6 +206,10 @@ if (-not (Test-Path -LiteralPath $Repo)) {
 
 if ($Ref -and $IncludeWorkingTree) {
 	Exit-WithError '-Ref and -IncludeWorkingTree are exclusive' -NextAction 'drop one: -Ref sweeps a committed ref, -IncludeWorkingTree the checkout'
+}
+
+if ($Summary -and $OutFile) {
+	Exit-WithError '-Summary and -OutFile are exclusive' -NextAction 'drop one: -Summary prints the hit counts, -OutFile saves the hits'
 }
 
 $range = if ($Ref) { "$Base...$Ref" } elseif ($IncludeWorkingTree) { $Base } else { "$Base..." }
@@ -218,6 +240,7 @@ $gates  = @()
 $typeOnly    = @()
 $indents     = @()
 $unanchored  = @()
+$limitations = @()
 $continued   = @()
 $cacheCalls  = @()
 $areEquals   = @()
@@ -346,6 +369,80 @@ $providerFamilies = [ordered]@{
 	SapHana = 'SAP\s*HANA|HANA'; ClickHouse = 'ClickHouse'; Ydb = 'YDB'; DuckDB = 'DuckDB'
 }
 
+# The 1-based numbers of the lines that lie strictly inside a multi-line C# raw string literal (`"""` ... `"""`,
+# also `$"""` / `$$"""`; the opening and the closing line are not included). Their text is data - the expected
+# output of a code fix, a generated source - not code, so the layout checks skip it. The scan follows the C# lexical
+# grammar enough to not be fooled by a quote in a comment, a char literal or an ordinary / verbatim string.
+function Get-RawStringLines([string[]] $lines) {
+	$inside   = [System.Collections.Generic.HashSet[int]]::new()
+	$rawQuote = 0          # > 0: inside a raw string opened with that many quotes
+	$verbatim = $false     # inside a multi-line verbatim string
+	$block    = $false     # inside a /* */ comment
+	for ($n = 0; $n -lt $lines.Count; $n++) {
+		$s = $lines[$n]
+		if ($rawQuote -gt 0) { [void]$inside.Add($n + 1) }
+		$i = 0
+		while ($i -lt $s.Length) {
+			if ($rawQuote -gt 0) {
+				# the closing delimiter: a run of at least as many quotes as the opening one
+				$m = [regex]::Match($s.Substring($i), '"{' + $rawQuote + ',}')
+				if (-not $m.Success) { $i = $s.Length; continue }
+				$i += $m.Index + $m.Length
+				$rawQuote = 0
+				# the closing line is code again
+				[void]$inside.Remove($n + 1)
+				continue
+			}
+			if ($verbatim) {
+				$m = [regex]::Match($s.Substring($i), '^(?:[^"]|"")*"(?!")')
+				if (-not $m.Success) { $i = $s.Length; continue }
+				$i += $m.Length
+				$verbatim = $false
+				continue
+			}
+			if ($block) {
+				$k = $s.IndexOf('*/', $i)
+				if ($k -lt 0) { $i = $s.Length; continue }
+				$i = $k + 2
+				$block = $false
+				continue
+			}
+			$c = $s[$i]
+			if ($c -eq '/' -and $i + 1 -lt $s.Length -and $s[$i + 1] -eq '/') { break }
+			if ($c -eq '/' -and $i + 1 -lt $s.Length -and $s[$i + 1] -eq '*') { $block = $true; $i += 2; continue }
+			if ($c -eq "'") {
+				$m = [regex]::Match($s.Substring($i), "^'(?:\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{1,4}|.)|[^\\'])'")
+				$i += if ($m.Success) { $m.Length } else { 1 }
+				continue
+			}
+			if ($c -eq '"') {
+				$run = [regex]::Match($s.Substring($i), '^"+').Length
+				$isVerbatim = ($i -gt 0 -and $s[$i - 1] -eq '@') -or ($i -gt 1 -and $s[$i - 1] -eq '$' -and $s[$i - 2] -eq '@')
+				if ($run -ge 3 -and -not $isVerbatim) { $rawQuote = $run; $i += $run; continue }
+				if ($run -eq 2 -and -not $isVerbatim) { $i += 2; continue }
+				if ($isVerbatim) { $verbatim = $true; $i++; continue }
+				# an ordinary string, to its closing quote or the end of the line
+				$m = [regex]::Match($s.Substring($i), '^"(?:[^"\\]|\\.)*"?')
+				$i += $m.Length
+				continue
+			}
+			$i++
+		}
+	}
+	return ,$inside
+}
+
+# the lines of $file as the sweep sees them: the working tree with -IncludeWorkingTree, else the swept ref (HEAD without -Ref)
+$rawLinesByFile = @{}
+function Get-RawLinesOf([string] $path) {
+	if (-not $rawLinesByFile.ContainsKey($path)) {
+		$src = if ($IncludeWorkingTree) { @(Get-Content -LiteralPath (Join-Path $Repo $path)) }
+			else { @(git -C $Repo show "$(if ($Ref) { $Ref } else { 'HEAD' }):$path") }
+		$rawLinesByFile[$path] = if ($path -match '\.cs$' -and ($src -join "`n").Contains('"""')) { Get-RawStringLines $src } else { $null }
+	}
+	return $rawLinesByFile[$path]
+}
+
 foreach ($l in $diff) {
 	if ($pendingTrace -and ($l -match '^\+\+\+ ' -or $l -match '^@@ ')) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
 	if ($l -match '^\+\+\+ b/(.*?)\t?$') { $file = $Matches[1]; $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; $locals = @{}; $pendingLocal = $null; $pendingKeyless = $null; continue }
@@ -427,6 +524,14 @@ foreach ($l in $diff) {
 			}
 		}
 
+		# a line inside a multi-line raw string literal is data (expected code-fix output, generated source), not code:
+		# trailing whitespace and invisible characters above still count, every layout check below does not
+		if ($file -match '\.cs$' -and ($rawLines = Get-RawLinesOf $file) -and $rawLines.Contains($line)) {
+			$recent.Add($l)
+			if ($recent.Count -gt 40) { $recent.RemoveAt(0) }
+			continue
+		}
+
 		# check 11: `Issue<N>` names belong only in the EF `IssueModel` and generated T4/CLI scaffold output, whose names
 		# come from the database schema - no test file is exempt since #6463 retired the per-issue fixtures; a
 		# `_Issue<N>` suffix counts too (#6037: `ViewNamedTable_Issue4831`)
@@ -476,7 +581,7 @@ foreach ($l in $diff) {
 			if ($text -match '^\s*(?:(?:public|private|protected|internal|sealed|static|partial|abstract)\s+)*(?:class|record)\s+(?<name>\w+)') {
 				# an inheritance hierarchy (a base list, or `[InheritanceMapping]` above) is a shape the shared models lack
 				$modelName    = $Matches['name']
-				$isHierarchy  = $text -match '\w\s*:\s*\w' -or (@($recent | Where-Object { $_ -match 'InheritanceMapping' }).Count -gt 0)
+				$isHierarchy  = $text -match '\w\s*:\s*\w' -or (@($recent | Select-Object -Last 6 | Where-Object { $_ -match 'InheritanceMapping' }).Count -gt 0)
 				$pendingModel = if ($isHierarchy) { $null } else { [pscustomobject]@{ file = $file; line = $line; name = $modelName; tabs = (Get-Tabs $text); columns = 0; simple = $true } }
 			}
 			elseif ($pendingModel -and $text -match "^\t{$($pendingModel.tabs)}\}") {
@@ -630,10 +735,13 @@ foreach ($l in $diff) {
 			$attribute  = $Matches[0]
 			$attrArgs   = $Matches['args']
 			$isNarrowed = $Matches[1] -eq 'IncludeDataSources' -or ($attrArgs -match '\S' -and $attrArgs -notmatch '^\s*(true|false)\s*$')
+			# A whitelist of Feature* constants (`FeatureOutputQuery`) names its capability: the providers left out lack it
+			# (#6299: five hits on a pattern 190 master tests use without a comment)
+			$isFeature  = $Matches[1] -eq 'IncludeDataSources' -and $attrArgs -match '^\s*((true|false)\s*,\s*)?Feature\w+(\s*,\s*Feature\w+)*\s*$'
 
 			if ($isNarrowed) {
 				$above     = Get-LineAbove
-				$hasReason = [bool]($above -and $above -match '^\s*//')
+				$hasReason = [bool]($above -and $above -match '^\s*//') -or $isFeature
 				# On a parameter line the line above is the signature. The comment above [Test] usually describes the test,
 				# so it counts as the reason only when it names a provider family the attribute names.
 				if (-not $hasReason -and $above -match '\($' -and $text -match '\]\s*[\w<>\[\]?,.]+\s+\w+\s*[,)]') {
@@ -687,6 +795,13 @@ foreach ($l in $diff) {
 			}
 		}
 
+		# a gate that describes a missing feature or another defect outlives its issue (#6587); Details has its own
+		# line in most gates, so the line is matched, not the attribute
+		if ($text -match '\bDetails\s*=\s*"(?<det>(?:[^"\\]|\\.)*)"' -and
+			$Matches['det'] -match '(?i)\bhas no\b|\bcannot parse\b|\bdoes not support\b|\bno \w+(?: \w+)? support\b|\brejects\b.*\binstead of\b|\b(?:different|another|separate) defect\b') {
+			$limitations += [pscustomobject]@{ file = $file; line = $line; details = $text.Trim() }
+		}
+
 		# not an attribute line: a gate's `ErrorMessage` may quote the call
 		if ($text -match '\.GetCacheMissCount\s*\(' -and $text -notmatch '^\s*(//|\[)') {
 			$cacheCalls += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
@@ -701,7 +816,8 @@ foreach ($l in $diff) {
 	if (-not $l.StartsWith('+')) { $pendingModel = $null }
 
 	$recent.Add($l)
-	if ($recent.Count -gt 6) { $recent.RemoveAt(0) }
+	# room for a long attribute block between a reason comment and its parameter-line [DataSources] (#6553: six lines)
+	if ($recent.Count -gt 40) { $recent.RemoveAt(0) }
 }
 if ($pendingTrace) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
 
@@ -814,10 +930,12 @@ $json = [ordered]@{
 	nestedChains         = @($nested)
 	narrowedSets         = @($sets)
 	narrowedWithoutReason = @($sets | Where-Object { -not $_.hasReason })
+	issueCitedExclusions = @($sets | Where-Object { $_.lineAbove -match '(?<![\w/])(?:linq2db)?#\d{3,}\b|/issues/\d+' })
 	shouldlySubjectGates = @($gates)
 	typeOnlyShouldlyGates = @($typeOnly)
 	continuationIndents  = @($indents)
 	unanchoredAssertionGates = @($unanchored)
+	limitationGates = @($limitations)
 	narrowedContinuations = @($continued)
 	cacheMissOutsideQueryCacheTest = @($cacheOutside)
 	handDuplicatedAreEqual = @($areEquals)
@@ -837,6 +955,12 @@ $json = [ordered]@{
 	oneLineQueries = @($oneLineQueries)
 	dbLessFixtures = @($dbLessFixtures)
 } | ConvertTo-Json -Depth 4
+
+if ($Summary) {
+	$categories = ($json | ConvertFrom-Json).PSObject.Properties | Where-Object { $_.Name -notin 'base', 'path' }
+	($categories | ForEach-Object { "$($_.Name) $(@($_.Value).Count)" }) -join ', '
+	return
+}
 
 if (-not $OutFile) {
 	$json

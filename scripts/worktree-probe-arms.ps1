@@ -35,6 +35,10 @@ Usage
                 [ { "name": "drop-Greater", "file": "Source/…/X.cs", "old": "…", "new": "…" }, … ]
               The control set a plan's G-01 records, one mutation per clause, in one run (#6597: seven
               mutations hand-looped). Every `old` is checked to occur exactly once before any arm runs.
+              `old` / `new` match the worktree's line endings: for a file with `eol=crlf`
+              (`git ls-files --eol <file>`), spell line breaks `\r\n` in the JSON. (#6512)
+              `old` / `new` use the file's own line endings: files under Source/ are CRLF, so a multi-line
+              `old` written with "\n" matches nothing and the run is refused (#6615).
   -ProbeLog   optional; a file the tests write. Removed before each arm and copied to OutDir.
               Test cases run in parallel, so serialise the writes (a static lock around the append):
               an unguarded File.AppendAllText throws IOException and ends that case early (#5913).
@@ -54,6 +58,10 @@ first message lines, so an arm's exception text needs no log parsing (#6197: thr
 Read `buildFailed` first: an arm that did not build ran nothing, which reads like a survived mutant.
 
 Each arm builds, so allow several minutes per arm and run it in the background.
+
+A run stopped mid-arm (a starved run killed by pid) restores nothing: Source/ stays on that arm. With a `worktree` arm,
+copy <OutDir>/worktree-source/ back over the worktree and diff it against the fix you expect; without one,
+`git checkout HEAD -- Source`.
 #>
 param(
 	[Parameter(Mandatory)][string]$Worktree,

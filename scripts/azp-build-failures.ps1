@@ -64,6 +64,8 @@ filled when single jobs were canceled inside a build that ran.
 agent was lost ("We stopped hearing from agent ...") carries its cause only there: its running Task
 reports `failed` with `reportedFailedTotal: 0` and no failures, and the remaining Tasks `abandoned`. Read
 it before treating a zero-failure failed task as a mystery (#5943: build 24407's SQL Server 2008 leg).
+The Job itself can also end `abandoned`, with no failed Task at all, so `failedJobs` lists those too and
+`result` tells the two apart (#6634: build 26925 was red with `failedTaskCount: 0`).
 #>
 
 param(
@@ -151,12 +153,14 @@ $timelines = @([pscustomobject]@{ attempt = 'current'; records = $current.record
 $canceledJobs = @(@($current.records) | Where-Object { $null -ne $_ -and $_.type -eq 'Job' -and $_.result -eq 'canceled' } | ForEach-Object { $_.name } | Sort-Object -Unique)
 
 # A job that lost its agent fails at the Job level ("We stopped hearing from agent ..."): its running Task
-# reports `failed` with no parsable test failure and the rest `abandoned`, so the cause is only here.
+# reports `failed` with no parsable test failure and the rest `abandoned`, or the Job and all its open Tasks
+# end `abandoned`. Either way the cause is only here.
 $failedJobs = @(@($current.records) |
-    Where-Object { $null -ne $_ -and $_.type -eq 'Job' -and $_.result -eq 'failed' -and $_.issues } |
+    Where-Object { $null -ne $_ -and $_.type -eq 'Job' -and $_.result -in 'failed', 'abandoned' -and $_.issues } |
     ForEach-Object {
         [pscustomobject]@{
             name   = $_.name
+            result = $_.result
             issues = @($_.issues | Where-Object { $_.type -eq 'error' } | ForEach-Object { $_.message })
         }
     })
