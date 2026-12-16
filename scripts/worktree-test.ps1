@@ -640,6 +640,14 @@ if (Test-Path -LiteralPath $LogPath) {
                     if ($m -match '^\s+(at |from |--- End of|\d+\)\s+at )' -or $m.Trim() -eq '') { continue }
                     $message += $m.Trim()
                 }
+                # A multi-line Assert.That(() => ...) source can fill the budget before NUnit's outcome lines (#6644).
+                if (-not ($message | Where-Object { $_ -match '^(Expected|But was):' })) {
+                    for ($j = $li + 1; $j -lt $lines.Length; $j++) {
+                        $m = $lines[$j] -replace '\x1b\[[0-9;]*m', ''
+                        if ($m -match '^\S' -or $m -match '^\s+DataConnection:') { break }
+                        if ($m.Trim() -match '^(Expected|But was):') { $message += $m.Trim() }
+                    }
+                }
                 $failures += [ordered]@{ test = $head; message = @($message) }
             }
         }

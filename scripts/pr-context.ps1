@@ -153,12 +153,23 @@ $global:ScriptBaseName = 'pr-context'
 # -File passes `-Companion a,b` as the single string "a,b" (#6110).
 $Companion = @($Companion | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
+# A -From file left by an earlier session reads as current: #6615 round 5 projected one that lacked the last own
+# review. Compare its head with the local PR ref (no network) and warn on stderr, keeping stdout's JSON intact.
+function Write-StaleContextWarning($Doc) {
+    $n   = [int]$Doc.pr.number
+    $ref = git rev-parse --verify --quiet "refs/remotes/origin/pr/$n" 2>$null
+    if ($ref -and $Doc.headSha -and ([string]$ref).Trim() -ne [string]$Doc.headSha) {
+        [Console]::Error.WriteLine("pr-context: WARNING -From file is for head $($Doc.headSha), origin/pr/$n is $(([string]$ref).Trim()). Reload with -Pr $n -OutFile <path> (stdout is not the file).")
+    }
+}
+
 # Diff-prep projection: every multi-pass review rebuilt this manifest by hand from nameStatus (#5673).
 if ($DiffPrep) {
     if (-not $From) { Exit-WithError -Message '-DiffPrep needs -From <context json>' -NextAction 'load once with -Pr <n> -OutFile <path>, then pass -From <path> -DiffPrep' }
     if ($AuditSummary) { Exit-WithError -Message '-DiffPrep and -AuditSummary are separate projections' -NextAction 'run them as two calls' }
     if (-not (Test-Path -LiteralPath $From)) { Exit-WithError -Message "-From file not found: $From" -NextAction 'run the load with -Pr <n> -OutFile <path> first' }
     $doc     = Get-Content -Raw -LiteralPath $From | ConvertFrom-Json
+    Write-StaleContextWarning $doc
     $prNum   = [int]$doc.pr.number
     if ($prNum -le 0) { $prNum = [int]$doc.pr }
     if ($OwnDeltaBase) {
@@ -195,6 +206,7 @@ if ($From -or $AuditSummary) {
     }
     if (-not (Test-Path -LiteralPath $From)) { Exit-WithError -Message "-From file not found: $From" -NextAction 'run the load with -Pr <n> -OutFile <path> first' }
     $doc = Get-Content -Raw -LiteralPath $From | ConvertFrom-Json
+    Write-StaleContextWarning $doc
     $me  = [string]$doc.currentUser
 
     $idRx = [regex]'\b(BLK|MAJ|MIN|SUG|NIT)(\d{3})\b'

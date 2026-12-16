@@ -25,6 +25,9 @@ Usage
               whose Source/ is checked out for that arm. Only Source/ is swapped: a ref older than
               a master merge whose tests are in the tree fails to compile (CS1061 on master-only
               members). Use the first merge commit after it that still carries the code under test.
+              Head without one commit X: on a local branch, `git revert --no-commit X`, then
+              `git checkout HEAD -- Tests` before committing, and pass that commit as the arm. A plain revert also
+              reverts X's test edits, so the probed test can leave the filter (#6647: the arm ran 0 tests).
               `worktree` is the uncommitted fix: with it in the list, modified files under Source/ are copied to
               <OutDir>/worktree-source, `head` and the refs run without them, and they are written back at the end
               (unstaged). Red on head, green on the fix, in one run: `-Arms head,worktree`. Added, deleted or renamed
@@ -39,6 +42,9 @@ Usage
               (`git ls-files --eol <file>`), spell line breaks `\r\n` in the JSON. (#6512)
               `old` / `new` use the file's own line endings: files under Source/ are CRLF, so a multi-line
               `old` written with "\n" matches nothing and the run is refused (#6615).
+              To force an early `return`, use a condition that names no variable, e.g.
+              `if (!string.IsNullOrEmpty("mutant")) return true;`. `if (query != null)` makes the compiler treat
+              `query` as maybe-null below it, and the arm fails to build with CS8602 (#6615).
   -ProbeLog   optional; a file the tests write. Removed before each arm and copied to OutDir.
               Test cases run in parallel, so serialise the writes (a static lock around the append):
               an unguarded File.AppendAllText throws IOException and ends that case early (#5913).
