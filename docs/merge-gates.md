@@ -53,6 +53,21 @@ and an up-front batch authorization (`merge-milestone`) does not either.
 `merge-gate.ps1 -Pr <n> -Audit` checks every rule for an already merged PR, with the reviews made before the merge.
 `release-milestone-check` runs it over the milestone's merged PRs.
 
+## Repairing a merge that skipped the gate
+
+When `-Audit` fails on a PR that is already merged, repair what can still be repaired:
+
+1. **Milestone.** `gh pr edit <n> --milestone <next>`, then `milestone-consistency.ps1 -Action assign -Pr <n>` for
+   the issues it closes.
+2. **Baselines.** Ready and squash-merge each open `baselines/pr_<n>` PR **in the order the source PRs merged**, so
+   each one lands on the state that came before it. After each merge GitHub reports the next PR's `mergeable` as
+   `UNKNOWN` while it recomputes. Wait on that state (re-read every few seconds, about a minute at most) and stop
+   only on `CONFLICTING`. Don't treat `UNKNOWN` as a failure: the first loop on #6517–#6529 did.
+3. `merge-gate.ps1 -Pr <n> -Post` passes for each PR.
+
+A missing approval or a red CI cannot be repaired after the merge. Report them to the user, and offer a post-merge
+review, posted on the author's open follow-up PR when there is one.
+
 ## Review candidates
 
 An agent may pick an open PR up for review without being pointed at it when either holds:

@@ -15,7 +15,7 @@ The repository layout, filename grammar, branch-naming scheme, and the list of e
 
 1. **PR number** and **head branch name**.
 2. **Baselines clone path** (relative): `../linq2db.baselines`.
-3. **Baselines branch** — `baselines/pr_<pr_number>`. If it does not exist on the remote, the PR has no baseline changes — return the "no baselines" output (see below).
+3. **Baselines branch** — `baselines/pr_<pr_number>`. If it does not exist on the remote, the PR has no baseline changes — return the "no baselines" output (see below). Exception: when the briefing names a squash commit because the tracking PR was merged, read `<sha>~1..<sha>` and never a local `origin/baselines/pr_<n>` that survived without a prune (#6528: a stale local ref produced a phantom modified file).
 4. **Change summary** — 3–8 bullets describing what the PR changes. You use this to rationalize each diff.
 5. **Mode** — `initial` or `verify`. The output format is identical between modes; the skill decides what to do with the output.
 6. **Diff cache** — the absolute `writeDir` holding the PR-HEAD body of every changed file at its repo path, and the base (master) body under `_base/` when the cache was built with base bodies.
