@@ -138,6 +138,17 @@ function Invoke-Git {
     return Invoke-Process -FilePath 'git' -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory
 }
 
+# PR items of an org project board ("PR Review Queue" = 8), optionally only those in the given Status lanes.
+# Each item: { number, title, status }. Needs the read:project scope.
+function Get-ProjectPullRequests {
+    param([int]$Project = 8, [string]$Owner = 'linq2db', [string]$Repo = 'linq2db/linq2db', [string[]]$Status)
+    $items = Invoke-GhRead -Json -ArgumentList @('project', 'item-list', "$Project", '--owner', $Owner, '--limit', '1000', '--format', 'json')
+    if (-not $items.ok) { Exit-WithError "project item-list failed: $($items.error)" -NextAction 'check `gh auth status` has the read:project scope (`gh auth refresh -s read:project`)' }
+    return , @($items.data.items | Where-Object {
+        $_.content.type -eq 'PullRequest' -and $_.content.repository -eq $Repo -and (-not $Status -or $_.status -in $Status)
+    } | ForEach-Object { [pscustomobject]@{ number = [long]$_.content.number; title = [string]$_.content.title; status = [string]$_.status } })
+}
+
 # The baselines clone is a sibling of the *primary* clone, so the cwd-relative
 # `../linq2db.baselines` is wrong from a worktree that is not itself a sibling
 # (the desktop app's `.claude/worktrees/<name>/`). An explicit path wins; then the

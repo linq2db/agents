@@ -203,12 +203,7 @@ if ($AllBaselines) {
 }
 
 # 1. Project items in the lane.
-$items = Invoke-GhJson -ArgumentList @('project', 'item-list', "$Project", '--owner', $Owner, '--limit', '1000', '--format', 'json')
-if (-not $items.ok) { Exit-WithError "project item-list failed: $($items.error)" -NextAction 'check `gh auth status` has the read:project scope (`gh auth refresh -s read:project`)' }
-
-$lane = @($items.data.items | Where-Object {
-    $_.status -eq $Status -and $_.content.type -eq 'PullRequest' -and $_.content.repository -eq $mainRepo
-})
+$lane = Get-ProjectPullRequests -Project $Project -Owner $Owner -Repo $mainRepo -Status $Status
 
 # 2. Open PRs on both repos, one list call each.
 $open = Invoke-GhJson -ArgumentList @('pr', 'list', '--repo', $mainRepo, '--state', 'open', '--limit', '500',
@@ -225,7 +220,7 @@ foreach ($b in $bl.data) {
     if ($b.headRefName -match '^baselines/pr_(\d+)$') { $baselinesFor[[long]$Matches[1]] = [long]$b.number }
 }
 
-$numbers = @($lane | ForEach-Object { [long]$_.content.number } | Where-Object { $openByNumber.ContainsKey($_) })
+$numbers = @($lane | ForEach-Object { [long]$_.number } | Where-Object { $openByNumber.ContainsKey($_) })
 
 # 3. Mergeability: main repo from the list (re-asked where UNKNOWN), baselines always by GraphQL.
 $mainMergeable = @{}
@@ -254,14 +249,14 @@ if (-not $NoMergeTree -and $conflicting.Count -gt 0) {
 # 5. Assemble.
 $prs = @()
 foreach ($item in $lane) {
-    $n = [long]$item.content.number
+    $n = [long]$item.number
     $isOpen = $openByNumber.ContainsKey($n)
     $blNum  = if ($baselinesFor.ContainsKey($n)) { $baselinesFor[$n] } else { $null }
     $files  = @()
     if ($conflictFiles.ContainsKey($n)) { $files = @($conflictFiles[$n]) }
     $prs += [ordered]@{
         number             = $n
-        title              = [string]$item.content.title
+        title              = [string]$item.title
         mergeable          = if ($isOpen) { $mainMergeable[$n] } else { 'NOT_OPEN' }
         mergeState         = if ($isOpen) { [string]$openByNumber[$n].mergeStateStatus } else { $null }
         head               = if ($isOpen) { [string]$openByNumber[$n].headRefName } else { $null }
