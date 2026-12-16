@@ -708,3 +708,11 @@ Checks 1-2 made self-reading shapes linear, but cross-referencing columns stayed
 **Failed because:** master also evaluates that wrapper in SQL with the option on, with no filter and with a filter (`Select`/`Where`/`Select`). The PR head returns the same values. Measured on SQLite.MS, with a wrapper whose SQL and .NET bodies disagree.
 
 **Don't re-attempt:** raising the walk's handling of an attributed wrapper around a window call as a `PreferClientCalculation` regression. Master pulls no such wrapper to the client.
+
+## SQL-PROVIDER: an unchecked constant column of a row setter query past the LEFT JOIN fold guard
+
+**Tried:** (#6642 round 1) reaching #6553's `SelectQuery { HasNoTables: false }` arm of `ProcessUpdateItemsWithRows`, which moves every column of a row setter query into the folded subquery, with a column that #6642's `AreMovedValuesNullWithoutMatch` skips (a constant, or a read of the target only), beside a LEFT JOIN first join with no match. The expected defect: the constant becomes NULL on the unmatched row.
+
+**Failed because:** no shape reached the arm with such a column. `(from s in t where s.Id == r.d.Id select Sql.Row((int?)7, "fallback")).Single()` beside a `r.next.Field1` setter is flattened to the FROM-less row `(7, 'fallback')` and keeps it on the unmatched row. A row query that also reads the LEFT-joined table (`Sql.Row(r.next.Field2, "fallback")`, correlated or not) fails with `Cannot find target table for UPDATE statement` before the fold, on master too. Measured on Oracle 11, Firebird 5 and DB2 at `9473af85a`.
+
+**Don't re-attempt:** these shapes as a guard gap. A witness needs a row setter query that keeps its own FROM through optimization and reads no source but the first join and constants. (#6642, 2026-12-16.)
