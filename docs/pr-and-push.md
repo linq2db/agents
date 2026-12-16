@@ -103,13 +103,13 @@ up to date pushes a merge commit, and that push dismisses the `APPROVED` review 
 of the gate. There is no ordering that satisfies both — sync first and the approval dies, merge first and
 `strict` refuses. So every PR in a batch goes through `gh pr merge <n> --squash --admin`
 (`enforce_admins: false`, so an admin can bypass), and that authorization should be requested **once, up
-front, for the whole batch** rather than per PR. `--admin` bypasses only this mechanic: each PR still has to
-pass [`merge-gates.md`](merge-gates.md) first, and the dismissed approval counts there while the shipped code it
-saw is unchanged.
+front, for the whole batch** rather than per PR.
 
 Check the shape before planning the run: `gh api repos/linq2db/linq2db/branches/master/protection --jq
 '{strict: .required_status_checks.strict, checks: [.required_status_checks.checks[]?.context],
-enforce_admins: .enforce_admins.enabled, reviews: .required_pull_request_reviews}'`. (Surfaced merging all seven 6.5.0 PRs: three were `APPROVED` and would each have
+enforce_admins: .enforce_admins.enabled, reviews: .required_pull_request_reviews}'`. That this is the
+house style rather than an exception is visible in history — #5880 merged with zero reviews, #5833 with
+only a `DISMISSED` one. (Surfaced merging all seven 6.5.0 PRs: three were `APPROVED` and would each have
 lost it on sync; the other four had no review at all.)
 
 **A conflict-free `gh pr update-branch` can keep the approval**: GitHub moves it to the new head.
@@ -217,9 +217,6 @@ Verify with the same `^[+-]` line comparison, and push without force. (#6299, 20
 Both `/review-pr` (in interactive-mode `fix`-path post-walk) and `/verify-review` (when a partial-fix follow-up renames a test) trigger this cleanup. Make it part of the publish bundle that pushes the follow-up commits — push, body update, Copilot re-request, baselines close+delete-branch, `/azp run test-all`.
 
 ### On PR merge
-
-Before the merge: the gate and sequence in [`merge-gates.md`](merge-gates.md) — `merge-gate.ps1 -Pr <n>` passes,
-the baselines PR merges right after, `-Post` confirms.
 
 When merging a PR (or right after the user reports having merged one), two release-bookkeeping tasks run — both user-confirmed:
 
