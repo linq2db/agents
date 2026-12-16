@@ -25,6 +25,8 @@ The usual trigger for the conflict is the base branch being **rebased** by its o
 
 **Re-prove the port on its new base before opening it.** Green on the feature branch says nothing about the port without the feature's code: run its tests on one provider per dialect family, T-SQL included, or a `test-all` on the port head. Turn each PR-body premise ("needs nothing from the parent") into a probe, and copy the parent plan's carve-outs (`P10`, Risk lines) that touch the moved code into the port's body so its claims don't overreach. (#6450: split from #6427 without a T-SQL run; its new `SignedBitwiseResults` test failed on every SQL Server, SqlCe and Sybase leg in CI.)
 
+**A PR that adds `[ActiveIssue]` gates: after the sync, run [`gates-fixed-on-base.ps1`](../scripts/gates-fixed-on-base.ps1) `-Pr <n> -Head HEAD`** before pushing. It lists the PR's gates whose issue is already closed — master fixed it while the PR waited — with the closing PR and the gate lines. Drop those gates, run their tests, then push and trigger `test-all`; a green run on the pre-sync head does not cover them. (#6587, 2026-12-16: two syncs in one round brought fixes for five gated issues.)
+
 **The parent PR already squash-merged to master:** see [*Syncing a child after its parent PR squash-merged*](#syncing-a-child-after-its-parent-pr-squash-merged). (#6438: the recipe sat under the baselines-cleanup heading and was re-derived.)
 
 ### Structural migrations an audit surfaces
@@ -101,13 +103,13 @@ up to date pushes a merge commit, and that push dismisses the `APPROVED` review 
 of the gate. There is no ordering that satisfies both — sync first and the approval dies, merge first and
 `strict` refuses. So every PR in a batch goes through `gh pr merge <n> --squash --admin`
 (`enforce_admins: false`, so an admin can bypass), and that authorization should be requested **once, up
-front, for the whole batch** rather than per PR.
+front, for the whole batch** rather than per PR. `--admin` bypasses only this mechanic: each PR still has to
+pass [`merge-gates.md`](merge-gates.md) first, and the dismissed approval counts there while the shipped code it
+saw is unchanged.
 
 Check the shape before planning the run: `gh api repos/linq2db/linq2db/branches/master/protection --jq
 '{strict: .required_status_checks.strict, checks: [.required_status_checks.checks[]?.context],
-enforce_admins: .enforce_admins.enabled, reviews: .required_pull_request_reviews}'`. That this is the
-house style rather than an exception is visible in history — #5880 merged with zero reviews, #5833 with
-only a `DISMISSED` one. (Surfaced merging all seven 6.5.0 PRs: three were `APPROVED` and would each have
+enforce_admins: .enforce_admins.enabled, reviews: .required_pull_request_reviews}'`. (Surfaced merging all seven 6.5.0 PRs: three were `APPROVED` and would each have
 lost it on sync; the other four had no review at all.)
 
 **A conflict-free `gh pr update-branch` can keep the approval**: GitHub moves it to the new head.
@@ -215,6 +217,9 @@ Verify with the same `^[+-]` line comparison, and push without force. (#6299, 20
 Both `/review-pr` (in interactive-mode `fix`-path post-walk) and `/verify-review` (when a partial-fix follow-up renames a test) trigger this cleanup. Make it part of the publish bundle that pushes the follow-up commits — push, body update, Copilot re-request, baselines close+delete-branch, `/azp run test-all`.
 
 ### On PR merge
+
+Before the merge: the gate and sequence in [`merge-gates.md`](merge-gates.md) — `merge-gate.ps1 -Pr <n>` passes,
+the baselines PR merges right after, `-Post` confirms.
 
 When merging a PR (or right after the user reports having merged one), two release-bookkeeping tasks run — both user-confirmed:
 
