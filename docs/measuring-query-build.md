@@ -132,8 +132,9 @@ dotnet script .claude/scripts/speedscope-callers.csx -- <trace>.speedscope.json 
 
 On the #5911 depth-100 join chain the finalizer thread showed 17 s of `DestroyScout.Finalize`, the `LoadWith` signature above. Yet every `CompileExpression` / `DynamicMethod.CreateDelegate` in the trace was one-time SQL Server provider setup (`TypeMapper`, `SqlServerProviderAdapter`, ~15 delegates). The finalizer cost tracked the GC count, i.e. allocation, not compilation.
 
-Two more trace traps:
+Three more trace traps:
 
+- **A test-host trace is mostly idle threads.** Traced around `linq2db.Tests.exe`, `dotnet-trace report <trace> topN` ranks NUnit worker and thread-pool waits first, and the summed inclusive times say little. Pick the one profile whose stacks contain the test method, and charge each `CPU_TIME` / `UNMANAGED_CODE_TIME` sample to the frame directly beneath it: that turns the useless self time above into a real exclusive ranking. [`../scripts/speedscope-thread.ps1`](../scripts/speedscope-thread.ps1) does both, needs no `dotnet script`, and with `-Callers <frame>` lists the `LinqToDB` call chains above a hot frame (it attributed a `StringBuilder.Replace` hot spot to the client serializer, outside the timed server work).
 - **Deep recursion truncates stacks.** At depth 100 the stacks exceed what the profiler records, so the inclusive times of root-side frames (`Build`, `JoinBuilder.BuildMethodCall`) are unreliable. Leaf-side frames are fine.
 - **`dotnet script` compiles csx with an older C# than the repo.** There is no `using var` and no nullable annotations, so write scratch csx in plain C# 7 style.
 
