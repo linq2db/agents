@@ -298,6 +298,12 @@ Mutations recorded in G-01 (run with `mutation-run.ps1`, one per arm; A-1 list, 
 - **what:** `109ac7b20` merges `origin/master` at `264bb333a1` without conflicts. #6603 changes only documentation URLs in `Source/` strings and docs. #6510 changes `SqlCteTableField` nullability (`SqlCteTableField.cs`) and adds `CteTests`; D-1 names `SqlCteTableField.Table` among the field kinds the corrector handles, and TO-13 wraps a CTE source. Reasoned, unprobed: a CTE field read outside the wrapper is a column of the LEFT-joined wrapper, so nullable either way, and inside the wrapper the CTE is a plain FROM source. No file P6 names changes, no edit-point is added, the branch adds no `[ActiveIssue]` gate.
 - **records:** the Azure test-all on `335961cc88` (27209) was cancelled by this sync; its GHA half (49571388425) had finished green, 28/28. test-all on `109ac7b20`: Azure 27237, GHA 49637729757 (G-02 for A-6, measures the #6510 interaction).
 
+### A-7 — 2026-12-16: review NIT001 (`dddc915fb2`), test-all on the A-6 sync
+
+- **why:** MaceWindu's agentic review (COMMENTED, 2026-12-15) raised one NIT001: the guard comment in `MoveOuterReferences` said "no other nested join kind is produced on a joined side", an invariant where P10 L-3 records only that no probe produced one.
+- **what:** `dddc915fb2` rewrites that clause to the measured scope, as the reviewer suggested ("No probe produced another nested join kind on a joined side; one keeps DuckDB's refusal."); a comment-only change, no code moves and no mechanism changes. The thread got a reply and was resolved.
+- **records:** test-all on `109ac7b20` (A-6): GHA 49637729757 green, its DuckDB leg included (the `[Linux / DB2 + Informix + DuckDB]` baselines commit), so A-6's reasoned #6510 interaction holds on DuckDB; Azure 27237 failed only by agent loss on `Win a_SqlServer2014` and `Win o_SqlServer2005` (abandoned, 0 failed tasks). Baselines `pr_6640` from that run: 88 files, 28 added DuckDB (the fixture, the three un-gated tests, #6553's five) and 60 `OuterJoinedSiblingProjectionOverCte`, no `.sql.other` — what the reviewer reported too. test-all on `dddc915fb2`: Azure 27248, GHA 49715794067 (G-02 for A-4..A-7).
+
 ## P12 Critic verdict (M/L)
 
 **Current verdict: weak** — five rounds, no refutation; every objection folded in.

@@ -138,7 +138,7 @@ remembered touching, and three review rounds on #5943 (2, 5, 6) each found a cha
 test the list omitted. This reads every added line instead.
 
 It reports candidates, not verdicts: a provider-specific translator test with its reason in the test comment
-can be fine. A fluent builder chain inside a lambda argument is not (see `nestedChains` below). Read each hit.
+can be fine. A fluent builder chain inside a lambda argument is not (see `chains` below). Read each hit.
 
 Invoke directly via the PowerShell tool:
 
@@ -167,8 +167,10 @@ arguments, not for an NUnit constraint chain inside `Assert.That(...)` (`Is.Not.
 that is a testing.md *Test layout* rule-1 defect, so read every `nestedChains` hit for one. (#6450 NIT001.)
 The same goes for a query chain inside a projection member's argument (`Sql.Between(table.Where(...).Max(...), ...)`):
 testing.md's "a chain inside the projection follows rule 1" makes it a defect. (#6438 NIT001.)
-So is a fluent builder chain inside a lambda argument (`Sql.Window.DefineWindow(w => w.PartitionBy(...).OrderBy(...))`,
-a `Sql.Ext` / `Sql.Window` builder): chain-split leaves it on the call's line, so split it by hand. (#6512 NIT001.)
+A fluent chain rooted at a lambda's own parameter goes to `chains`, at any depth, so the CI Layout sweep fails on it:
+`Sql.Window.DefineWindow(w => w.PartitionBy(...).OrderBy(...))`, `GetDataContext(context, o => o.UseA(...).UseB(...))`,
+a `Sql.Ext` / `Sql.Window` / options builder. Chain-split leaves it on the call's line, so split it by hand.
+(#6512 NIT001; #6527 NIT001, where four such options chains were filed as `nestedChains` and never read.)
 
 Output: one JSON document — { base, path, chains: [{file, line, text}], nestedChains: [...],
 narrowedSets: [{file, line, attribute, lineAbove, hasReason}], narrowedWithoutReason: [the narrowedSets entries whose
@@ -327,6 +329,23 @@ function Get-ChainDepths([string] $text) {
 		$depths += $d
 	}
 	return $depths
+}
+
+# a fluent chain rooted at a lambda's own parameter (`o => o.UseA(…).UseB(…)`, `w => w.PartitionBy(…).OrderBy(…)`):
+# a rule-1 defect at any bracket depth, so it goes to `chains`. As `nestedChains` leads they went unread (#6512, #6527 NIT001).
+function Test-LambdaRootChain([string] $text) {
+	$t = [regex]::Replace($text, '"(?:[^"\\]|\\.)*"', { param($m) '"' + (' ' * ($m.Length - 2)) + '"' })
+	$t = Remove-Operands $t
+	foreach ($m in [regex]::Matches($t, '\b(?<p>[A-Za-z_]\w*)\s*=>\s*\k<p>\s*\.\s*\w+\s*(?:<[^()]*>\s*)?\(')) {
+		# find the `)` closing the first call, then look for `.Member(` right after it
+		$d = 0
+		for ($i = $m.Index + $m.Length - 1; $i -lt $t.Length; $i++) {
+			if ($t[$i] -eq '(') { $d++ }
+			elseif ($t[$i] -eq ')') { $d--; if ($d -eq 0) { break } }
+		}
+		if ($i -lt $t.Length -and $t.Substring($i + 1) -match '^\s*\.\s*[A-Z]\w*\s*(?:<[^()]*>\s*)?\(') { return $true }
+	}
+	return $false
 }
 
 # the nearest preceding line that is not blank and not an attribute (`[Test]`, `[ActiveIssue(...)]`)
@@ -702,7 +721,7 @@ foreach ($l in $diff) {
 		# a call followed by `.Member(` on the same line, not a continuation line and not a comment
 		if ((Remove-Operands $text) -match $chainPattern -and $text -notmatch '^\s*\.' -and $text -notmatch '^\s*//') {
 			$hit = [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
-			if (@(Get-ChainDepths $text | Where-Object { $_ -le 0 }).Count -gt 0) { $chains += $hit } else { $nested += $hit }
+			if (@(Get-ChainDepths $text | Where-Object { $_ -le 0 }).Count -gt 0 -or (Test-LambdaRootChain $text)) { $chains += $hit } else { $nested += $hit }
 		}
 
 		# check 22: a continuation line carrying more than one call, or a call and a property hop

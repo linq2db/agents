@@ -10,6 +10,10 @@ It builds a throw-away git repository with an empty `Tests/RawStringFixture.cs` 
 written outside any string (fixture lines 9 and 26), none of the lookalikes inside the raw strings (lines 12-20), and
 the sweep must still report a chain placed right after a raw string closes. Exit code 0 = pass, 1 = fail.
 Re-run it after touching `Get-RawStringLines` or the sweep's per-line checks.
+
+A second head file, `testdata/test-diff-sweep.lambda-chains.fixture.cs`, checks `Test-LambdaRootChain`: a chain rooted
+at a lambda's own parameter (lines 7-8) goes to `chains`, while a nested chain that is not (lines 9-11) stays in
+`nestedChains`.
 #>
 
 [CmdletBinding()]
@@ -19,6 +23,7 @@ $ErrorActionPreference = 'Stop'
 
 $sweep   = Join-Path $PSScriptRoot 'test-diff-sweep.ps1'
 $fixture = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.raw-strings.fixture.cs'
+$lambdas = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.lambda-chains.fixture.cs'
 $dir     = Join-Path ([IO.Path]::GetTempPath()) ("sweep-selftest-" + [guid]::NewGuid().ToString('N'))
 $failed  = $false
 
@@ -39,13 +44,19 @@ try {
 	git -C $dir commit -q -m base
 	git -C $dir update-ref refs/remotes/origin/master HEAD
 	Copy-Item -LiteralPath $fixture -Destination "$dir/Tests/RawStringFixture.cs"
-	git -C $dir commit -q -am head
+	Copy-Item -LiteralPath $lambdas -Destination "$dir/Tests/LambdaChainFixture.cs"
+	git -C $dir add -A
+	git -C $dir commit -q -m head
 
 	$json = & pwsh -NoProfile -File $sweep -Repo $dir -Base origin/master
 	$r    = ($json -join "`n") | ConvertFrom-Json
-	Assert-Lines 'chains outside raw strings' @($r.chains | ForEach-Object { $_.line }) @(9, 26)
-	Assert-Lines 'nestedChains' @($r.nestedChains | ForEach-Object { $_.line }) @()
-	Assert-Lines 'continuationChains' @($r.continuationChains | ForEach-Object { $_.line }) @()
+	$raw  = { param($hits) @($hits | Where-Object { $_.file -like '*RawStringFixture.cs' } | ForEach-Object { $_.line }) }
+	$lam  = { param($hits) @($hits | Where-Object { $_.file -like '*LambdaChainFixture.cs' } | ForEach-Object { $_.line }) }
+	Assert-Lines 'chains outside raw strings' (& $raw $r.chains) @(9, 26)
+	Assert-Lines 'nestedChains' (& $raw $r.nestedChains) @()
+	Assert-Lines 'continuationChains' (& $raw $r.continuationChains) @()
+	Assert-Lines 'lambda-rooted chains' (& $lam $r.chains) @(7, 8)
+	Assert-Lines 'other nested chains' (& $lam $r.nestedChains) @(9, 10, 11)
 }
 finally {
 	Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
