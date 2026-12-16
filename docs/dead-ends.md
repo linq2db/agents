@@ -520,6 +520,14 @@ Measured on ACE OleDb / ODBC (#6203): under DISTINCT every NULL-aware key is rej
 
 **Don't re-attempt:** a single-assembly swap. Un-gating MDS needs SDS dropped from the net8+ matrix or a separate test process per client. (#5730)
 
+## TESTS-INFRA: dropping YDB's in-memory PDisks so the container survives a restart
+
+**Tried:** fixing the `local-ydb` container that turns permanently `unhealthy` after a stop/start (`database doesn't have storage pools at all…`, code 2017; ydb-platform/ydb#17760) by removing `YDB_USE_IN_MEMORY_PDISKS=true` (the upstream suggestion), and by putting the disk-backed PDisks on `--tmpfs /ydb_data`.
+
+**Failed because:** disk-backed PDisks on Docker Desktop ran ~1 create/insert/select/drop cycle per minute against ~180 in memory — the reason #5756 added the flag. tmpfs survives restarts but ran ~20–40% below in-memory (measured on a saturated host).
+
+**Don't re-attempt:** either. Keep in-memory PDisks; `ydb.cmd` / `ydb.sh` copy `ydb-preinit.sh` into `/preinit.d`, which empties the working directory before every start, so a restart redeploys an empty database. A container created before that script needs one recreate. CI never restarts its container and keeps the plain flag. (#6686)
+
 ## LINQ: fixing query-cache misses on collection constants at `EqualsToVisitor`, or by restoring every dropped compare
 
 **Tried:** for #5843, (1) content equality in `EqualsToVisitor.EqualsToX(ConstantExpression)`; (2) removing the `sqlValues.Contains(value)` filter in `ExpressionCacheManager.BuildQueryCacheCompareInfo` entirely.

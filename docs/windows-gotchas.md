@@ -65,6 +65,16 @@ The `Write` tool writes `\n` endings whatever the file had. Rewriting a CRLF sou
 
 `git grep -E` uses POSIX ERE, where `\s` is not whitespace, so a pattern such as `[\[,]\s*Name\s*\(` matches nothing and an existence sweep reports "none left" while a hit is sitting in the tree. Use the `Grep` tool (ripgrep, Perl-style classes) for working-tree sweeps, or write `[[:space:]]`; keep `git grep` for searches against a ref. (#6463, 2026-11-26: a leftover `[Issue5351YonConverter(...)]` survived such a sweep and broke the build.)
 
+## `'x.cmd' is not recognized` from the PowerShell tool: current-directory lookup is off
+
+The tool's shell sets `NoDefaultCurrentDirectoryInExePath=1`, so `cmd` does not run a bare script name from the current directory — not after `cd /d`, not with `/d` (AutoRun off), not through `Start-Process -WorkingDirectory`. A `.\` prefix fixes only the top-level call; a `Data/Setup Scripts/*.cmd` then fails at its own `call wait-err`. Clear the variable in the same call:
+
+```powershell
+$env:NoDefaultCurrentDirectoryInExePath = $null; cmd /d /c "cd /d ""<Setup Scripts dir>"" && ydb.cmd"
+```
+
+(#6686, 2026-12-16: three failed launches of `ydb.cmd`.)
+
 ## Permission-friendly Bash patterns
 
 Patterns that triggered prompts in real sessions and the equivalents that don't. The summary in [`agent-rules.md`](agent-rules.md) → *Bash command rules* names the most-hit ones; this is the full table.
