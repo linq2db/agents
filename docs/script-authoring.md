@@ -137,6 +137,7 @@ An inline PowerShell block that ends in a publish or a state change (`gh api -X 
 
 - **`$pid` is a read-only automatic variable** (the current process id). `$pid = …` in a loop raises one `WriteError: Cannot overwrite variable PID` per iteration and leaves your value unset — use `$patchId`, `$procId`. Same for `$host`, `$input`, `$error`, `$matches` (writable but overwritten by every `-match`).
 - **Variable names are case-insensitive, so a parameter and a local share one variable.** A script with `param([string[]]$Files)` that later writes `$files = foreach (…) { [pscustomobject]@{…} }` stores into the *typed* parameter: every object is coerced to its string form (`"@{File=…; Layers=…}"`), and `ConvertTo-Json` then writes an array of strings with no error. Give locals names no parameter uses (`$fileRows`).
+- **An `[ordered]@{}` dictionary's `[int]` indexer is positional.** `$d[6206]` reads the 6207th entry (out of range → `$null`), not key 6206, while `$d.Contains(6206)` does look the key up — so the membership test passes and the lookup silently returns nothing. Use a plain `@{}` for integer keys, or `$d[[object]$n]`. (#6587 Phase 7: every fixed issue planned with no milestone and a broken comment.)
 
 ## A C# syntax tree from PowerShell: use the Roslyn pwsh ships
 

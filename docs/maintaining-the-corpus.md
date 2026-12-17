@@ -45,6 +45,8 @@ When enforcing the above across the corpus (a genericization or stale-reference 
 
 **Have a fable critic read the plan before asking for approval.** `/work-plan`'s different-model critic covers linq2db code changes only. A corpus design drafted in plan mode gets no critic unless you dispatch one. Send fable the plan and the files it touches, but not your conclusions, and fold its objections into the plan before asking for approval. (2026-11-18, `/goal-check`: the user rejected the first approval request with *"ask fable to review plan"*. Fable raised 10 objections, three high, about the step's placement, the prior-review detection, and an agent too weakly equipped to verify claims. All ten were folded into the plan.)
 
+**A new skill gets its `/chores` catalogue row in the same commit.** The catalogue holds one row per skill ([`claude-setup.md`](claude-setup.md)): give it a staleness signal, or make it opt-in (`—`) when it runs over several sessions or ends in outward writes. (2026-12-17, `/regression-sweep`: pushed without one, added after the user asked.)
+
 **A new `.claude/agents/<name>.md` can't be dispatched by name straight away.** The registry refreshes some minutes after the file is written, and until then `Agent(subagent_type: <name>)` fails with *"Agent type not found"*. To exercise the agent sooner, dispatch `general-purpose` on the target model and tell it to `Read` the agent file and follow it exactly. Tools are not restricted on that path, so put any read-only limit in the prompt.
 
 ## Proposed: evals for the agent tooling

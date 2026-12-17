@@ -12,9 +12,9 @@ still ran, and two more. They all read the same two line shapes.
 
 The shapes, after stripping the leading ISO timestamp and ANSI escapes:
 
-    failed  <Test>("<provider>"[,<args>]) (<duration>)
+    failed  <Test>("<provider>"[,<args>]) [(<duration>)]
       <message line>
-    skipped <Test>("<provider>"[,<args>]) (<duration>)
+    skipped <Test>("<provider>"[,<args>]) [(<duration>)]
       <message line>
 
 A test without a provider argument (`failed Foo (5ms)`, `failed Foo(1,True) (5ms)`) is parsed too, with
@@ -156,8 +156,9 @@ function Clear-Decoration {
 $testFilter = if ($Test) { '(?:' + (($Test | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')' } else { '[A-Za-z_]\w*' }
 # The argument list is optional, and so is its quoted first string: a unit test without a provider argument
 # (Foo, Foo(1, True)) reports provider '-', and a quoted first argument that is not a provider name lands in the
-# provider column as it is.
-$caseRx     = "^(failed|skipped)\s+($testFilter)(?:\((?:""([^""]*)"")?([^)]*)\))?\s+\(\d"
+# provider column as it is. The duration is optional when the line ends with the argument list: the WASM runner
+# (Tests.Wasm) prints none, and its 624 holding-gate lines for #6167 / #6168 were dropped (#6587 Phase 7).
+$caseRx     = "^(failed|skipped)\s+($testFilter)(?:\((?:""([^""]*)"")?([^)]*)\))?(?:\s+\(\d|(?<=\))\s*$)"
 
 $rows = [System.Collections.Generic.List[object]]::new()
 
