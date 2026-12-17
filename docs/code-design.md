@@ -496,6 +496,10 @@ A `FromSql` / `Sql.Expr` format that mixes `{n}` items with positional (`?`) or 
 
 A name linq2db emits as an identifier is quoted and escaped by the provider's SQL builder. Don't put a call-site validation layer in front of it, and don't write a doc caveat telling callers to pre-sanitize: a name that cannot be emitted safely is a quoting defect to fix ([#6022](https://github.com/linq2db/linq2db/issues/6022)), not input to reject. A value that only ever becomes an alias needs no check at all — `IIdentifierService.CorrectAlias` reduces every alias to `[A-Za-z0-9_]`. Runtime-string APIs (`Sql.Property`, `TableName`/`SchemaName`, `Unpivot(params string[])`) are where a quoting gap turns into injection, so they set the bar. (#5708)
 
+### Provider keyword lists are text resources with a source header
+
+Reserved-word and keyword lists live in `Source/LinqToDB/Resources/*.txt` (embedded by `LinqToDB.csproj`'s `Resources\*.txt`), one word per line, and are loaded into sets at runtime by `ReservedWords.cs`, which skips `#` lines. The first line names the source and the server version the list reflects, as `ReservedWordsFirebird.txt` does: `# Version 2.5, Source: <url>`. A list measured on a server rather than taken from documentation says so there, with the server version. Don't put such a list in a provider's builder as a literal; a list that must not join the reserved words (because it would quote columns too) still gets its own resource and set. (#6652, maintainer review.)
+
 ### Per-provider column facets: a `DataTypeAttribute` added with `HasAttribute`
 
 When a type has no DDL rendering on some providers, fix it at the mapping layer, not in the provider SQL builders (a builder change alters DDL for every user of that provider): `.Property(x => x.M).HasAttribute(new DataTypeAttribute(dt) { Configuration = ProviderName.X })`, with `dt` read from that provider's own `BuildDataTypeFromDataType`, pinned per **dialect** when siblings differ (`DB2.LUW` vs `DB2.zOS`). Two look-alikes fail silently:
