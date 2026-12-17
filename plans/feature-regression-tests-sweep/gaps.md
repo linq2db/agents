@@ -102,3 +102,7 @@ GAP-06 dominates (13 of 38), then GAP-05 (8), GAP-08 (5), GAP-02 (4), GAP-07 (3)
 ### Applied (2026-12-14)
 
 Fixes 1 and 3, the `limitationGates` sweep category and the smaller `testing.md` corrections are in the corpus. Fix 2, the regression-sweep skill, is open: it gets its own session.
+
+### Applied (2026-12-17)
+
+Fix 2: `skills/regression-sweep/SKILL.md` and `scripts/regression-sweep.ps1`. The four scratch briefs became the skill's brief sections, with the gating outcomes of fix 1 and the sweep-only rules of answer 2; the scratch scripts became the script's actions, checked against this sweep's data (same rows, filter, results and Phase 7 plan).
