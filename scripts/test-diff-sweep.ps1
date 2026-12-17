@@ -215,7 +215,7 @@ if ($Summary -and $OutFile) {
 }
 
 $range = if ($Ref) { "$Base...$Ref" } elseif ($IncludeWorkingTree) { $Base } else { "$Base..." }
-$diff  = git -C $Repo diff -U3 $range -- $Path
+$diff  = git -C $Repo diff --histogram -U3 $range -- $Path
 
 if ($LASTEXITCODE -ne 0) {
 	Exit-WithError "git diff $range failed in $Repo" -NextAction "fetch $Base, or pass -Base <ref> that exists in the repo"
