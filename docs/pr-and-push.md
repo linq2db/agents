@@ -27,6 +27,8 @@ The usual trigger for the conflict is the base branch being **rebased** by its o
 
 **A PR that adds `[ActiveIssue]` gates: after the sync, run [`gates-fixed-on-base.ps1`](../scripts/gates-fixed-on-base.ps1) `-Pr <n> -Head HEAD`** before pushing. It lists the PR's gates whose issue is already closed — master fixed it while the PR waited — with the closing PR and the gate lines. Drop those gates, run their tests, then push and trigger `test-all`; a green run on the pre-sync head does not cover them. (#6587, 2026-12-16: two syncs in one round brought fixes for five gated issues.) The script misses an issue that is still open but was fixed by a base PR that closed a different issue. When the sync brings `Source/` changes, also run the PR's remaining `[ActiveIssue]` tests on one provider before pushing: a "Test passed but is marked with [ActiveIssue]" failure there is a gate to drop. (#6587, 2026-12-17: #6517 / #6529 fixed the still-open #6152, and its stale gate cost a `test-all` round.)
 
+**A conflict-resolving sync runs in a worktree on the PR's own branch name** (`git worktree add <path> -B <headRef> origin/<headRef>`), never on a temporary branch or a detached head: the merge commit's message names the checked-out branch and lands in the PR's history. (#6652: "Merge … into sync-6652-tmp", amended before the push; a detached worktree gives "into HEAD", as in #6586's `72fff741b`.)
+
 **The parent PR already squash-merged to master:** see [*Syncing a child after its parent PR squash-merged*](#syncing-a-child-after-its-parent-pr-squash-merged). (#6438: the recipe sat under the baselines-cleanup heading and was re-derived.)
 
 ### Structural migrations an audit surfaces

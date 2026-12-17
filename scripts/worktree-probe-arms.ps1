@@ -45,6 +45,8 @@ Usage
               To force an early `return`, use a condition that names no variable, e.g.
               `if (!string.IsNullOrEmpty("mutant")) return true;`. `if (query != null)` makes the compiler treat
               `query` as maybe-null below it, and the arm fails to build with CS8602 (#6615).
+              To drop a statement, comment it out (`// x = default!;`): a self-assignment `x = x;` fails the
+              arm with CS1717 (#6586).
   -ProbeLog   optional; a file the tests write. Removed before each arm and copied to OutDir.
               Test cases run in parallel, so serialise the writes (a static lock around the append):
               an unguarded File.AppendAllText throws IOException and ends that case early (#5913).
