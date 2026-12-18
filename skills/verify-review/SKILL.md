@@ -181,6 +181,8 @@ pwsh -NoProfile -File .claude/scripts/apply-verify-writes.ps1 <<'EOF'
 EOF
 ```
 
+From the PowerShell tool, `Write` the manifest to `.build/.agents/pr<n>-verify-writes.json` and pass `-ManifestFile <path>`: piping it on stdin there reaches the script empty ("no manifest JSON on stdin"). (#6448)
+
 Manifest rules:
 
 - `commentPatches[]` entries may be bare integers (use top-level `appendNote`) or `{ commentId, appendNote }` (per-entry override — rarely needed). The script fetches the current comment body, appends `\n\n<appendNote>`, and `PATCH`es. Idempotent: if the note already appears in the body the write is skipped.
