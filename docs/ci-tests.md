@@ -38,7 +38,7 @@ Posting the comment requires write access to the repo; for contributors without 
 | Pipeline | Trigger | Jobs it includes | Packs nugets? |
 |---|---|---|---|
 | `build.yml` | `pr:` every branch (`'*'`) — auto-runs on **every PR**; `trigger: none`, so no branch pushes | `build-job.yml` only | Yes (`with_nugets: true`) |
-| `default.yml` | pushes to `master` / `release`, plus PRs targeting `release` | `build-job.yml` + `nuget-job.yml` + `test-matrix.yml` | Yes |
+| `default.yml` | pushes to `master` / `release`, plus PRs targeting `release` | `build-job.yml` + `nuget-job.yml`; `test-matrix.yml` only when queued by hand with `run_tests` (#6128) | Yes |
 | `testing.yml` | `/azp run test-<name>` comment only | `build-job.yml` + the provider matrix | No |
 
 Consequences worth remembering:
@@ -88,7 +88,7 @@ The mechanism behind all four: a test surface living inside the main `Tests.Linq
 
 **The mirror trap when reading a red build: a leg's name is where a test ran, not what it depends on.** The paragraph above says a `Tests.Linq` surface runs in every provider leg — true for the common `[DataSources]` case, and it makes a failure confined to two named legs read as *provider-specific*. But a fixture gated to a **data source** rather than a provider family runs only where that source is configured, so its failures land on exactly those legs and nowhere else. Read the failing test's attribute before attributing the failure to the databases in the job names. (2026-09-05, #5833: `test-all` came back red on `Lin s_SQLite` and `Lin l_SqlServer2017_2019` only, which was reported as "the SQLite failure". All four failing cases were one `[NorthwindDataContext]` test — `Northwind.SQLite`, `Northwind.SQLite.MS`, `SqlServer.Northwind`, `SqlServer.Northwind.MS` — i.e. every Northwind configuration there is, and the cause was a provider-agnostic expression-builder bug. The two legs are simply the two places Northwind exists.)
 
-**`test-all` on a PR is not a full run.** PR pipelines set `full_run: false` (`Build/Azure/pipelines/testing.yml`); the netfx main suite of most entries, and every non-latest TFM's, runs only on `master` / `release` pushes (`default.yml`, `full_run: true`). A change whose effect is netfx- or old-TFM-only — an `[ActiveIssue]` re-scope, a `#if NETFRAMEWORK` test — is unverified until the first post-merge `master` build; say so in the PR rather than reading a green `test-all` as coverage. (#5882 → release run 24621: `Issue3691Test` on netfx SQLite and `TestHalfVectorType` on netfx SQL Server 2025, both green on every PR run; fixed in #6126.) **Exception: DB-free tests.** A `[Test]` with no data source runs in every leg's main suite, including the unfiltered net462 run of the GitHub Access and SqlCe legs (see the TFM-coverage paragraph below). So a PR `test-all` does cover a `#if NETFRAMEWORK` path in DB-free test code. (#6131: `TestComparers`' netfx decimal comparer, 9005 tests on `Win g_SqlCE`.)
+**`test-all` on a PR is not a full run.** PR pipelines set `full_run: false` (`Build/Azure/pipelines/testing.yml`); the netfx main suite of most entries, and every non-latest TFM's, runs only for a PR into `release` (`.github/workflows/tests-release.yml`, `full_run: true`): since #6128 a `master` push runs no provider leg at all. A change whose effect is netfx- or old-TFM-only — an `[ActiveIssue]` re-scope, a `#if NETFRAMEWORK` test — is unverified until the next release PR, unless `tests.yml` is dispatched with `full_run` for it; say so in the PR rather than reading a green `test-all` as coverage. (#5882 → release run 24621: `Issue3691Test` on netfx SQLite and `TestHalfVectorType` on netfx SQL Server 2025, both green on every PR run; fixed in #6126.) **Exception: DB-free tests.** A `[Test]` with no data source runs in every leg's main suite, including the unfiltered net462 run of the GitHub Access and SqlCe legs (see the TFM-coverage paragraph below). So a PR `test-all` does cover a `#if NETFRAMEWORK` path in DB-free test code. (#6131: `TestComparers`' netfx decimal comparer, 9005 tests on `Win g_SqlCE`.)
 
 ### An unreleased provider version's own enablement PR is expected to be red
 
@@ -148,7 +148,7 @@ Posting is publicly visible and incurs CI cost, so follow the standard confirmat
 
 **`azp-wait.ps1 -UntilJobsAppear` is for a build whose timeline is *empty*, and returns instantly otherwise.** It exits as soon as **any** `Job` record exists — and on the `default` definition a `Build` job is in the timeline from queue time, so the condition is already true on the first poll. The call then exits 0 within seconds, reporting the build as still `inProgress`, which reads exactly like a wait that ran and completed. Reserve the switch for the case it was written for (a queued build with no jobs yet); when you want *"tell me when stage X is done"*, poll for a **named job reaching a terminal state** instead. Terminal-state mode is the other wrong end — it waits for the whole matrix, long past the point the thing you cared about finished. (6.5.0: one wasted wait on build 23573.)
 
-**The `default` definition on `refs/heads/release` is not the PR build — it runs no provider matrix.** A release-branch build is just `Build` + `Nugets Generation`: **38 minutes** end to end on 6.5.0 (`Build` 33 min, publish job 4 min), against ~18 hours of wall-clock for the same definition's PR build with its 32 provider legs. So don't estimate the post-merge publish wait from the PR run — and don't wait for the *build* to finish before checking the packages, since `Nugets Generation` starts the moment `Build` ends (on 23573: `Build` ended 14:55:11, publish job started 14:55:26, nuget.org pushes done by 14:59).
+**A `default` build runs no provider matrix, on `release` or on the release PR.** It is `Build` + `Nugets Generation`: **38 minutes** end to end on 6.5.0 (`Build` 33 min, publish job 4 min). The release PR's matrix is the GitHub `tests (release)` run (#6128), about 2 h 45 min on 6.6.0 against ~18 h when Azure ran it. Don't wait for the whole `release`-branch build before checking the packages: `Nugets Generation` starts the moment `Build` ends (on 23573: `Build` ended 14:55:11, publish job started 14:55:26, nuget.org pushes done by 14:59).
 
 **`wait-pr-checks.ps1` exiting 0 does not mean the PR can merge.** Its "Azure contexts are informational" rule is a claim about *coverage* — `build.yml` really is a superset of Azure's `build` pipeline — but branch protection does not read it that way: `master`'s `required_status_checks.contexts` is exactly `["build"]`, the Azure one. So the script can report *all gated legs green* while `gh pr view --json mergeStateStatus` still says `BLOCKED`, which reads as a puzzling contradiction if you take exit 0 as a merge signal. Treat exit 0 as "the DB-free gate is in", then check the PR's own merge state, and use [`azp-wait.ps1`](../scripts/azp-wait.ps1) for the Azure leg that actually gates. `gh api repos/linq2db/linq2db/branches/master/protection` is the one call that settles what is required — it also carries the review requirement, which is the *other* half of a `BLOCKED` a green build cannot clear. (6.5.0 prep PR #5905.)
 
@@ -156,7 +156,7 @@ Posting is publicly visible and incurs CI cost, so follow the standard confirmat
 
 ## A green provider leg covers only the TFMs it ran
 
-On test-all, the Azure Windows SQL Server ≤2016 legs run the Linq tests on NETFX only; the Windows 2017+ legs run only the EF Core NETFX tests, and the Linq tests for 2017+ run on the GHA Linux legs (net10). The GHA Access and SqlCe legs are net462 x86, and GHA `Win s_SQLite` runs only EF Core. So "passes on SQL Server 2022" is not net462 coverage. List a build's steps with `azp-step-log.ps1 -BuildId <id> -StepName "Tests ("` (a substring match) before reading a green leg as cross-TFM evidence. (#5983: the TFM-dependent failure looked version-dependent.)
+On test-all, the Azure Windows SQL Server ≤2016 legs run the Linq tests on NETFX only; the Windows 2017+ legs run only the EF Core NETFX tests, and the Linq tests for 2017+ run on the GHA Linux legs (net10). The GHA Access legs are net462 x86, the SqlCe leg net462 x64, and GHA `Win s_SQLite` runs only EF Core. So "passes on SQL Server 2022" is not net462 coverage. List a build's steps with `azp-step-log.ps1 -BuildId <id> -StepName "Tests ("` (a substring match) before reading a green leg as cross-TFM evidence. (#5983: the TFM-dependent failure looked version-dependent.)
 
 **A build named `test-all` is not proof the full matrix ran — count its legs before citing it.** Azure `test-all` builds [24584](https://dev.azure.com/linq2db/0dcc414b-ea54-451e-a54f-d63f05367c4b/_build/results?buildId=24584), 24557 and 24538 each had 14 jobs, almost all Windows SQL Server legs, against 30 test legs in the release PR's full run; citing them as "the last three full test-all runs were green" claimed SQLite and ClickHouse coverage they never had. List the jobs (`/_apis/build/builds/<id>/timeline`, `type == 'Job'`) and match the legs to the provider you are reasoning about. (6.5.1 triage of build 24621; why those runs were narrow was not investigated.)
 
@@ -164,7 +164,7 @@ On test-all, the Azure Windows SQL Server ≤2016 legs run the Linq tests on NET
 
 **A green SQL Server setup step does not prove the test databases exist.** The `Build/Azure/scripts/sqlserver.*` scripts run `sqlcmd` without `-b`, so a failed `CREATE DATABASE` prints a `Msg <n>` line and still exits 0. On a Windows 2017+ PR leg that runs EF.Core only (EF uses its own `EnsureCreated` catalogs), nothing then opens the database, and the failure first shows on a release run as `Cannot open database`. To check a setup change, read the step log with `azp-step-log.ps1 -BuildId <id> -StepName 'Execute Global Setup Script'` and look for `Msg` lines. (#6161: the plan critic refuted "the green Win EXTRAS leg proves `win-mssql-2025` accepts the contained/CS databases"; the step log settled it.)
 
-**Testing an Azure `test-workflow-*.yml` change on an offloaded leg.** PR pipelines pass `offload_linux_to_github` / `offload_windows_to_github: true` (`Build/Azure/pipelines/testing.yml`), so legs marked `gh_linux` / `gh_windows` never run the Azure template on a PR. Today that means every linux leg and every x86 Windows leg. Only `default.yml`, after merge, runs them on Azure. To cover them before merge: push a `TEMP:` commit setting the flag to `false`, run the narrowest surface that selects the leg (e.g. `test-access` for x86), then revert in a follow-up commit. (#6132: build 24678, `40e3cc25a`.)
+**Testing an Azure `test-workflow-*.yml` change on an offloaded leg.** PR pipelines pass `offload_linux_to_github` / `offload_windows_to_github: true` (`Build/Azure/pipelines/testing.yml`), so legs marked `gh_linux` / `gh_windows` never run the Azure template on a PR. Today that means every linux leg and every x86 Windows leg. Only a `default` build queued by hand on `master` with `run_tests` runs them on Azure. To cover them before merge: push a `TEMP:` commit setting the flag to `false`, run the narrowest surface that selects the leg (e.g. `test-access` for x86), then revert in a follow-up commit. (#6132: build 24678, `40e3cc25a`.)
 
 ## Reading failed CI test runs
 
@@ -210,7 +210,12 @@ Output: JSON with `{ buildId, logsDir, failedTaskCount, tasks: [{ name, logUrl, 
 
 **Check `.status` / `.result` before trusting a build's failures at all — a *cancelled* build reports its killed tasks as failures.** `azp-build-failures.ps1` is faithful to the timeline, and a cancelled build's timeline is full of tasks that were terminated mid-run, so it returns a plausible-looking `failures[]` describing nothing real. On 2026-09-05 build 23400 (`completed/canceled`) yielded four failures including a ClickHouse connection error, and the conclusion "Azure fails this test too" was built on it and stated twice before the cancellation was noticed — the valid build for that PR, 23407, had two entirely different failures and no ClickHouse one. A cancelled build's `/timeline` endpoint also starts returning **HTTP 204 No Content** once it is cleaned up, so the same script that worked minutes earlier suddenly reports nothing; read that as "this build is gone", not "this build is clean".
 
-**A red `Create Test Baselines Branch` with zero failed tests is a baselines rebase conflict, not a test failure.** `azp-build-failures.ps1` reports it as a `buildFailures` entry for *Checkout test baselines* ending `Failed to rebase baselines PR on origin/master`; the usual cause is master gaining the same new baseline files the PR's branch already holds (add/add conflict). Delete `baselines/pr_<n>` (`gh api -X DELETE repos/linq2db/linq2db.baselines/git/refs/heads/baselines/pr_<n>` — this closes its tracking PR) and re-run `test-all`, which recreates the branch and PR from master. (#6186, build 24955.)
+**A red `Create Test Baselines Branch` (Azure) or `Rebase test baselines branch` (GitHub) with zero failed tests is a baselines-branch failure, not a test failure. Read its message: the two causes take opposite remedies.** On Azure, `azp-build-failures.ps1` reports it as a `buildFailures` entry.
+
+- **`Failed to push rebased baselines after 5 attempts`**: the branch kept moving under the rebase, or the push kept failing. Re-run only, **never delete the branch**: it holds every provider's baselines, and the next run rebases it again. (#6222)
+- **`Failed to rebase baselines PR on origin/<base> even with conflicts resolved to its side`**: rare since #6291, because an ordinary conflict with another PR's baselines is now resolved to the base's side and the legs regenerate this PR's own files. Delete `baselines/pr_<n>` (`gh api -X DELETE repos/linq2db/linq2db.baselines/git/refs/heads/baselines/pr_<n>`, which closes its tracking PR) and re-run `test-all`.
+
+**One `/azp run` starts both CIs on one baselines branch, and the GitHub legs do not wait for Azure's rebase.** The rebase's push is leased on the tip it rebased, so a leg that pushes meanwhile makes it fetch and rebase again. Runs before #6222 used `git push -f` and could delete such a leg's commit: the leg's log shows its push succeeding, but the branch has no `[<Platform> / <Leg>] baselines` commit from that run. Re-run that leg. (#5673: the SQL Server 2017 + 2019 baselines stayed at an earlier run's content under a green CI.)
 
 **Thousands of reds on a few legs: read each leg's first failure by timestamp before grouping by message.** A throw inside a pooled component (an optimizer visitor, a cache) poisons every later test in the process, so the most frequent message is the symptom. Group `ci-test-verdicts.ps1` output by test across the legs: a test that fails on every red leg is the candidate root. (#6158.)
 
@@ -245,11 +250,13 @@ gh pr view <n> --json statusCheckRollup              # `build` jobs green, Azure
 All three can come back clean while hundreds of GitHub test cases are failing. Find the run by workflow instead, and match on title and time:
 
 ```
-gh api "repos/linq2db/linq2db/actions/workflows/350529502/runs?per_page=10" \
+gh api "repos/linq2db/linq2db/actions/workflows/tests-comment.yml/runs?per_page=10" \
   --jq '.workflow_runs[]|[.id,.status,.conclusion,.created_at,.display_title]|@tsv'
 ```
 
 then `gh run view <id> --repo linq2db/linq2db --json jobs` for the per-leg verdicts. (Surfaced on #5882: the PR's rollup showed six green `build` jobs and eight red Azure legs, and was reported as "GitHub is green" — sixteen GitHub legs with 361 failing cases were sitting in a comment-triggered run that no PR-scoped query returned.)
+
+The release PR's matrix is in `tests-release.yml` instead, one run per push to that PR, titled like the PR. [`gh-leg-history.ps1`](../scripts/gh-leg-history.ps1) lists a leg across both workflows.
 
 Every PR comment — Azure Pipelines' own status reply included — starts a `tests (comment)` run titled `tests #<n>` (#6485); non-`/azp` ones end `skipped`. To find the run a trigger started, take the first `tests #<n>` run created at or after the comment's `created_at`, not the newest.
 
@@ -334,8 +341,8 @@ spawns no Windows job at all until that gate is temporarily lifted.
 **Before concluding anything from a `[slow]` line's `|x86` / `|x64` tag, read
 [`testing.md`](testing.md) → *The runner's arch tag is the PE machine type — read the CLR header to know the process arch*.** That tag
 is the assembly's PE machine type, not the process architecture, and it has now produced a wrong
-bitness-based analysis on #5614 twice. The step's own invocation (`net462\main\x64\linq2db.Tests.exe …`) is
-authoritative.
+bitness-based analysis on #5614 twice. The folder in the step's own invocation (`net462\main\x64\…`) names how the
+exe was published, not how it runs: the CLR header decides.
 
 ### A green leg's log lists only skipped and failed tests
 

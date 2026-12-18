@@ -2,7 +2,8 @@
 
 Behaviour of the GitHub Actions side of CI that cost a run to discover. Azure Pipelines specifics live
 in [`ci-tests.md`](ci-tests.md); the workflows themselves are `.github/workflows/build.yml` (DB-free
-checks, per PR), `tests.yml` (the provider legs) and `tests-comment.yml` (the `/azp run` trigger).
+checks, per PR), `tests.yml` (the provider legs), its callers `tests-comment.yml` (the `/azp run` trigger) and
+`tests-release.yml` (every PR into `release`: all legs, full run), and `docs.yml` (the documentation site).
 
 ## `build.yml` is a superset of Azure's `build` pipeline — gate on it, don't wait for both
 
@@ -21,7 +22,7 @@ exactly six things, and each has a GH leg:
 
 GH runs **more**: `verify-nuget-sizes.ps1` and `verify-analyzer-delivery.ps1` (Azure has those only in
 `nuget-job.yml`, which the `build` pipeline never includes) plus CLI tests on both OSes (Azure's
-`test-cli.yml` runs only from `default` / `test-all`). It is also far faster — measured 7–15 min against
+`test-cli.yml` runs only from `test-cli` / `test-all`) and the `x86 FPU-unmasked JIT sweep` (#6051, no Azure counterpart). It is also far faster — measured 7–15 min against
 Azure's queue, which on the same commits had not started.
 
 So when the gate you need is the DB-free one, wait on the GH legs in the default `-Gate` list of

@@ -526,7 +526,7 @@ dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f net10.0
 dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f net10.0 -p:RunApiAnalyzersDuringBuild=true
 ```
 
-Each RS0016 message quotes the exact line to paste into `PublicAPI.Unshipped.txt` (verbatim, incl. the `static ` / `params ` prefixes). Normal PR CI (`build.yml`) runs with the flag **off**; only the comprehensive `default.yml` / `/azp run test-all` leg turns it on — so missing entries slip through fast iteration and a plain Release build, then fail the comprehensive leg. (Distinct from `CompatibilitySuppressions.xml` / ApiCompat, handled by `/api-baselines`.)
+Each RS0016 message quotes the exact line to paste into `PublicAPI.Unshipped.txt` (verbatim, incl. the `static ` / `params ` prefixes). Normal PR CI (`build.yml`) runs with the flag **off**; only the `default.yml` build of a PR into `release` turns it on — so missing entries slip through fast iteration and a plain Release build, then fail the release PR's build. (Distinct from `CompatibilitySuppressions.xml` / ApiCompat, handled by `/api-baselines`.)
 
 **A per-TFM `PublicAPI/<tfm>/` folder must equal `$(TargetFramework)` exactly.** The projects add `PublicAPI/$(TargetFramework)/PublicAPI.*.txt` as `AdditionalFiles`, so a folder named `net8.0-windows` is never read for `net8.0-windows7.0`, and entries placed there are silently invisible. `protected` members of a **sealed** public class are not API surface and need no entry. (#5786: the LINQPad driver's `PublicAPI/net8.0-windows/` folder had been ignored for as long as it existed; renaming it made it live.)
 

@@ -162,6 +162,8 @@ Action:
 
    `--force-with-lease` (not bare `--force`) protects against races — if someone else pushed to master after our fetch, the push fails and we re-verify.
 
+   **Check that no leg pushed before the reset.** The release PR's matrix starts when the PR opens (step 1), so a leg can create `baselines/pr_<release-pr>` from the old master. `git -C <baselines-path> fetch origin`, then `git -C <baselines-path> rev-list --count <anchor-sha>..origin/baselines/pr_<release-pr>`: more commits than legs that pushed means the branch carries the pre-reset history, and step 6 would merge it all back. The run's own rebase does not fix that, because the branch compares `ahead` of the reset master. Confirm with the user, then delete the branch and choose *Re-run all jobs* on the release PR's `tests (release)` run.
+
    **Misleading remote line:** GitHub may print `remote: - Cannot force-push to this branch` followed by a successful `+ <oldSha>...<newSha> master -> master (forced update)` line. The "Cannot force-push" line is a non-blocking server-side warning hook; the push actually succeeded. Verify with `git -C <baselines-path> ls-remote origin master` — if it returns the anchor SHA, you're done.
 4. Update step status `done`.
 
@@ -205,9 +207,9 @@ Action:
 Preconditions:
 - Steps 1, 2, 3 `done` and step 4 `green`.
 - User explicitly typed `tests green, proceed`.
-- **Do not wait for the release PR's provider matrix or its baselines.** Merge as soon as steps 1–4 hold; the baselines (steps 6–7) are the *last* thing the release does, running alongside `/release-postpublish`. Azure does not cancel the release PR's `default` run when the PR merges — unlike a push to a PR — so it carries on and still writes `baselines/pr_<release-pr>`. Waiting for it used to hold the release for hours (~18 h wall-clock on 6.5.0). Don't open a replacement run unless that run actually died (recovery: *Release PR's baselines run did not complete* below). (Adopted on 6.5.1: #6123 merged with build 24621 running; 24621 carried on.)
-- **Still read that run when it finishes.** It has jobs only a `release`-targeting PR triggers (6.4.0's #5743 / #5744 surfaced there). A red one is triaged like any post-release regression — a fix on `master` and, if users are affected, a patch release — not a reason to hold the merge.
-- **Expect its `Nugets Generation` job to fail, and ignore it.** That job starts only after `Build`, does an implicit checkout of `refs/pull/<release-pr>/merge` (it runs `verify-nuget-sizes.ps1` / `verify-analyzer-delivery.ps1` from source), and GitHub deletes that ref on merge — so it dies with `fatal: couldn't find remote ref refs/pull/<n>/merge`. It publishes nothing on a PR build, and the `release`-branch build re-runs the same guards before the nuget.org push. The test legs are unaffected: they use `checkout: none` and take everything from pipeline artifacts. (6.5.1: build 24621.)
+- **Do not wait for the release PR's provider matrix or its baselines.** Merge as soon as steps 1–4 hold; the baselines (steps 6–7) are the *last* thing the release does, running alongside `/release-postpublish`. The matrix is the GitHub `tests (release)` run (`tests-release.yml`, #6128), which the PR starts by itself; Azure's `default` run carries only `Build` and `Nugets Generation`. It took about 2 h 45 min on 6.6.0, so it may well be done by now. A merge should not cancel it, and it then still writes `baselines/pr_<release-pr>` (seen on Azure in 6.5.1; not yet on GitHub, where 6.6.0 merged after its run had finished, so check that the run is still going). **After the merge only failed test legs can be re-run**: the preparation jobs check out `refs/pull/<n>/merge`, which GitHub deletes. When a preparation job is red, fix that before merging. Don't post `/azp run test-*` on the release PR: it starts a second set of legs pushing to the same baselines branch. Don't open a replacement run unless the run actually died (recovery: *Release PR's baselines run did not complete* below).
+- **Still read both runs when they finish.** They have jobs only a `release`-targeting PR triggers: the netfx and older-TFM suites on GitHub, the API analyzers in Azure's `Build` (6.4.0's #5743 / #5744 surfaced there). A red one is triaged like any post-release regression — a fix on `master` and, if users are affected, a patch release — not a reason to hold the merge.
+- **Expect Azure's `Nugets Generation` job to fail when the merge came first, and ignore it.** That job starts only after `Build`, does an implicit checkout of `refs/pull/<release-pr>/merge` (it runs `verify-nuget-sizes.ps1` / `verify-analyzer-delivery.ps1` from source), and GitHub deletes that ref on merge — so it dies with `fatal: couldn't find remote ref refs/pull/<n>/merge`. It publishes nothing on a PR build, and the `release`-branch build re-runs the same guards before the nuget.org push. (6.5.1: build 24621.)
 
 Action:
 1. Verify mergeability:
@@ -227,7 +229,7 @@ Action:
    - Update step status `done`.
    - Update `state.currentPhase = 'postpublish'`.
    - Dispatch to `Skill('release-postpublish')` to start the publish flow (official nuget upload, GitHub release, docs publish).
-   - Steps 6 + 7 (baselines) remain `open` in the publish-phase state; the orchestrator tracks them as parallel work alongside postpublish. They don't block postpublish progress — expect them to be the release's last step, since the release PR's `default` run is still going.
+   - Steps 6 + 7 (baselines) remain `open` in the publish-phase state; the orchestrator tracks them as parallel work alongside postpublish. They don't block postpublish progress — expect them to be the release's last step, since the release PR's `tests (release)` run may still be going.
 
 ### 6. Merge CI-generated baselines PR
 
@@ -336,9 +338,9 @@ Procedure (verified on 6.3.0 — `linq2db.cli` at 416 MB exceeded 250 MB ceiling
 
 ### Release PR's baselines run did not complete
 
-**First check it is really gone.** A release PR merged while its Azure `default` run is in progress is *not* this case — the run is not cancelled by the merge and finishes the baselines on `baselines/pr_<release-pr>` as usual. (6.5.1: a trigger PR #6124 was opened for exactly that misreading, then closed and its duplicate run stopped by hand.) Confirm with `azp-build-info.ps1 -BuildId <id>` that the run ended `canceled` / `failed` with legs that never pushed before using the recipe below.
+**First check it is really gone.** A release PR merged while its `tests (release)` run is in progress is *not* this case — the merge should not cancel the run, and it finishes the baselines on `baselines/pr_<release-pr>` as usual. (6.5.1: a trigger PR #6124 was opened for exactly that misreading, then closed and its duplicate run stopped by hand.) Find the run with `gh run list --repo linq2db/linq2db --workflow tests-release.yml --limit 5`; when only test legs failed, *Re-run failed jobs* is enough. Use the recipe below when the run was cancelled, or a preparation job failed and the PR is already merged.
 
-Symptom: the release PR is `MERGED` and its `default` run ended without pushing every leg's baselines, so step 6 has no complete `baselines/pr_<release-pr>` to merge. Don't reopen the release PR. Instead open a **throwaway PR against `release`** that carries the release tree unchanged: `default.yml`'s `pr: release` trigger runs the full matrix on it with no `/azp run` comment.
+Symptom: the release PR is `MERGED` and its `tests (release)` run ended without pushing every leg's baselines, so step 6 has no complete `baselines/pr_<release-pr>` to merge. Don't reopen the release PR. Instead open a **throwaway PR against `release`** that carries the release tree unchanged: `tests-release.yml` runs the full matrix on every PR into `release`, with no comment. (When GitHub Actions itself is down, queue Azure's `default` by hand on **`master`** with `run_tests` — never on `release`, which would also publish. Its baselines land on `baselines/default`, and step 6 merges that branch.)
 
 1. Build an empty commit on `release` — same tree, so the baselines describe exactly what shipped — and push it, all without a checkout:
    ```
@@ -353,9 +355,9 @@ Symptom: the release PR is `MERGED` and its `default` run ended without pushing 
    gh pr create --repo linq2db/linq2db --base release --head infra/release-<ver>-baselines --title "[DO NOT MERGE] Release <ver> baselines trigger" --body-file <path> --assignee @me --draft
    ```
    The body says do-not-merge, names the release PR and states the tree is unchanged. Check the shape: `gh pr view <n> --json commits,changedFiles` → 1 commit, `changedFiles: 0`.
-3. Confirm Azure queued it (a `default` build on `refs/pull/<n>/merge`): `azp-build-info.ps1 -Pr <n>`.
+3. Confirm GitHub started it: `gh run list --repo linq2db/linq2db --workflow tests-release.yml --limit 3` shows a run titled like the trigger PR.
 4. Step 6 then targets `baselines/pr_<trigger-pr>` instead of `baselines/pr_<release-pr>` — record the trigger PR in `state.publish.steps.baselines-pr-merged.note`, and say so in the release PR's step-6 tick.
-5. **Keep the trigger PR open until every leg has pushed its baselines** — the `default` run finished, not merely the baselines PR appearing (legs push one commit each as they finish). Then close it unmerged and delete the branch: `gh pr close <n> --repo linq2db/linq2db --delete-branch`. Continue with step 6.
+5. **Keep the trigger PR open until every leg has pushed its baselines** — the `tests (release)` run finished, not merely the baselines PR appearing (legs push one commit each as they finish). Then close it unmerged and delete the branch: `gh pr close <n> --repo linq2db/linq2db --delete-branch`. Continue with step 6.
 
 ### nuget.org push fails with `403 … API key has expired`
 
