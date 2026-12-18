@@ -223,12 +223,14 @@ Both `/review-pr` (in interactive-mode `fix`-path post-walk) and `/verify-review
 Before the merge: the gate and sequence in [`merge-gates.md`](merge-gates.md) — `merge-gate.ps1 -Pr <n>` passes,
 the baselines PR merges right after, `-Post` confirms.
 
-When merging a PR (or right after the user reports having merged one), two release-bookkeeping tasks run — both user-confirmed:
+When merging a PR (or right after the user reports having merged one), three follow-up tasks run — all user-confirmed:
 
 1. **Milestone consistency.** A merged PR and the issues it closes should share a milestone. Run `pwsh -NoProfile -File .claude/scripts/milestone-consistency.ps1 -Action check -Pr <n>`. If it reports `laggards`, propose assigning the PR's milestone to them and, on confirmation, run `-Action assign -Pr <n>` (REST PATCH by numeric milestone id; verifies after). Laggards flagged `likelyIntentional` (issue on an earlier/closed milestone — fix shipped in a past release, this PR is a follow-up) are skipped by default; don't reassign them unless you really mean to (`-IncludeReleased`). Milestone is metadata so it's exempt from "never edit content authored by others", but the change is visible — **propose, then confirm**. (Same check fires from `/review-pr` when a discrepancy surfaces and from `/release-milestone-check`.)
 2. **Release notes draft** — ensure the PR has a draft file in the corpus (`/release-notes draft <pr>` if missing). Nothing is published on merge: the version's release-notes page (`docs/source/documentation/release-notes/<ver>.md`) is generated from the drafts at release prep (`/release` task 5 → [`/release-notes`](../skills/release-notes/SKILL.md) `apply`) and ships in the prep PR.
 
-If the PR was merged **by the user outside the agent**, both tasks are missed — they're backfilled later by `/release-notes sweep` (release prep task 5, or ad-hoc).
+3. **Parked corpus edits.** A corpus edit that documents the PR's change waits for the merge ([`claude-setup.md`](claude-setup.md) → *A corpus edit that documents a source PR's new convention waits until that PR merges*), and nothing reminds anyone afterwards. Look in the plan (`Grep` `deferred: corpus` in `.claude/plans/<key>/plan.md`), the PR body and its comments. Check each parked text against master first, since later PRs change the same code, then land it and change the plan row to `deferred: landed <date> (<corpus sha>)`. (2026-12-19: the edits of #6222, #6061 and #6128 were two months overdue, and #6222's text had gone wrong meanwhile.)
+
+If the PR was merged **by the user outside the agent**, all three are missed. `/audit-agents` lists the parked corpus edits ([`audit-agents-checks.md`](audit-agents-checks.md) → *2n. Overdue-corpus-edit check*); the other two are backfilled later by `/release-notes sweep` (release prep task 5, or ad-hoc).
 
 ### Creating a PR
 
