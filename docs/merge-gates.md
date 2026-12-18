@@ -33,6 +33,9 @@ Every rule must hold:
 6. **Baselines merge with the PR.** An open `linq2db.baselines` PR on `baselines/pr_<n>` must be mergeable before the
    merge (a conflicting one is rebased with `rebase-baselines-branch.ps1 -Pr <n>`, `-DryRun` first), and is merged
    right after it.
+7. **The squash message closes only what the PR body closes.** It is built from the branch's commit messages, so a
+   leftover `Fixes #<n>` there closes the issue. Merge with a cleaned message instead: `--body-file <path>`, with the
+   same file passed to the gate as `-BodyFile <path>`. (#5901 closed #5787, which its body only called `Part of`.)
 
 `--admin` / `bypass_rules=true` exists for the conflict between `strict` and `dismiss_stale_reviews`
 ([`pr-and-push.md`](pr-and-push.md) → *A sync push dismisses the approval it needs*). It never bypasses a failing gate,
