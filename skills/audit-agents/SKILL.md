@@ -37,7 +37,7 @@ Reasonable cadence: once every few weeks, or after a batch of skill/doc changes 
 
 ## What counts as a finding
 
-Thirteen check categories, reported with a per-finding severity (**error** / **warning** / **info**):
+The check categories, reported with a per-finding severity (**error** / **warning** / **info**):
 
 | Category | Severity | Description |
 |---|---|---|
@@ -68,7 +68,7 @@ Batched reads — `Glob` / `Read` can run in parallel:
 
 Produce two lists: **prose-files** and **script-files**.
 
-### 2. Run the eleven checks
+### 2. Run the checks
 
 Checks are mostly independent; run their searches in parallel where you can. Each check produces zero or more finding records of shape:
 
@@ -76,7 +76,7 @@ Checks are mostly independent; run their searches in parallel where you can. Eac
 {
   "id": "<category>-<short-slug>",
   "severity": "error|warning|info",
-  "category": "dead-reference|trampoline-drift|template-gap|duplicated-rule|retired-path|terminology-drift|refactor-candidate|memory-promotion-candidate|wordiness|stale-model-workaround|stale-memory-reference",
+  "category": "dead-reference|trampoline-drift|template-gap|duplicated-rule|retired-path|terminology-drift|refactor-candidate|memory-promotion-candidate|wordiness|stale-model-workaround|stale-command|older-model-prompting|stale-memory-reference",
   "location": "<file>:<line-range or section>",
   "summary": "<one line>",
   "details": "<2–5 lines of context>",

@@ -45,16 +45,17 @@ $common = @('Verbose', 'Debug', 'ErrorAction', 'WarningAction', 'InformationActi
 
 $paramCache = @{}
 function Get-ScriptParams([string]$name) {
-	if ($paramCache.ContainsKey($name)) { return $paramCache[$name] }
+	if ($paramCache.ContainsKey($name)) { if ($null -eq $paramCache[$name]) { return $null } else { return , $paramCache[$name] } }
 	$p = Join-Path $Root "scripts/$name.ps1"
 	$val = $null
 	if (Test-Path -LiteralPath $p) {
 		$tokens = $null; $errors = $null
 		$ast = [System.Management.Automation.Language.Parser]::ParseFile($p, [ref]$tokens, [ref]$errors)
-		$val = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
+		# a script without a param() block exists and declares nothing; the comma keeps the empty array from unrolling to $null
+		$val = @(if ($ast.ParamBlock) { $ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath } })
 	}
 	$paramCache[$name] = $val
-	$val
+	if ($null -eq $val) { $null } else { , $val }
 }
 
 $skills = @(Get-ChildItem -LiteralPath (Join-Path $Root 'skills') -Directory | Select-Object -ExpandProperty Name)

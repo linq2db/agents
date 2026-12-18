@@ -24,10 +24,9 @@ GH runs **more**: `verify-nuget-sizes.ps1` and `verify-analyzer-delivery.ps1` (A
 `test-cli.yml` runs only from `default` / `test-all`). It is also far faster — measured 7–15 min against
 Azure's queue, which on the same commits had not started.
 
-So when the gate you need is the DB-free one, wait on the six GH legs (`Build and pack`, `Examples build`,
-`Analyzer tests`, `PublishSingleFile smoke test`, `CLI tests (ubuntu-24.04)`, `CLI tests (windows-2025)`)
-and ignore `build` / `build (Build)` / `default`. [`wait-pr-checks.ps1`](../scripts/wait-pr-checks.ps1)
-does exactly that.
+So when the gate you need is the DB-free one, wait on the GH legs in the default `-Gate` list of
+[`wait-pr-checks.ps1`](../scripts/wait-pr-checks.ps1) and ignore `build` / `build (Build)` / `default`: running
+that script does exactly that.
 
 Two things the GH legs do not cover. Azure pins SDKs with `UseDotNet@2` 9.x/10.x while GH uses
 `setup-dotnet` + `global.json` `rollForward`, so an SDK-resolution break could differ between them; and the

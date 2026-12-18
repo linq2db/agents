@@ -28,6 +28,10 @@ This applies most strongly to APIs that have been public since v1.0 / older majo
 
 **…nor does it unfreeze dispatch.** A `public virtual` member kept `[Obsolete]` for compatibility must still be called on every path it governed in the shipped version, or be removed outright. Keeping the signature while a new path bypasses it turns the compile error an override would have hit into a silent behaviour change: an override that validated or authorized now applies to some callers only. This is about members user code calls or overrides. A remote-transport wire member (a hub method, a service-contract operation) is not kept `[Obsolete]` at all: its only caller is a same-version peer, so it is removed (see **Remote client and server are always the same version**). (#6014: the `LinqToDBHub.*Async` virtuals were first restored as `[Obsolete]` and then removed for that reason.)
 
+### Generated SQL changes only when it gets better
+
+A refactoring or a performance fix that leaves a query's rows alone may change its SQL text only when the new text is better: shorter, simpler or faster. Fix a longer or merely different form back to the old text instead of accepting it with a new pin, and compare old and new text for every changed shape. A longer form that avoids repeated work counts as better. (#6343: Access computes `MIN(x)` once in a subquery instead of twice.)
+
 ### Shipped packages don't pin vulnerable transitive dependencies
 
 A package that *declares* its dependencies gets no direct `PackageReference` added only to lift a vulnerable transitive one — that becomes a new dependency of the package, and consumers who need the fix pin it themselves. Pin where the dependency ships *inside* the artifact (`linq2db.cli`, the T4 packages, the `.lpx`) — the consumer cannot pin there — and freely in test and example projects. An advisory whose patched version is not on nuget.org yet gets a `NuGetAuditSuppress` in `Directory.Packages.props`. The older `Newtonsoft.Json` / `System.Text.Json` "transitive vulnerable packages" pins in `Source/LinqToDB.Remote.*` predate this rule. (#6043.)
@@ -186,6 +190,10 @@ A delegate or `IEnumerable<T>` parameter that the method enumerates or invokes b
 When a provider cannot honour an API's documented contract, make the API **throw / report unsupported** for that provider rather than silently falling back to a best-effort heuristic. A path that can't guarantee the contract returns misleading results, which is worse than an explicit failure.
 
 Prefer the **broad** throw over the narrow one: on #5643 `UpdateOptimisticWithRefresh`, a no-rowcount `SELECT` fallback mutated the entity yet returned the documented `0`-means-concurrency-failure sentinel, and the verify-by-written-columns fallback was itself unreliable (async ClickHouse mutations read pre-apply). The resolution was to throw `LinqToDBException` — *before* executing any `UPDATE` — whenever the provider supports neither `OUTPUT`/`RETURNING` nor a reliable affected-rows count, deleting the whole best-effort path. Maintainer: *"such databases too broken to use concurrency api — we shouldn't try to do best-effort when it is not guaranteed."*
+
+### Refuse a query whose rows can't be guaranteed
+
+When the engine can't guarantee a query's result, throw instead of returning wrong or duplicate rows, also in a minor release and also when the query happened to work before. *Behavior is part of the public-API contract* protects correct results, not rows the engine can't vouch for. Shapes that are provably correct must keep working: list them, measure them on master, and exempt them. (#6581: `Distinct()` over a value computed on the client is refused, except when the row already holds every column the value reads, or when a nested `Distinct()` ends in a list.)
 
 ### A CLR type in a user-facing message is spelled as C# writes it
 

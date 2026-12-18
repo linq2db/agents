@@ -8,8 +8,8 @@ A PR is a candidate when either rule holds:
   milestone  it is on the next-release milestone (<Version> of master's Directory.Build.props)
              and is not a draft
   lane       its Status on org Project #8 "PR Review Queue" is 'In Review' or 'Waiting For Review',
-             draft or not. A draft found only this way is marked ready when it is taken up
-             (`needsReady: true`): the lane is the request for review.
+             draft or not. `needsReady: true` means the PR is still a draft: review it as one,
+             the maintainer marks it ready after their own review.
 
 Invoke via the PowerShell tool (or `pwsh -NoProfile -File` from another script):
 

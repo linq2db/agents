@@ -77,6 +77,7 @@ An agent may pick an open PR up for review without being pointed at it when eith
 
 1. it is on the next-release milestone and is not a draft; or
 2. its `Status` on org Project #8 "PR Review Queue" is `In Review` or `Waiting For Review`, draft or not. A draft
-   picked up this way is marked ready for review when it is taken (`gh pr ready <n>`): the lane is the request.
+   picked up this way is reviewed as a draft. The agent never marks it ready: the maintainer does, after their own
+   review ([`pr-and-push.md`](pr-and-push.md) → *Creating a PR*).
 
 `.claude/scripts/review-candidates.ps1 [-Exclude <n,...>]` lists them. Anything else needs the user to name the PR.

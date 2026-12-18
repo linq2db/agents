@@ -1,6 +1,6 @@
 ---
 name: regression-sweep
-description: Add a regression test for each open linq2db bug issue that has none, in one PR — triage, batch-written tests, measured on master and gated per issue, passing ones attributed to a release, CI rounds, then labels, milestones and closes after the merge. Use when the user says "regression sweep", "/regression-sweep", "add tests for open bugs" or "tests for issues without tests".
+description: Add a regression test for each open linq2db bug issue that has none, in one PR — triage, batch-written tests measured on master and gated per issue, CI rounds, then labels, milestones and closes. Use when the user says "regression sweep", "/regression-sweep", "add tests for open bugs".
 ---
 
 # /regression-sweep
