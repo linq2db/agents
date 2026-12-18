@@ -55,6 +55,8 @@ a single paragraph.
 
 **A mutation that edits test input witnesses nothing when it turns one arm into an expression the same test already asserts.** Such a mutant reds by construction, so it cannot show that the arm discriminates. Mutate the product code the arm depends on, or measure the arm on the control. (#6349 A-1: `BoundsInRange` was rewritten into `NullableBounds`' expression, and the red was recorded as a witness.)
 
+**A mutation stands for the wrong fix the finding names: reproduce that fix whole, without the guards the real fix added.** A mutant that keeps one of them can stay green on the very input meant to catch it, and the run then shows nothing. Trace the mutant on the fixture's input before building. (#6585 SUG002: keeping `currentZeroCounters != null` left the first digit-less name at `t0`.)
+
 (#6427 TO-5: five workaround removals were proven in one build, one red per covering test.)
 
 **Compile a new probe in one worktree before queueing its master control.** A probe with a typo fails in both trees, and each failed run waits for its own place in the build queue. Start the control, with the same file, once the first tree compiles. In a probe's expression trees, pass `string.Join` an array: with separate arguments C# picks the `ReadOnlySpan` overload, which is CS8640 / CS9226. (#6581 round 3: three builds lost to probe typos, one of them the control.)
