@@ -4197,3 +4197,210 @@ State changes to existing text: #5913 "open draft" -> "open PR" (index draft=fal
 Stats recomputed from index (EXPR-TRANS): issues 62 open / 750 closed; PRs 700 total (599 merged, 76 closed unmerged, 25 open); discussions 68. Prior file had 355 PRs total; the 345 re-tagged PRs account for the difference.
 Uncertain: the Stats line on open PRs counts citations, not index area, so it includes #5728, #5892, #5913, #5931, #6151, #6268 which index-tag to other areas.
 
+## 2026-12-18T22:13:54Z — agent audit notes
+- Replaced claims made wrong by the delta: 16 -> 14 metadata entries, assemblyUidOverride removed, TargetFramework property replaced by targetFrameworks, Articles tab and articles/ folder removed, docfx pin tag. Tier 1 reduced 6/6 -> 5/5 and Tier 2 36/36 only because articles/toc.yml and articles/index.md were deleted on disk. The 95 non-sampled release-notes pages and 3 rule pages were not read.
+
+## 2026-12-18T22:15:22Z — agent audit notes
+- Updated in place: Subsystem 7 (QueryFinalizedRequested no longer sets _query.IsFinalized, BuildQuery reads the request) and the TranslationProviderFlags Key-types entry. Subsystem 33/39 text on IsolateOrderBy and the DistinctBy order clearing is superseded in detail by Subsystem 44 (not rewritten). Pointer line numbers for ExpressionBuilder.cs were not refreshed. All 30 diffs read in full.
+
+## 2026-12-18T22:15:44Z — agent audit notes
+- Reading pass (diff plus context): all 19 owned files. New files read in full: SqlDataModificationTable, SqlTimeZoneConversionExpression. SqlTimeZoneConversionKind.cs (35 lines, enum) skimmed via diff stat only. No grep-only files; none uncovered.
+Existing open entries (16) all still present, refreshed with moved lines; none fixed. DI-5201 (triaged, non-open) left untouched; DI-0179 already fixed. DI-0182/0187/0188/0193/0196/0197/3351 were matched by line shift (about +53 in BasicSqlOptimizer, +77 BasicSqlBuilder, +2/+113 SqlExpressionConvertVisitor, +60 QueryElementVisitor, +7/+48 QueryHelper) with a TODO present at the shifted line; their exact original text cannot be confirmed from the index, so these are refreshed by position (several-TODO files). DI-1361 line for SqlQueryColumnOptimizerVisitor is now SynchronizeCteFields at 442 (name-match fallback at 214, first-column fallback at 422).
+DI-3300: QueryElementType.cs:149 is a new appended-out-of-order TODO (SqlDataModificationTable) and was merged into DI-3300; SqlTimeZoneConversion (no TODO prefix) follows it.
+QueryHelper.cs:986 holds a "TODO: v7 - type COALESCE ..." comment not in a changed hunk; not emitted as new (outside the delta).
+New findings: none. Reviewed and not flagged: IsInsertOutputQuerySupported carries [DefaultValue(false)] while sibling new flags do not (cosmetic); SelectQueryOptimizerVisitor gained four per-pass state fields (_applyJoin, _applyDepth, _outerApplySelect, _dedupQueries) for #6338, no defect confirmed.
+
+## 2026-12-18T22:15:55Z — agent audit notes
+- Reading pass (diff read, all 17 owned files): Access (DataProvider, MemberTranslator), ClickHouse (MappingSchema, SqlExpressionConvertVisitor, MemberTranslator), DB2MemberTranslator, DuckDB (DataProvider, ConvertVisitor, SqlOptimizer, MemberTranslator), Firebird (SqlOptimizer, Firebird4MemberTranslator, FirebirdMemberTranslator), InformixMemberTranslator, MySql (DataProvider, SqlBuilder, MemberTranslator). Grep-only: none. Not covered: none.
+Diffs were mostly removal of redundant TranslateDateTimeOffsetDatePart overrides plus time-zone frame overrides and DuckDB/Firebird parameter-cast logic; no new defects confirmed. DI-1232 flagged text (IsNthValueSupported => true) still present, moved 429 -> 424. DI-1228 still present (isEven compares Mod(...,2) to 2) at line 239. DI-0603 second location now at 244. Each of DI-0079/0090 has a single TODO in its file, so no ambiguity.
+
+## 2026-12-18T22:16:11Z — agent audit notes
+- Reading pass (full diff read): all 23 .cs files in the owned list (PostgreSQLOptions.cs included as doc-only). DI-1240 refreshed at line 411 without re-judging the contradiction (comment unchanged by the diff). DI-0960 still present (both float branches map to "real"). DI-1230/DI-1229/DI-0134 are non-open, untouched. Not covered: none. Grep-only: none.
+
+## 2026-12-18T22:16:26Z — agent audit notes
+- Reading pass (diff read plus surrounding context): LegacyWindowChainRewriter.cs, WindowFunctionApiCodeFixProvider.cs, AnalyzerDocumentation.cs, DurationComparisonAnalyzer.cs, ServerSideOnlyContractAnalyzer.cs, WindowFunctionApiAnalyzer.cs, AnalyzerDocumentationTests.cs (read in full), CodeFixVerifier.cs, DurationComparisonAnalyzerTests.cs, WindowFunctionApiCodeFixTests.cs.
+Grep/diff-only: Analyzers.Common.props, both csproj files, Tests.Analyzers.csproj, both readme/release-notes md files (AnalyzerReleases.Shipped.md, CodeFixes readme.md).
+Not covered: none.
+DI-6701 still present at line 267 (stale ".NET 8" comment). No new issues; no catalog pattern fired in the changed hunks.
+
+## 2026-12-18T22:16:46Z — agent audit notes
+- Reading pass (diff plus surrounding file): QueryBatch.cs, QueryBatchResult{T}.cs, QueryBatchStream{T}.cs, LinqExtensions.QueryBatch.cs (all four read in full), LinqExtensions.Insert.cs (InsertWithOutputQuery hunk), LinqExtensions.cs (Select/SelectAsync hunks), DataContext.cs, DataConnection.QueryRunner.cs (RunGroups/IndexOfStep hunks), DataConnection.cs, CompiledQuery.cs, LinqService.cs, RemoteDataContextBase.cs, TypeParser.cs, BulkCopyType.cs. Tests/Tests.Scaffold/{ProviderTypeTests,InterceptorTests}.cs and Tests/LinqToDB.CLI/QueryCommandTests.cs diffs read. Grep-only: readme.md, LinqToDB.LINQPad.csproj, NuGet.csproj, Tests/Tests.Scaffold/{AssociationTests,ProviderCallableTests}.cs (diffs not read).
+Existing entries: 63 in the di file, 4 already fixed (DI-0054/55/56, DI-0265) left untouched, 59 open all refreshed, none fixed. DataConnection.cs entries matched by flagged text and all kept their line numbers (the only hunk there is the throw message at line ~1937). DI-0015..0053 and DI-5500: several share the text "TODO: Remove in v7", matched in order to the listed lines. DataContext.cs entries shifted +6, TypeParser.cs 4 TODOs now at 119/502/607/634 (matched by order, the old lines were stale by 1), LinqExtensions.cs DI-0680/0681 shifted -15 (DI-0681 doc-gap lines located by the same offset, not re-read member by member).
+No new entries. Candidates considered and not emitted: QueryBatch.ReadValues reflects GetField per value per execution (negligible against a DB round trip); QueryBatch.BeginDelivery calls Stream.Bind outside its try block (cast of a builder-produced source, unreachable in practice).
+Pattern verdicts for the new files: todo-fixme not-fired, empty-catch not-fired, doc-gap not-fired (all public members documented), sync-over-async not-fired, legacy-pattern not-fired.
+
+## 2026-12-18T22:17:01Z — agent audit notes
+- Reading pass (diff plus surrounding code): DateFunctionsTranslatorBase.cs (read in full, 3088 lines), SqlFunctionsMemberTranslatorBase.cs, ErrorHelper.cs, SqlProviderHelper.cs, SqlEagerLoadExpression.cs, CompiledTable{T}.cs, CteConstantsPattern.cs (full), DataModificationIdentity.cs, QueryBatchStreamSource.cs (full), ExpressionCacheManager.cs, ExpressionQuery.cs, Harvester.cs, Query.cs, QueryRunner.cs, Methods.cs, LinqServiceSerializer.cs.
+Grep-only: CompatibilitySuppressions.xml, PublicAPI.Unshipped.txt.
+Not covered: none.
+Existing entries: all 10 open entries still present, lines refreshed. DI-6422 line 1262 was matched to the public SetRunQuery at 1386 by offset arithmetic (hunk offsets), and DI-6421/6422 first lines moved +1.
+Stale statuses (not changed, per rule): DI-0130/0131/0132 are status fixed, but three `//TODO: Why?` comments (WeekDay Decrement) are still present at DateFunctionsTranslatorBase.cs lines 1647, 2171, 2759 and are not in the changed hunks. The earlier flips look like line-move false fixes; the user may reopen them.
+Candidates not emitted: no defect confirmed in the combined-reader cursor hand-off (Attach after terminalGroup callback), serializer round trip of SqlDataModificationTable (mirrors SqlRawSqlTable, identity not serialized, unverified), or the interval comparison/arithmetic paths.
+
+## 2026-12-18T22:17:10Z — agent audit notes
+- Existing TINFRA entries: none (di file empty); 0 refreshed, 0 fixed, 0 new.
+Reading pass (diff + context): Tests/Base/Parallelization/ResourceLaneDispatcher.cs, LaneDisposition.cs, ResourceLaneDispatcherInstaller.cs, Tests/Base/TestBase.AssertQuery.cs, Tests/Base/TestExtensions.cs, Tests/Base/Attributes/FeatureSources/SupportsDateTimeOffsetContextAttribute.cs, Tests/EntityFrameworkCore/Tests/ToolsTests.cs, Tests/FSharp/GeneratedCode.fs, Tests.EntityFrameworkCore.EF3.csproj.
+Setup scripts: read wait.sh and ydb.sh in full, pattern-grepped the rest (TODO, sleep, latest tags). Not individually read: the other new .sh files, all.cmd, start-minimal.ps1, readme.md, mysql57.cmd, ydb.cmd, ydb-preinit.sh, wait-err.sh, wait-exit.sh.
+Observations not emitted: clickhouse.sh uses a fixed sleep 10 (low value); ToolsTests ActiveIssue(6345) tests are already tracked by an issue gate.
+
+## 2026-12-18T22:17:23Z — agent audit notes
+- DI-6263: docs/source/articles/toc.yml was deleted (wiki link gone) and the wiki link in interceptors.md is no longer present (grep for wiki under docs/source finds none); marked fixed. Release-notes pages now exist under docs/source/documentation/release-notes.
+DI-6262: docfx.json:106 reference (F# workaround) no longer pinned to that line; build.ps1:64 (docfx PR 8375 workaround) and build.ps1:72 (full F# pre-build) still present.
+Reading pass: .github/workflows/docs.yml, build.yml (diff), .githooks/pre-commit, Build/CI/docker-pull.sh, Build/Azure/pipelines/templates/build-job.yml (diff), firebird.sh, hana2.sh, ydbsybase.sh (diffs), Directory.Build.props, Tests/linq2db.Providers.props. docker-pull.sh is sourced from the scripts dir; verified Build/CI is copied into it (build-job.yml xcopy), so the source path resolves.
+Grep-only: other Build/Azure/scripts/*.sh (same pull_image pattern), Directory.Packages.props, linq2db.slnx, Build/licenses/**, AGENTS.md, CLAUDE.md, copilot-instructions.md, all docs/** pages (release notes, analyzers, toc, css, json).
+Not covered: none. No new entries.
+
+## 2026-12-18T22:17:31Z — agent audit notes
+- Reading pass: diffs of StringFunctionTests, SetTests, WhereTests read in full; RemoteContextTests catch blocks and SchemaProviderTests catch read via grep context. All other changed files: grep-only (TODO/FIXME/ActiveIssue/catch/Assert.Ignore), not read via diff. New tests in the read diffs all carry ActiveIssue with numbers and real assertions: no new entries. DI-0481/0482/0488/1225 already fixed, left alone; DI-1457 triaged, left alone. WhereTests.cs:1969 TODO (IsSingleRecord) is pre-existing and unindexed, not in a changed hunk: not emitted. DI-0804 title says "blocked" but ActiveIssue(2779) now carries a number; kept refreshed. DI-1458 refers to #4799 as closed (not re-verified, no gh). New files QueryBatchTests, TimeZoneFunctionsTests, InsertWithOutputQueryTests: grep-only, no TODO/ignore hits. Not covered: per-file diff reading for the remaining ~50 changed files.
+
+## 2026-12-18T22:17:39Z — agent audit notes
+- Reopened DI-0130, DI-0131, DI-0132: an earlier refresh marked them fixed after a line move, but all three //TODO: Why? comments are still in DateFunctionsTranslatorBase.cs (lines 1647, 2171, 2759).
+
+## 2026-12-18T22:24:08Z — agent audit notes
+- Reading pass (diff read against full catalog and reading patterns): all 30 owned files, via git diff 50e1a763..1db51060, with surrounding code read for UnpivotBuilder and ExpressionBuildVisitor HasConversion. Grep-only: none. Not covered: none.
+Existing entries: DI-0147 already fixed, left alone. DI-0149/0153/0154/0155/0156/0157/0158 TODO texts re-grepped at the new lines (0155 is the SqlSimpleCaseExpression TODO, 0156/0157 the two "maybe remove", 0158 the column-type TODO, matched via git grep at the previous sha). DI-6500/6501/9700/9701 still present, lines refreshed.
+Considered and not flagged: new data-modification CTE tracking in ExpressionBuilder.cs, StreamHarvester duplication of BuildHarvesterQueryDetached, ~8 identical GetStatements overrides (could be a default on Harvester), ExposeExpressionVisitor identity step. None showed a concrete defect.
+
+## 2026-12-18T22:24:25Z — deferred-coverage queue updated
+- CLI: -1 cleared
+
+## 2026-12-18T22:24:28Z — agent audit notes
+- Reading pass: diffs of StringFunctionTests, SetTests, WhereTests read in full; RemoteContextTests catch blocks and SchemaProviderTests catch read via grep context. All other changed files: grep-only (TODO/FIXME/ActiveIssue/catch/Assert.Ignore), not read via diff. New tests in the read diffs all carry ActiveIssue with numbers and real assertions: no new entries. DI-0481/0482/0488/1225 already fixed, left alone; DI-1457 triaged, left alone. WhereTests.cs:1969 TODO (IsSingleRecord) is pre-existing and unindexed, not in a changed hunk: not emitted. DI-0804 title says "blocked" but ActiveIssue(2779) now carries a number; kept refreshed. DI-1458 refers to #4799 as closed (not re-verified, no gh). New files QueryBatchTests, TimeZoneFunctionsTests, InsertWithOutputQueryTests: grep-only, no TODO/ignore hits. Not covered: per-file diff reading for the remaining ~50 changed files.
+
+## 2026-12-18T22:25:44Z — agent audit notes
+- kb-tag-pr-areas:53 PRs in GLOBAL, 52 re-tagged by changed files, 1 left (0 release PRs, the rest with no mapped file). By area: PROV-ORACLE 1, TESTS-LINQ 9, DOCS 3, LINQPAD 1, SCAFFOLD 3, BUILD 3, SQL-AST 5, EFCORE 1, SQL-PROVIDER 3, PROV-SQLSERVER 1, PROV-DUCKDB 2, PROV-SYBASE 1, EXTENSIONS-PKG 1, AGENTS-INFRA 3, EXPR-TRANS 9, DATA 2, EXPR 1, INTERNAL-API 1, ANALYZERS 1, INFRA 1. Files capped at 100 for: none.
+
+## 2026-12-18T22:25:52Z — deferred-coverage queue updated
+- TESTS-LINQ: -9 cleared
+
+## 2026-12-18T22:26:39Z — agent audit notes
+- Replaced stale claim that DateTimeOffset truncation throws NotSupportedException (YdbMemberTranslator.cs:438/:444 no longer exist; no throws in the file). Replaced the ConvertBit/ConvertDateOnly NotSupportedException claims (one Subsystems paragraph, two Known-issues bullets): YdbMemberTranslator has no SqlTypesTranslation class any more, the shared defaults apply. Other older line citations in the member-translator section (e.g. :460-483, :569-572, :739, :784-799) were not re-verified and are likely shifted.
+
+## 2026-12-18T22:27:32Z — agent audit notes
+- Reading pass: added lines of every owned file's diff were scanned for the catalog patterns (TODO, Ignore/Explicit, empty catch, ActiveIssue without number, Wait/Sleep). ConvertTests, DataConnectionTests, EagerLoadingStrategyUnionTests, EnumerableSourceTests were read in context. The other diffs were pattern-scanned on added lines only, not read in full. DuckDBTests.cs (new, 710 lines) got the same added-line scan. Existing open entries were relocated by text. DI-0401, DI-0421 and DI-0476 moved by 96, 185 and 296 lines: matched on the TODO's text and likely subject, not proven identical. DI-0809 now points at 1869 (ActiveIssue 5895, Sybase) and 3499 (ActiveIssue 4160, Oracle12): both now carry issue numbers, so it could become triaged by the user. Triaged and fixed entries were not touched. Not covered: none.
+
+## 2026-12-18T22:27:53Z — agent audit notes
+- Considered and rejected (ordinary fixes, tests, tooling, no lasting rule):
+- f58040509 (#6528) number-type conversion typing: user-visible but a bug fix of #6526.
+- f3017e02f (#5913) DateTimeOffset time zones, 4fa370ea3 (#6197) DistinctBy, 910c8ffc4 (#5901) untranslatable aggregate refusal, 167cb5222, 873b64829, 1ef05c7ac, a2f4e004b, 264bb333a, 6cf317813, dada06740, 880318a69, bb2b8a463, 72877551c, aab458807, 6c280560e, d26adf080, 1db51060c: engine bug fixes.
+- 00a388841 vulnerable packages, eefde14b0 scaffold thread-safety, 15212ec0a analyzer fix: fixes.
+- ef5476d56, 9cd62c978: docs build and API reference tweaks, covered by the existing docs-site decision.
+- fdb974095 pre-commit merge, 638bb33bd CI layout sweep, ced8b98df, 7277b667f, f3a9f7125 YDB scripts, f6bcf8c6d README badge: tooling.
+- b869aa5ff, e6c8e6c0f, f2bcfb257, 4600b56e5, 88610ae10, 95a6f7c4f, 2479dada0, 483351998: tests only.
+Keyword hits (remove/replace) occurred only inside bodies of the above fixes.
+
+## 2026-12-18T22:33:44Z — agent audit notes
+- Area: AGENTS-INFRA. Citations added: #6671, #6678, #6692 (delta). Themes added: none (two singleton lines, one of which covers two PRs on one hook). Themes moved: none. Uncertain: #6678 closed date not in the inputs, so none stated; relation of #6692 to #6678 taken from the titles and excerpts only. Also note: #5376 remains excluded as a product feature, as before.
+
+## 2026-12-18T22:33:59Z — agent audit notes
+- Area: ANALYZERS. Citations added: #6669 (delta), #6595 (state note only). Themes added: none. Themes moved: none; the rule-pages theme stays under Open themes with corrected state, since its line would need a full-line replacement. Uncertain: #6669 wording taken from title and excerpt only.
+
+## 2026-12-18T22:34:17Z — agent audit notes
+- Area: BUILD. Citations added: #6634, #6655, #6686 (delta). State corrections: #6485, #6308, #6559, #6588, #6590 were stated closed, themeref shows merged. Themes added: none. Themes moved: none. Uncertain: #6686 is local YDB test-container setup, placed under test-infra as the closest existing place; #6634 placed under the CI migration track.
+
+## 2026-12-18T22:34:31Z — agent audit notes
+- Area: CLI. Citations added: none. Themes added: none. Themes moved: none. State corrections: none stated in the body; #4708 is cited only in Coverage and its state there is not written out, so it is left as is. Uncertain: none.
+
+## 2026-12-18T22:34:46Z — agent audit notes
+- CORE: no citations added or removed, state corrections only. Singleton stays in its place, no theme created.
+
+## 2026-12-18T22:34:58Z — agent audit notes
+- Area DATA. Citations added: 6624, 6625 (single open PRs under Open themes). Removed citations: none.
+
+## 2026-12-18T22:35:10Z — agent audit notes
+- Area: DOCS. Citations added: #6595, #6603, #6610, #6611, #6660, #6668, #6477 (parent named in excerpts, not a delta item). Themes added: none. Themes moved: none. Uncertain: #6660 placed under the findability theme; #6668 is a draft.
+
+## 2026-12-18T22:35:24Z — agent audit notes
+- Area EFCORE. Citations added: 6658 (singleton, placed in EF model metadata mapping; no 3-item cluster). Removed citations: none. Uncertain: the excerpt names #6345 as the linked issue, so the link stands; no other state changes needed.
+
+## 2026-12-18T22:35:36Z — agent audit notes
+- Area: EXAMPLES. Citations added: none. Themes added: none. Themes moved: none. State corrections: none stated in the body; #5169 is cited only in Coverage, where its state is not written out, so it is left as is. Uncertain: none.
+
+## 2026-12-18T22:35:48Z — agent audit notes
+- EXPR-TRANS: no citations removed. States corrected in place for #5892, #5901, #5913, #6044, #6079, #6138, #6152, #6197, #6206, #6209, #6219, #6228, #6242, #6281, #6282, #6343, #6512, #6517, #6527, #6528, #6529, #6563, #6577, #6580, #6581 (no longer draft). New resolved bullet for #6643/#6644. #6071 only flagged CHANGED, still open. #6609 placed in the member theme beside #6188.
+
+## 2026-12-18T22:35:59Z — agent audit notes
+- EXPR: citations added #6606, #6111 as singletons, below theme threshold. Their EXPR fit is weak.
+
+## 2026-12-18T22:36:16Z — agent audit notes
+- Area EXTENSIONS-PKG, delta 1 item (#6682, open draft). Citation added as an open singleton. No existing citations, so no themeref check was possible (the themeref file was not written for this area). No themes added or moved.
+
+## 2026-12-18T22:36:30Z — agent audit notes
+- GLOBAL: 11 delta items placed (2 new resolved themes, 1 line in build/infra). 12 cited states corrected. No citations removed. Closing PRs for #6325/#6338/#6506-6508/#6513/#6524/#6525 not stated in the inputs.
+
+## 2026-12-18T22:36:46Z — agent audit notes
+- IDENTITY: #6574 draft status corrected (open, ready). Stats line "Open PRs: 2" unchanged. No citations removed.
+
+## 2026-12-18T22:37:02Z — agent audit notes
+- Area INTERNAL-API. Citations added: 6704 (singleton). Themes added: Parameter deduplication in the query cache (open, one item). Uncertain: #6704 is assigned to INTERNAL-API by the index, but its excerpt is about query-cache parameter merging, which may belong to another area (EXPR-TRANS or the query cache); left in place as delta-assigned. Removed citations: none.
+
+## 2026-12-18T22:37:14Z — agent audit notes
+- LINQ: citations added #6614 only. Moved to closed/merged wording in place: listed items. No citations removed except as inline restructuring, all kept in text. #6614 is the schema-name rendering case, placement uncertain (weak LINQ fit). #5900, #6071, #6236 changed per ref but still open.
+
+## 2026-12-18T22:37:27Z — agent audit notes
+- Area LINQPAD, delta 1 item (#6638). Citation added as a resolved singleton. #6638 is a repo-wide dependency-audit PR with no LINQPad content in its title or excerpt; its LINQPAD area tag looks wrong, and the item may belong to no area. No state changes: themeref shows every cited item unchanged. No themes added or moved.
+
+## 2026-12-18T22:37:38Z — agent audit notes
+- MAPPING: no citations added or removed. #6044 had a dangling "(#5999 ...)" phrasing, rewritten, check readability.
+
+## 2026-12-18T22:37:53Z — agent audit notes
+- PROV-ACCESS: no citations removed; no new themes. Delta items #6598, #6618, #6694, #6667, #6665, #6706 all cited. #6706 is a LibRed window-frame defect, not ACE SQL shape; placed under SQL text generation as the closest open place.
+
+## 2026-12-18T22:38:05Z — agent audit notes
+- PROV-CLICKHOUSE: no citations removed; no new themes. Delta items #6044, #6526, #6641, #6688 all cited. #6641 is an incomplete correlated-UPDATE detection case, so placed under Correlated subqueries. #6688 is a nullable-type default issue placed under Type system gaps as the closest place. #5169 (CHANGED to closed 2026-12-07) is not cited in this file and is not in the delta, so it is left out.
+
+## 2026-12-18T22:38:18Z — agent audit notes
+- Area: PROV-DUCKDB. Citations added: #6438, #6605, #6646, #6637, #6640, #6659, #6661, #6687. State corrections: #6192 closed 2026-12-08, #6197 merged 2026-12-08. Theme added: correlated subqueries outer-column reads (3 items). Citations removed: none. Uncertain: #6438 is indexed under PROV-DUCKDB but its text describes a general Sql.Between problem, so it is listed under Resolved as a singleton, not as DuckDB-specific. #6605 and #6646 are one bug and its fix, kept as one bullet.
+
+## 2026-12-18T22:38:30Z — agent audit notes
+- PROV-INFORMIX: no citations removed; no new themes. Delta items #6645, #6684, #6689 all cited. #6645 and #6689 have no matching theme (fewer than three related items), so each is a singleton bullet.
+
+## 2026-12-18T22:38:40Z — agent audit notes
+- Area: PROV-ORACLE. State corrections: #5892 closed unmerged, and its description was rewritten from its title and excerpt (the old text said it measures the DateTimeOffset difference on instants on Oracle and SQLite Classic, which the current title and excerpt do not state). #6531 closed 2026-12-13. Citations added: #5913, #6607. Themes added or moved: none. Citations removed: none. Uncertain: #5913 is indexed under PROV-ORACLE but its text names no Oracle code path, so it is listed as a resolved singleton.
+
+## 2026-12-18T22:38:52Z — agent audit notes
+- Area: PROV-POSTGRES. State corrections: #4708 closed 2026-12-17, #5751 closed 2026-12-08, #6133 merged 2026-12-08, #6192 closed 2026-12-08, #6197 merged 2026-12-08 (no link from #6192 to #6197 is stated in the inputs, so none is drawn). Citations added: #6636 (PostgreSQL 9.2, placed in the DistinctBy theme; the text is about the parent filter, so the placement is a judgment call). Themes added or moved: none. Citations removed: none.
+
+## 2026-12-18T22:39:05Z — agent audit notes
+- Area PROV-SQLITE, theme refresh 2026-12-18. Stated state corrected: #5892 open to closed unmerged (no close date in the index). Added citation: #6663 (new, SQLite Math.Round midpoint) in Numeric affinity and integer arithmetic. Already cited and kept: #6071, #6602. No theme moved to Resolved. Uncertain: #5892 is still linked to the #5797 DateTimeOffset difference text from earlier refreshes, but its index title is about invariant ISO text binding; the link was kept as-is, not verified.
+
+## 2026-12-18T22:39:15Z — agent audit notes
+- Area PROV-SQLSERVER, theme refresh 2026-12-18. Stated state corrected: #6227 open to closed 2026-12-17 (no closing PR in the inputs); theme not all closed, so no move to Resolved. Added citations: #6648, #6649 (4000-character theme, parameter declared size), #6672 and #6707 (new singleton bullets, no existing theme fits). Already cited and kept: #6236, #6546. Uncertain: #6672 and #6707 are singletons placed in new bullets because no existing theme covers table guards or window frames.
+
+## 2026-12-18T22:39:29Z — agent audit notes
+- Area PROV-SYBASE, theme refresh 2026-12-18. No stated state changed: #5900 remains open. Added citation: #6680 (open draft PR, fixes #6672, which is indexed under PROV-SQLSERVER) as a singleton bullet, since no existing Sybase theme covers table name quoting. Added a cross-reference that PR #5900 names #5895 as fixed, taken from its excerpt. Uncertain: #6680 is cited here because the PR body names the Sybase builder; the single-report status is from this refresh only.
+
+## 2026-12-18T22:39:42Z — agent audit notes
+- Area PROV-YDB, theme refresh 2026-12-18. Stated state corrected: #6148 open to closed 2026-12-17; its theme had no other open issue, so it moved to Resolved with no closing PR named (the inputs do not show one; #6257 only refs #6148). Added citation: #6662 (open, YDB bitwise NOT on a signed integer) in YDB type system strictness, as the same type-semantics class. Already cited and kept: #6071, cross-area. No other delta items. Uncertain: whether #6662 belongs in the type strictness theme or a singleton line; placed there as the closest existing theme.
+
+## 2026-12-18T22:39:56Z — agent audit notes
+- Area REMOTE, delta 0 new items. One state correction: #5169 open to closed 2026-12-07 (themeref CHANGED). The open theme keeps its other open citations (#6056, #5973, #6202, #6153, #6270), so no theme moved to resolved. No themes added.
+
+## 2026-12-18T22:40:03Z — agent audit notes
+- Area SCAFFOLD, delta 4 items (#6587, #6627, #6651, #6693). Citations added: #6627 (linked to #6486, named in its excerpt), #6693 (names #4831), #6651 and #6587 as resolved singletons. #6587 is a tests-only PR spanning bug issues, index-tagged SCAFFOLD; it is kept as a singleton, and its area tag may be wrong. No state changes: themeref shows every cited item unchanged. No themes added or moved.
+
+## 2026-12-18T22:40:09Z — agent audit notes
+- SQL-AST: added #6612 #6616 #6617 #6622 #6631 #6650 #6676 #6679 #6683 #6695 #6703 #6705, states for #6209 #6510 #6532 #6597 and cited items corrected. One new singleton theme line (#6703). #6616 placed under identifier naming by topic only (empty schema/database name). No citations removed.
+
+## 2026-12-18T22:40:16Z — agent audit notes
+- SQL-PROVIDER: added #6619 #6639 #6642 #6656 #6664, corrected #6044 #6079 #6553. No themes added or moved, no citations removed.
+
+## 2026-12-18T22:40:23Z — agent audit notes
+- Area TESTS-INFRA. Citations added: 6601 (singleton, placed in Test database lifecycle). State corrected: #6164 closed 2026-11-24. Removed citations: none. Uncertain: none.
+
+## 2026-12-18T22:40:30Z — agent audit notes
+- Area TESTS-LINQ. Citations added: 6596, 6613, 6620, 6632, 6633, 6657, 6673, 6681, 6685, 6702, 6708. Themes added: Query-cache and row-order dependence in tests (open). Resolved part added: Gate hygiene (6296, 6164, 6596, 6613). Stated states corrected: #6296 open to merged 2026-11-11; #6164 open to closed 2026-11-24. Removed citations: none. Uncertain: none.
+
+## 2026-12-18T22:41:12Z — confidence demotion
+- areas/PROV-SQLSERVER/INDEX.md: 11 of 74 citations miss (line drift) -- SqlServerDataProvider.cs:84, :116, :139, :150, :212, :302, :319, :688; SqlServerSqlExpressionConvertVisitor.cs:21, :251, :379
+- areas/CORE/INDEX.md: 4 of 60 citations miss (line drift) -- DataContext.cs:717, LinqOptions.cs:158, :340, CreateTempTableOptions.cs:7
+
+## 2026-12-18T22:41:22Z — kb-refresh
+- code: 475 files in the delta, 36 areas re-indexed, 50e1a763f -> 1db51060c
+- coverage: 10 deferred files read (TESTS-LINQ 9, CLI 1), 32 remaining
+- commits: 44 new, 4 decision records
+- issues: 330 updated (51 new), prs: 98 (53 new, 52 re-tagged by diff), discussions: 0
+- wiki: 0/0/0
+- audit: 5 sampled, 2 demoted (PROV-SQLSERVER, CORE)
+- unclassified: .github/pull_request_template.md matches no area in kb-areas.md
+

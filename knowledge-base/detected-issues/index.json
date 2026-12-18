@@ -263,8 +263,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:48"
     ]
@@ -281,8 +281,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:76"
     ]
@@ -299,8 +299,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:94"
     ]
@@ -317,8 +317,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:104"
     ]
@@ -335,8 +335,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:117"
     ]
@@ -353,8 +353,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:130"
     ]
@@ -371,8 +371,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:143"
     ]
@@ -389,8 +389,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:159"
     ]
@@ -407,8 +407,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:175"
     ]
@@ -425,8 +425,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:189"
     ]
@@ -443,8 +443,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:205"
     ]
@@ -461,8 +461,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:221"
     ]
@@ -479,8 +479,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:237"
     ]
@@ -497,8 +497,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:251"
     ]
@@ -515,8 +515,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:267"
     ]
@@ -533,8 +533,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:283"
     ]
@@ -551,8 +551,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:299"
     ]
@@ -569,8 +569,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:313"
     ]
@@ -587,8 +587,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:329"
     ]
@@ -605,8 +605,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:345"
     ]
@@ -623,8 +623,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:364"
     ]
@@ -641,8 +641,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:381"
     ]
@@ -659,8 +659,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:397"
     ]
@@ -677,8 +677,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:413"
     ]
@@ -695,8 +695,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:430"
     ]
@@ -713,8 +713,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:446"
     ]
@@ -731,8 +731,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:462"
     ]
@@ -749,8 +749,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:476"
     ]
@@ -767,8 +767,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:542"
     ]
@@ -785,8 +785,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:552"
     ]
@@ -803,8 +803,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:559"
     ]
@@ -821,8 +821,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:587"
     ]
@@ -839,8 +839,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:742"
     ]
@@ -857,8 +857,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:766"
     ]
@@ -875,8 +875,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:784"
     ]
@@ -893,8 +893,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:1045"
     ]
@@ -911,8 +911,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:1173"
     ]
@@ -929,8 +929,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:1607"
     ]
@@ -947,8 +947,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Data/DataConnection.cs:1931"
     ]
@@ -1415,10 +1415,10 @@
     "first_detected_at": "2026-05-08",
     "confidence": "high",
     "status": "open",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/DataProvider/ClickHouse/Translation/ClickHouseMemberTranslator.cs:549"
+      "Source/LinqToDB/Internal/DataProvider/ClickHouse/Translation/ClickHouseMemberTranslator.cs:595"
     ]
   },
   {
@@ -1613,8 +1613,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Internal/DataProvider/Firebird/FirebirdSqlOptimizer.cs:8"
     ]
@@ -1937,10 +1937,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/DataProvider/PostgreSQL/PostgreSQLSqlExpressionConvertVisitor.cs:318"
+      "Source/LinqToDB/Internal/DataProvider/PostgreSQL/PostgreSQLSqlExpressionConvertVisitor.cs:348"
     ]
   },
   {
@@ -2329,15 +2329,15 @@
     "area": "INTERNAL-API",
     "title": "TODO/FIXME/HACK/XXX comment",
     "files": [
-      "Source/LinqToDB/Internal/DataProvider/Translation/DateFunctionsTranslatorBase.cs:250"
+      "Source/LinqToDB/Internal/DataProvider/Translation/DateFunctionsTranslatorBase.cs:1647"
     ],
     "gh_issue": null,
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "status": "fixed",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09"
+    "status": "open",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18"
   },
   {
     "id": "DI-0131",
@@ -2347,15 +2347,15 @@
     "area": "INTERNAL-API",
     "title": "TODO/FIXME/HACK/XXX comment",
     "files": [
-      "Source/LinqToDB/Internal/DataProvider/Translation/DateFunctionsTranslatorBase.cs:267"
+      "Source/LinqToDB/Internal/DataProvider/Translation/DateFunctionsTranslatorBase.cs:2171"
     ],
     "gh_issue": null,
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "status": "fixed",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09"
+    "status": "open",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18"
   },
   {
     "id": "DI-0132",
@@ -2365,15 +2365,15 @@
     "area": "INTERNAL-API",
     "title": "TODO/FIXME/HACK/XXX comment",
     "files": [
-      "Source/LinqToDB/Internal/DataProvider/Translation/DateFunctionsTranslatorBase.cs:553"
+      "Source/LinqToDB/Internal/DataProvider/Translation/DateFunctionsTranslatorBase.cs:2759"
     ],
     "gh_issue": null,
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "status": "fixed",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09"
+    "status": "open",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18"
   },
   {
     "id": "DI-0133",
@@ -2675,8 +2675,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Internal/Linq/Builder/DefaultIfEmptyBuilder.cs:119"
     ]
@@ -2747,10 +2747,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.SqlBuilder.cs:839"
+      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.SqlBuilder.cs:845"
     ]
   },
   {
@@ -2765,10 +2765,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.SqlBuilder.cs:1911"
+      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.SqlBuilder.cs:1917"
     ]
   },
   {
@@ -2783,10 +2783,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuildVisitor.cs:1190"
+      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuildVisitor.cs:1222"
     ]
   },
   {
@@ -2801,10 +2801,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuildVisitor.cs:4970"
+      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuildVisitor.cs:5124"
     ]
   },
   {
@@ -2819,10 +2819,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuildVisitor.cs:4979"
+      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuildVisitor.cs:5133"
     ]
   },
   {
@@ -2837,10 +2837,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuildVisitor.cs:5472"
+      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuildVisitor.cs:5626"
     ]
   },
   {
@@ -2981,8 +2981,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Internal/Linq/ExpressionCacheManager.cs:123"
     ]
@@ -3053,10 +3053,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:101"
+      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:102"
     ]
   },
   {
@@ -3071,10 +3071,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:541"
+      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:542"
     ]
   },
   {
@@ -3089,10 +3089,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:607"
+      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:608"
     ]
   },
   {
@@ -3125,10 +3125,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/Reflection/Methods.cs:290"
+      "Source/LinqToDB/Internal/Reflection/Methods.cs:291"
     ]
   },
   {
@@ -3143,10 +3143,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/Reflection/Methods.cs:293"
+      "Source/LinqToDB/Internal/Reflection/Methods.cs:294"
     ]
   },
   {
@@ -3161,8 +3161,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Internal/Remote/LinqServiceSerializer.cs:624"
     ]
@@ -3233,10 +3233,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/SqlProvider/BasicSqlOptimizer.cs:751"
+      "Source/LinqToDB/Internal/SqlProvider/BasicSqlOptimizer.cs:804"
     ]
   },
   {
@@ -3251,10 +3251,10 @@
     "first_detected_at": "2026-05-08",
     "confidence": "high",
     "status": "open",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/SqlProvider/BasicSqlOptimizer.cs:836"
+      "Source/LinqToDB/Internal/SqlProvider/BasicSqlOptimizer.cs:889"
     ]
   },
   {
@@ -3269,10 +3269,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/SqlProvider/BasicSqlOptimizer.cs:1168"
+      "Source/LinqToDB/Internal/SqlProvider/BasicSqlOptimizer.cs:1221"
     ]
   },
   {
@@ -3359,10 +3359,10 @@
     "first_detected_at": "2026-05-08",
     "confidence": "high",
     "status": "open",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/SqlProvider/SqlExpressionConvertVisitor.cs:970"
+      "Source/LinqToDB/Internal/SqlProvider/SqlExpressionConvertVisitor.cs:972"
     ]
   },
   {
@@ -3377,10 +3377,10 @@
     "first_detected_at": "2026-05-08",
     "confidence": "high",
     "status": "open",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/SqlProvider/SqlExpressionConvertVisitor.cs:3131"
+      "Source/LinqToDB/Internal/SqlProvider/SqlExpressionConvertVisitor.cs:3244"
     ]
   },
   {
@@ -3431,8 +3431,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Internal/SqlQuery/Visitors/QueryElementVisitor.cs:13"
     ]
@@ -3449,8 +3449,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Internal/SqlQuery/Visitors/QueryElementVisitor.cs:185"
     ]
@@ -3467,10 +3467,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/SqlQuery/Visitors/QueryElementVisitor.cs:3184"
+      "Source/LinqToDB/Internal/SqlQuery/Visitors/QueryElementVisitor.cs:3244"
     ]
   },
   {
@@ -3521,10 +3521,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/SqlQuery/QueryHelper.cs:1329"
+      "Source/LinqToDB/Internal/SqlQuery/QueryHelper.cs:1336"
     ]
   },
   {
@@ -3539,10 +3539,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/SqlQuery/QueryHelper.cs:2550"
+      "Source/LinqToDB/Internal/SqlQuery/QueryHelper.cs:2598"
     ]
   },
   {
@@ -4021,14 +4021,14 @@
     "area": "EXPR-TRANS",
     "title": "TODO/FIXME/HACK/XXX comment",
     "files": [
-      "Source/LinqToDB/LinqExtensions/LinqExtensions.Insert.cs:528"
+      "Source/LinqToDB/LinqExtensions/LinqExtensions.Insert.cs:529"
     ],
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
-    "last_seen_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-05-08",
-    "last_seen_at": "2026-05-08",
+    "last_seen_at": "2026-12-18",
     "confidence": "high"
   },
   {
@@ -4039,14 +4039,14 @@
     "area": "EXPR-TRANS",
     "title": "TODO/FIXME/HACK/XXX comment",
     "files": [
-      "Source/LinqToDB/LinqExtensions/LinqExtensions.Insert.cs:661"
+      "Source/LinqToDB/LinqExtensions/LinqExtensions.Insert.cs:662"
     ],
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
-    "last_seen_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-05-08",
-    "last_seen_at": "2026-05-08",
+    "last_seen_at": "2026-12-18",
     "confidence": "high"
   },
   {
@@ -4334,8 +4334,8 @@
     "files": [
       "Source/LinqToDB/Remote/RemoteDataContextBase.cs:50"
     ],
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06"
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18"
   },
   {
     "id": "DI-0242",
@@ -4349,8 +4349,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Remote/RemoteDataContextBase.cs:355"
     ]
@@ -4781,10 +4781,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/DataContext.cs:67"
+      "Source/LinqToDB/DataContext.cs:73"
     ]
   },
   {
@@ -4799,10 +4799,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/DataContext.cs:82"
+      "Source/LinqToDB/DataContext.cs:88"
     ]
   },
   {
@@ -4817,10 +4817,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/DataContext.cs:183"
+      "Source/LinqToDB/DataContext.cs:189"
     ]
   },
   {
@@ -4835,10 +4835,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/DataContext.cs:194"
+      "Source/LinqToDB/DataContext.cs:200"
     ]
   },
   {
@@ -4853,10 +4853,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/DataContext.cs:207"
+      "Source/LinqToDB/DataContext.cs:213"
     ]
   },
   {
@@ -4871,10 +4871,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/DataContext.cs:240"
+      "Source/LinqToDB/DataContext.cs:246"
     ]
   },
   {
@@ -4889,10 +4889,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/DataContext.cs:247"
+      "Source/LinqToDB/DataContext.cs:253"
     ]
   },
   {
@@ -6038,14 +6038,14 @@
     "area": "SCAFFOLD",
     "title": "TODO/FIXME/HACK/XXX comment",
     "files": [
-      "Source/LinqToDB.Scaffold/CodeModel/Types/Parser/TypeParser.cs:116"
+      "Source/LinqToDB.Scaffold/CodeModel/Types/Parser/TypeParser.cs:119"
     ],
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
-    "last_seen_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-05-08",
-    "last_seen_at": "2026-05-08",
+    "last_seen_at": "2026-12-18",
     "confidence": "high"
   },
   {
@@ -6056,14 +6056,14 @@
     "area": "SCAFFOLD",
     "title": "TODO/FIXME/HACK/XXX comment",
     "files": [
-      "Source/LinqToDB.Scaffold/CodeModel/Types/Parser/TypeParser.cs:499"
+      "Source/LinqToDB.Scaffold/CodeModel/Types/Parser/TypeParser.cs:502"
     ],
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
-    "last_seen_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-05-08",
-    "last_seen_at": "2026-05-08",
+    "last_seen_at": "2026-12-18",
     "confidence": "high"
   },
   {
@@ -6074,14 +6074,14 @@
     "area": "SCAFFOLD",
     "title": "TODO/FIXME/HACK/XXX comment",
     "files": [
-      "Source/LinqToDB.Scaffold/CodeModel/Types/Parser/TypeParser.cs:605"
+      "Source/LinqToDB.Scaffold/CodeModel/Types/Parser/TypeParser.cs:607"
     ],
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
-    "last_seen_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-05-08",
-    "last_seen_at": "2026-05-08",
+    "last_seen_at": "2026-12-18",
     "confidence": "high"
   },
   {
@@ -6092,14 +6092,14 @@
     "area": "SCAFFOLD",
     "title": "TODO/FIXME/HACK/XXX comment",
     "files": [
-      "Source/LinqToDB.Scaffold/CodeModel/Types/Parser/TypeParser.cs:632"
+      "Source/LinqToDB.Scaffold/CodeModel/Types/Parser/TypeParser.cs:634"
     ],
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
-    "last_seen_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-05-08",
-    "last_seen_at": "2026-05-08",
+    "last_seen_at": "2026-12-18",
     "confidence": "high"
   },
   {
@@ -6654,10 +6654,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Data/DataConnectionTests.cs:699"
+      "Tests/Linq/Data/DataConnectionTests.cs:755"
     ]
   },
   {
@@ -6672,10 +6672,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Data/DataConnectionTests.cs:713"
+      "Tests/Linq/Data/DataConnectionTests.cs:769"
     ]
   },
   {
@@ -6690,10 +6690,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Data/DataConnectionTests.cs:688"
+      "Tests/Linq/Data/DataConnectionTests.cs:744"
     ]
   },
   {
@@ -6708,8 +6708,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/Data/InterceptorsTests.cs:849"
     ]
@@ -6726,8 +6726,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/Data/InterceptorsTests.cs:905"
     ]
@@ -6834,10 +6834,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/Types/ClickHouseTypeTests.cs:290"
+      "Tests/Linq/DataProvider/Types/ClickHouseTypeTests.cs:294"
     ]
   },
   {
@@ -6852,10 +6852,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/Types/ClickHouseTypeTests.cs:381"
+      "Tests/Linq/DataProvider/Types/ClickHouseTypeTests.cs:385"
     ]
   },
   {
@@ -6870,10 +6870,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/Types/ClickHouseTypeTests.cs:409"
+      "Tests/Linq/DataProvider/Types/ClickHouseTypeTests.cs:413"
     ]
   },
   {
@@ -6888,10 +6888,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/Types/ClickHouseTypeTests.cs:425"
+      "Tests/Linq/DataProvider/Types/ClickHouseTypeTests.cs:429"
     ]
   },
   {
@@ -6906,10 +6906,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/Types/ClickHouseTypeTests.cs:473"
+      "Tests/Linq/DataProvider/Types/ClickHouseTypeTests.cs:477"
     ]
   },
   {
@@ -6924,10 +6924,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/Types/ClickHouseTypeTests.cs:742"
+      "Tests/Linq/DataProvider/Types/ClickHouseTypeTests.cs:746"
     ]
   },
   {
@@ -6942,10 +6942,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/Types/ClickHouseTypeTests.cs:835"
+      "Tests/Linq/DataProvider/Types/ClickHouseTypeTests.cs:839"
     ]
   },
   {
@@ -7176,8 +7176,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/DataProvider/AccessTests.cs:170"
     ]
@@ -7194,8 +7194,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/DataProvider/AccessTests.cs:611"
     ]
@@ -7212,10 +7212,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/FirebirdTests.cs:645"
+      "Tests/Linq/DataProvider/FirebirdTests.cs:741"
     ]
   },
   {
@@ -7230,10 +7230,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/InformixTests.cs:506"
+      "Tests/Linq/DataProvider/InformixTests.cs:505"
     ]
   },
   {
@@ -7518,10 +7518,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/PostgreSQLTests.cs:2687"
+      "Tests/Linq/DataProvider/PostgreSQLTests.cs:2766"
     ]
   },
   {
@@ -7536,10 +7536,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/PostgreSQLTests.cs:3965"
+      "Tests/Linq/DataProvider/PostgreSQLTests.cs:4044"
     ]
   },
   {
@@ -7554,10 +7554,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/SQLiteTests.cs:664"
+      "Tests/Linq/DataProvider/SQLiteTests.cs:665"
     ]
   },
   {
@@ -7572,10 +7572,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/SQLiteTests.cs:1224"
+      "Tests/Linq/DataProvider/SQLiteTests.cs:1409"
     ]
   },
   {
@@ -7590,8 +7590,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/DataProvider/SQLiteTests.cs:511"
     ]
@@ -7608,10 +7608,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/SQLiteTests.cs:794"
+      "Tests/Linq/DataProvider/SQLiteTests.cs:795"
     ]
   },
   {
@@ -7626,10 +7626,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/SQLiteTests.cs:818"
+      "Tests/Linq/DataProvider/SQLiteTests.cs:819"
     ]
   },
   {
@@ -7644,8 +7644,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/DataProvider/SqlServerTests.cs:1329"
     ]
@@ -7770,10 +7770,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/SybaseTests.cs:1140"
+      "Tests/Linq/DataProvider/SybaseTests.cs:1172"
     ]
   },
   {
@@ -7896,10 +7896,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/EagerLoadingTests.cs:3649"
+      "Tests/Linq/Linq/EagerLoadingTests.cs:3719"
     ]
   },
   {
@@ -7914,10 +7914,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/EnumMappingTests.cs:122"
+      "Tests/Linq/Linq/EnumMappingTests.cs:123"
     ]
   },
   {
@@ -8544,8 +8544,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/Linq/InheritanceTests.cs:1200"
     ]
@@ -8562,10 +8562,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/JoinTests.cs:3225"
+      "Tests/Linq/Linq/JoinTests.cs:3521"
     ]
   },
   {
@@ -8580,10 +8580,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/MathFunctionTests.cs:379"
+      "Tests/Linq/Linq/MathFunctionTests.cs:410"
     ]
   },
   {
@@ -8598,10 +8598,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/NullableBoolTests.cs:127"
+      "Tests/Linq/Linq/NullableBoolTests.cs:128"
     ]
   },
   {
@@ -8616,10 +8616,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/NullableBoolTests.cs:142"
+      "Tests/Linq/Linq/NullableBoolTests.cs:143"
     ]
   },
   {
@@ -8688,8 +8688,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/Linq/SetOperatorTests.cs:76"
     ]
@@ -8706,8 +8706,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/Linq/SetOperatorTests.cs:99"
     ]
@@ -8724,10 +8724,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/SetTests.cs:77"
+      "Tests/Linq/Linq/SetTests.cs:121"
     ]
   },
   {
@@ -8742,10 +8742,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/SqlRowTests.cs:593"
+      "Tests/Linq/Linq/SqlRowTests.cs:596"
     ]
   },
   {
@@ -8760,10 +8760,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/WhereTests.cs:2010"
+      "Tests/Linq/Linq/WhereTests.cs:2034"
     ]
   },
   {
@@ -8868,10 +8868,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Scaffold/TypeParserTests.cs:136"
+      "Tests/Linq/Scaffold/TypeParserTests.cs:142"
     ]
   },
   {
@@ -8904,8 +8904,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/SchemaProvider/SchemaProviderTests.cs:37"
     ]
@@ -8922,10 +8922,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/SchemaProvider/SchemaProviderTests.cs:323"
+      "Tests/Linq/SchemaProvider/SchemaProviderTests.cs:366"
     ]
   },
   {
@@ -8958,8 +8958,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/Update/BulkCopyTests.cs:25"
     ]
@@ -8976,8 +8976,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/Update/BulkCopyTests.cs:639"
     ]
@@ -8994,8 +8994,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/Update/BulkCopyTests.cs:679"
     ]
@@ -9012,8 +9012,8 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/Update/BulkCopyTests.cs:720"
     ]
@@ -9264,10 +9264,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/StringFunctionTests.cs:2699"
+      "Tests/Linq/Linq/StringFunctionTests.cs:3055"
     ]
   },
   {
@@ -9282,10 +9282,10 @@
     "first_detected_sha": "d52a4ed0e83317cc11b2ef3d41ddf4ba70acf415",
     "first_detected_at": "2026-05-08",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/PostgreSQLTests.cs:3712"
+      "Tests/Linq/DataProvider/PostgreSQLTests.cs:3790"
     ]
   },
   {
@@ -9408,11 +9408,11 @@
     "first_detected_sha": "2e67bafc9bfc8ae8ba573b93bde8671d9920c95d",
     "first_detected_at": "2026-06-01",
     "confidence": "high",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Internal/DataProvider/Informix/Translation/InformixMemberTranslator.cs:168",
-      "Source/LinqToDB/Internal/DataProvider/Informix/Translation/InformixMemberTranslator.cs:249"
+      "Source/LinqToDB/Internal/DataProvider/Informix/Translation/InformixMemberTranslator.cs:244"
     ]
   },
   {
@@ -9431,8 +9431,8 @@
       "Source/LinqToDB/Internal/SqlQuery/QueryElementType.cs:116",
       "Source/LinqToDB/Internal/SqlQuery/QueryElementType.cs:120"
     ],
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11"
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18"
   },
   {
     "id": "DI-0693",
@@ -9626,8 +9626,8 @@
     "first_detected_sha": "2e67bafc9bfc8ae8ba573b93bde8671d9920c95d",
     "first_detected_at": "2026-06-01",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Remote/RemoteDataContextBase.cs:55",
       "Source/LinqToDB/Remote/RemoteDataContextBase.cs:560",
@@ -9758,11 +9758,11 @@
     "first_detected_sha": "2e67bafc9bfc8ae8ba573b93bde8671d9920c95d",
     "first_detected_at": "2026-06-01",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/SelectQueryTests.cs:24",
-      "Tests/Linq/Linq/SelectQueryTests.cs:52"
+      "Tests/Linq/Linq/SelectQueryTests.cs:28",
+      "Tests/Linq/Linq/SelectQueryTests.cs:56"
     ]
   },
   {
@@ -9777,10 +9777,10 @@
     "first_detected_sha": "2e67bafc9bfc8ae8ba573b93bde8671d9920c95d",
     "first_detected_at": "2026-06-01",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/SelectQueryTests.cs:274"
+      "Tests/Linq/Linq/SelectQueryTests.cs:360"
     ]
   },
   {
@@ -9831,10 +9831,10 @@
     "first_detected_sha": "2e67bafc9bfc8ae8ba573b93bde8671d9920c95d",
     "first_detected_at": "2026-06-01",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/SqlServerTests.cs:1994"
+      "Tests/Linq/DataProvider/SqlServerTests.cs:1995"
     ]
   },
   {
@@ -9849,10 +9849,10 @@
     "first_detected_sha": "2e67bafc9bfc8ae8ba573b93bde8671d9920c95d",
     "first_detected_at": "2026-06-01",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/JoinTests.cs:1241"
+      "Tests/Linq/Linq/JoinTests.cs:1537"
     ]
   },
   {
@@ -9867,11 +9867,11 @@
     "first_detected_sha": "2e67bafc9bfc8ae8ba573b93bde8671d9920c95d",
     "first_detected_at": "2026-06-01",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/JoinTests.cs:1573",
-      "Tests/Linq/Linq/JoinTests.cs:3203"
+      "Tests/Linq/Linq/JoinTests.cs:1869",
+      "Tests/Linq/Linq/JoinTests.cs:3499"
     ]
   },
   {
@@ -9942,11 +9942,11 @@
     "first_detected_sha": "b3340aa9ded15ffc626983fd202e6399daa081ca",
     "first_detected_at": "2026-06-15",
     "confidence": "high",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/LinqExtensions/LinqExtensions.cs:291",
-      "Source/LinqToDB/LinqExtensions/LinqExtensions.cs:328"
+      "Source/LinqToDB/LinqExtensions/LinqExtensions.cs:276",
+      "Source/LinqToDB/LinqExtensions/LinqExtensions.cs:313"
     ]
   },
   {
@@ -9961,12 +9961,12 @@
     "first_detected_sha": "b3340aa9ded15ffc626983fd202e6399daa081ca",
     "first_detected_at": "2026-06-15",
     "confidence": "high",
-    "last_seen_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
-    "last_seen_at": "2026-10-09",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/LinqExtensions/LinqExtensions.cs:1651",
-      "Source/LinqToDB/LinqExtensions/LinqExtensions.cs:1795",
-      "Source/LinqToDB/LinqExtensions/LinqExtensions.cs:1810"
+      "Source/LinqToDB/LinqExtensions/LinqExtensions.cs:1636",
+      "Source/LinqToDB/LinqExtensions/LinqExtensions.cs:1780",
+      "Source/LinqToDB/LinqExtensions/LinqExtensions.cs:1795"
     ]
   },
   {
@@ -10071,10 +10071,10 @@
     "first_detected_sha": "b3340aa9ded15ffc626983fd202e6399daa081ca",
     "first_detected_at": "2026-06-15",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/DataProvider/PostgreSQL/PostgreSQLDataProvider.cs:576-577"
+      "Source/LinqToDB/Internal/DataProvider/PostgreSQL/PostgreSQLDataProvider.cs:580-581"
     ]
   },
   {
@@ -10107,10 +10107,10 @@
     "first_detected_sha": "b3340aa9ded15ffc626983fd202e6399daa081ca",
     "first_detected_at": "2026-06-15",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/DataProvider/SqlCe/Translation/SqlCeMemberTranslator.cs:352"
+      "Source/LinqToDB/Internal/DataProvider/SqlCe/Translation/SqlCeMemberTranslator.cs:343"
     ]
   },
   {
@@ -10201,10 +10201,10 @@
     "first_detected_sha": "b3340aa9ded15ffc626983fd202e6399daa081ca",
     "first_detected_at": "2026-06-15",
     "confidence": "high",
-    "last_seen_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
-    "last_seen_at": "2026-07-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/DataProvider/Sybase/Translation/SybaseMemberTranslator.cs:223",
+      "Source/LinqToDB/Internal/DataProvider/Sybase/Translation/SybaseMemberTranslator.cs:218",
       "Source/LinqToDB/Internal/DataProvider/Sybase/Translation/SybaseMemberTranslator.cs:26"
     ]
   },
@@ -10220,8 +10220,8 @@
     "first_detected_sha": "b3340aa9ded15ffc626983fd202e6399daa081ca",
     "first_detected_at": "2026-06-15",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Internal/SqlQuery/Visitors/QueryElementVisitor.cs:1450"
     ]
@@ -10238,8 +10238,8 @@
     "first_detected_sha": "b3340aa9ded15ffc626983fd202e6399daa081ca",
     "first_detected_at": "2026-06-15",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Internal/SqlProvider/SqlProviderFlags.cs:489"
     ]
@@ -10387,10 +10387,10 @@
     "first_detected_sha": "b3340aa9ded15ffc626983fd202e6399daa081ca",
     "first_detected_at": "2026-06-15",
     "confidence": "medium",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/ParameterTests.cs:2158"
+      "Tests/Linq/Linq/ParameterTests.cs:2186"
     ]
   },
   {
@@ -10405,8 +10405,8 @@
     "first_detected_sha": "b3340aa9ded15ffc626983fd202e6399daa081ca",
     "first_detected_at": "2026-06-15",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/Linq/SubQueryTests.cs:1188",
       "Tests/Linq/Linq/SubQueryTests.cs:1190"
@@ -10424,10 +10424,10 @@
     "first_detected_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
     "first_detected_at": "2026-07-06",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/DataProvider/Access/Translation/AccessMemberTranslator.cs:244"
+      "Source/LinqToDB/Internal/DataProvider/Access/Translation/AccessMemberTranslator.cs:239"
     ]
   },
   {
@@ -10438,14 +10438,14 @@
     "area": "PROV-FIREBIRD",
     "title": "Redundant no-op override of IsNthValueSupported in FirebirdWindowFunctionsMemberTranslator",
     "files": [
-      "Source/LinqToDB/Internal/DataProvider/Firebird/Translation/FirebirdMemberTranslator.cs:429"
+      "Source/LinqToDB/Internal/DataProvider/Firebird/Translation/FirebirdMemberTranslator.cs:424"
     ],
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
-    "last_seen_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-07-06",
-    "last_seen_at": "2026-07-06",
+    "last_seen_at": "2026-12-18",
     "confidence": "high"
   },
   {
@@ -10586,14 +10586,14 @@
     "area": "PROV-SAPHANA",
     "title": "SapHanaWindowFunctionsMemberTranslator comment contradicts its own PERCENTILE_CONT/DISC flags",
     "files": [
-      "Source/LinqToDB/Internal/DataProvider/SapHana/Translation/SapHanaMemberTranslator.cs:416"
+      "Source/LinqToDB/Internal/DataProvider/SapHana/Translation/SapHanaMemberTranslator.cs:411"
     ],
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
-    "last_seen_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-07-06",
-    "last_seen_at": "2026-07-06",
+    "last_seen_at": "2026-12-18",
     "confidence": "medium"
   },
   {
@@ -10799,16 +10799,16 @@
     "area": "SQL-AST",
     "title": "CTE field sync keeps a name/index-based fallback alongside the new direct-reference design",
     "files": [
-      "Source/LinqToDB/Internal/SqlQuery/SqlCteTable.cs:123",
-      "Source/LinqToDB/Internal/SqlQuery/Visitors/SqlQueryColumnOptimizerVisitor.cs:447"
+      "Source/LinqToDB/Internal/SqlQuery/SqlCteTable.cs:124",
+      "Source/LinqToDB/Internal/SqlQuery/Visitors/SqlQueryColumnOptimizerVisitor.cs:442"
     ],
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
     "first_detected_at": "2026-07-06",
     "confidence": "medium",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11"
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18"
   },
   {
     "id": "DI-1362",
@@ -10931,11 +10931,11 @@
     "first_detected_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
     "first_detected_at": "2026-07-06",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/DataProvider/PostgreSQLTests.cs:2976",
-      "Tests/Linq/DataProvider/PostgreSQLTests.cs:3017"
+      "Tests/Linq/DataProvider/PostgreSQLTests.cs:3055",
+      "Tests/Linq/DataProvider/PostgreSQLTests.cs:3096"
     ]
   },
   {
@@ -11120,8 +11120,8 @@
     "first_detected_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
     "first_detected_at": "2026-07-06",
     "confidence": "medium",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/Linq/InheritanceTests.cs:1390",
       "Tests/Linq/Linq/InheritanceTests.cs:1418"
@@ -11211,10 +11211,10 @@
     "first_detected_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
     "first_detected_at": "2026-07-06",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/StringFunctionTests.cs:1810"
+      "Tests/Linq/Linq/StringFunctionTests.cs:2126"
     ]
   },
   {
@@ -11229,11 +11229,11 @@
     "first_detected_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
     "first_detected_at": "2026-07-06",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/SqlExtensionTests.cs:406",
-      "Tests/Linq/Linq/SqlExtensionTests.cs:407"
+      "Tests/Linq/Linq/SqlExtensionTests.cs:408",
+      "Tests/Linq/Linq/SqlExtensionTests.cs:409"
     ]
   },
   {
@@ -11248,12 +11248,12 @@
     "first_detected_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
     "first_detected_at": "2026-07-06",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/EagerLoadingStrategyUnionTests.cs:1129",
-      "Tests/Linq/Linq/EagerLoadingStrategyUnionTests.cs:1172",
-      "Tests/Linq/Linq/EagerLoadingStrategyUnionTests.cs:1209"
+      "Tests/Linq/Linq/EagerLoadingStrategyUnionTests.cs:1130",
+      "Tests/Linq/Linq/EagerLoadingStrategyUnionTests.cs:1173",
+      "Tests/Linq/Linq/EagerLoadingStrategyUnionTests.cs:1210"
     ]
   },
   {
@@ -11268,10 +11268,10 @@
     "first_detected_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
     "first_detected_at": "2026-07-06",
     "confidence": "medium",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/EagerLoadingStrategyUnionTests.cs:1875"
+      "Tests/Linq/Linq/EagerLoadingStrategyUnionTests.cs:1876"
     ]
   },
   {
@@ -11286,8 +11286,8 @@
     "first_detected_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
     "first_detected_at": "2026-07-06",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/Linq/TphInheritanceTests.cs:1771",
       "Tests/Linq/Linq/TphInheritanceTests.cs:1777",
@@ -11306,8 +11306,8 @@
     "first_detected_sha": "36ee4f82f06eaf242b052ade8c87121d251a6165",
     "first_detected_at": "2026-07-06",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/Linq/TphInheritanceTests.cs:2189"
     ]
@@ -11475,10 +11475,11 @@
       "Source/LinqToDB/Internal/SqlQuery/QueryElementType.cs:125",
       "Source/LinqToDB/Internal/SqlQuery/QueryElementType.cs:129",
       "Source/LinqToDB/Internal/SqlQuery/QueryElementType.cs:133",
-      "Source/LinqToDB/Internal/SqlQuery/QueryElementType.cs:140"
+      "Source/LinqToDB/Internal/SqlQuery/QueryElementType.cs:140",
+      "Source/LinqToDB/Internal/SqlQuery/QueryElementType.cs:149"
     ],
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11"
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18"
   },
   {
     "id": "DI-3301",
@@ -11492,8 +11493,8 @@
     "first_detected_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
     "first_detected_at": "2026-10-09",
     "confidence": "high",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_at": "2026-11-11",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Source/LinqToDB/Internal/SqlQuery/Visitors/QueryElementVisitor.cs:1450"
     ]
@@ -11528,10 +11529,10 @@
     "first_detected_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
     "first_detected_at": "2026-10-09",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/SqlProvider/BasicSqlBuilder.cs:3726"
+      "Source/LinqToDB/Internal/SqlProvider/BasicSqlBuilder.cs:3803"
     ]
   },
   {
@@ -11583,11 +11584,11 @@
     "first_detected_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
     "first_detected_at": "2026-10-09",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Tests/Linq/Linq/DateTimeFunctionsTests.cs:2762",
-      "Tests/Linq/Linq/DateTimeFunctionsTests.cs:2793"
+      "Tests/Linq/Linq/DateTimeFunctionsTests.cs:3245",
+      "Tests/Linq/Linq/DateTimeFunctionsTests.cs:3276"
     ]
   },
   {
@@ -11602,8 +11603,8 @@
     "first_detected_sha": "05150894edc2511f0dd0bc7829b2a309cec36ec9",
     "first_detected_at": "2026-10-09",
     "confidence": "high",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "Tests/Linq/Linq/RemoteContextTests.cs:258",
       "Tests/Linq/Linq/RemoteContextTests.cs:303"
@@ -11786,9 +11787,9 @@
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-11-11",
-    "last_seen_at": "2026-11-11",
+    "last_seen_at": "2026-12-18",
     "confidence": "high"
   },
   {
@@ -11932,8 +11933,8 @@
     "first_detected_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
     "first_detected_at": "2026-11-11",
     "confidence": "medium",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "docs/docfx-version.json:3",
       "docs/build.ps1:39",
@@ -11952,11 +11953,11 @@
     "first_detected_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
     "first_detected_at": "2026-11-11",
     "confidence": "medium",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "docs/build.ps1:64",
-      "docs/source/docfx.json:106"
+      "docs/build.ps1:72"
     ]
   },
   {
@@ -11966,13 +11967,13 @@
     "source": "code",
     "area": "DOCS",
     "title": "Docs link to the GitHub wiki for release notes and migration guidance",
-    "status": "open",
+    "status": "fixed",
     "gh_issue": null,
     "first_detected_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
     "first_detected_at": "2026-11-11",
     "confidence": "low",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
       "docs/source/articles/toc.yml:2",
       "docs/source/documentation/general/interceptors.md:332"
@@ -12050,9 +12051,9 @@
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
-    "last_seen_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-11-11",
-    "last_seen_at": "2026-11-11",
+    "last_seen_at": "2026-12-18",
     "confidence": "high"
   },
   {
@@ -12067,12 +12068,12 @@
     "first_detected_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
     "first_detected_at": "2026-11-11",
     "confidence": "medium",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:99",
-      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:539",
-      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:605"
+      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:100",
+      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:540",
+      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:606"
     ]
   },
   {
@@ -12087,11 +12088,11 @@
     "first_detected_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
     "first_detected_at": "2026-11-11",
     "confidence": "medium",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/Linq/Query.cs:22",
-      "Source/LinqToDB/Internal/Linq/Query.cs:42"
+      "Source/LinqToDB/Internal/Linq/Query.cs:23",
+      "Source/LinqToDB/Internal/Linq/Query.cs:43"
     ]
   },
   {
@@ -12106,11 +12107,11 @@
     "first_detected_sha": "f90c5bcfb86d88db436a6494f0640c4c43dd691f",
     "first_detected_at": "2026-11-11",
     "confidence": "medium",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_at": "2026-12-06",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_at": "2026-12-18",
     "files": [
-      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:36",
-      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:1262"
+      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:37",
+      "Source/LinqToDB/Internal/Linq/QueryRunner.cs:1386"
     ]
   },
   {
@@ -12425,9 +12426,9 @@
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-12-06",
-    "last_seen_at": "2026-12-06",
+    "last_seen_at": "2026-12-18",
     "confidence": "high"
   },
   {
@@ -12566,15 +12567,15 @@
     "area": "EXPR-TRANS",
     "title": "UnpivotMulti reads arguments with unguarded casts and bypasses BuildTimeArgumentReader",
     "files": [
-      "Source/LinqToDB/Internal/Linq/Builder/UnpivotBuilder.cs:55",
-      "Source/LinqToDB/Internal/Linq/Builder/UnpivotBuilder.cs:59"
+      "Source/LinqToDB/Internal/Linq/Builder/UnpivotBuilder.cs:60",
+      "Source/LinqToDB/Internal/Linq/Builder/UnpivotBuilder.cs:64"
     ],
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-12-06",
-    "last_seen_at": "2026-12-06",
+    "last_seen_at": "2026-12-18",
     "confidence": "medium"
   },
   {
@@ -12585,15 +12586,15 @@
     "area": "EXPR-TRANS",
     "title": "UnpivotBuilder duplicates the UNION ALL lowering in two methods",
     "files": [
-      "Source/LinqToDB/Internal/Linq/Builder/UnpivotBuilder.cs:48",
-      "Source/LinqToDB/Internal/Linq/Builder/UnpivotBuilder.cs:116"
+      "Source/LinqToDB/Internal/Linq/Builder/UnpivotBuilder.cs:53",
+      "Source/LinqToDB/Internal/Linq/Builder/UnpivotBuilder.cs:121"
     ],
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-12-06",
-    "last_seen_at": "2026-12-06",
+    "last_seen_at": "2026-12-18",
     "confidence": "medium"
   },
   {
@@ -12699,14 +12700,14 @@
     "area": "TESTS-LINQ",
     "title": "Empty or no-op catch block",
     "files": [
-      "Tests/Linq/SchemaProvider/SchemaProviderTests.cs:511"
+      "Tests/Linq/SchemaProvider/SchemaProviderTests.cs:553"
     ],
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-12-06",
-    "last_seen_at": "2026-12-06",
+    "last_seen_at": "2026-12-18",
     "confidence": "high"
   },
   {
@@ -12736,14 +12737,14 @@
     "area": "EXPR-TRANS",
     "title": "Exception used as control flow to test type convertibility (HasConversion)",
     "files": [
-      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuildVisitor.cs:2771"
+      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuildVisitor.cs:2873"
     ],
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-12-06",
-    "last_seen_at": "2026-12-06",
+    "last_seen_at": "2026-12-18",
     "confidence": "medium"
   },
   {
@@ -12754,16 +12755,16 @@
     "area": "EXPR-TRANS",
     "title": "CteUnion setup wraps every exception into a message-only LinqToDBException",
     "files": [
-      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.EagerLoadUnion.cs:1138",
-      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.EagerLoadUnion.cs:1180",
-      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.EagerLoadUnion.cs:1192"
+      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.EagerLoadUnion.cs:1153",
+      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.EagerLoadUnion.cs:1195",
+      "Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.EagerLoadUnion.cs:1209"
     ],
     "status": "open",
     "gh_issue": null,
     "first_detected_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
-    "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
     "first_detected_at": "2026-12-06",
-    "last_seen_at": "2026-12-06",
+    "last_seen_at": "2026-12-18",
     "confidence": "medium"
   },
   {
@@ -13016,6 +13017,174 @@
     "last_seen_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
     "first_detected_at": "2026-12-06",
     "last_seen_at": "2026-12-06",
+    "confidence": "medium"
+  },
+  {
+    "id": "DI-8420",
+    "severity": "low",
+    "category": "tech-debt",
+    "source": "code",
+    "area": "PROV-SQLITE",
+    "title": "Between-lowering parameter-dependence override copied verbatim into SQLite and Sybase optimizers",
+    "files": [
+      "Source/LinqToDB/Internal/DataProvider/SQLite/SQLiteSqlOptimizer.cs:22",
+      "Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlOptimizer.cs:21"
+    ],
+    "status": "open",
+    "gh_issue": null,
+    "first_detected_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "first_detected_at": "2026-12-18",
+    "last_seen_at": "2026-12-18",
+    "confidence": "medium"
+  },
+  {
+    "id": "DI-8360",
+    "severity": "low",
+    "category": "code-smell",
+    "source": "code",
+    "area": "INTERNAL-API",
+    "title": "Fixed-offset operand handling duplicated across DateTimeOffset translators",
+    "files": [
+      "Source/LinqToDB/Internal/DataProvider/Translation/DateFunctionsTranslatorBase.cs:2334",
+      "Source/LinqToDB/Internal/DataProvider/Translation/DateFunctionsTranslatorBase.cs:2409",
+      "Source/LinqToDB/Internal/DataProvider/Translation/DateFunctionsTranslatorBase.cs:1692"
+    ],
+    "status": "open",
+    "gh_issue": null,
+    "first_detected_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "first_detected_at": "2026-12-18",
+    "last_seen_at": "2026-12-18",
+    "confidence": "medium"
+  },
+  {
+    "id": "DI-8361",
+    "severity": "low",
+    "category": "perf-smell",
+    "source": "code",
+    "area": "INTERNAL-API",
+    "title": "CteConstantsPattern.Compute is quadratic and allocates per comparison on the cache-lookup path",
+    "files": [
+      "Source/LinqToDB/Internal/Linq/CteConstantsPattern.cs:103"
+    ],
+    "status": "open",
+    "gh_issue": null,
+    "first_detected_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "first_detected_at": "2026-12-18",
+    "last_seen_at": "2026-12-18",
+    "confidence": "low"
+  },
+  {
+    "id": "DI-8300",
+    "severity": "low",
+    "category": "tech-debt",
+    "source": "code",
+    "area": "EXPR-TRANS",
+    "title": "GroupBy order-keeping keeps two hand-synced lists of SQL node kinds",
+    "files": [
+      "Source/LinqToDB/Internal/Linq/Builder/GroupByBuilder.cs:376",
+      "Source/LinqToDB/Internal/Linq/Builder/GroupByBuilder.cs:401"
+    ],
+    "status": "open",
+    "gh_issue": null,
+    "first_detected_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "first_detected_at": "2026-12-18",
+    "last_seen_at": "2026-12-18",
+    "confidence": "medium"
+  },
+  {
+    "id": "DI-8301",
+    "severity": "low",
+    "category": "tech-debt",
+    "source": "code",
+    "area": "EXPR-TRANS",
+    "title": "RowSetBoundCallMaterializer builds speculatively and leaves side effects on a rejected translation",
+    "files": [
+      "Source/LinqToDB/Internal/Linq/Builder/SubQueryContext.cs:137"
+    ],
+    "status": "open",
+    "gh_issue": null,
+    "first_detected_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "first_detected_at": "2026-12-18",
+    "last_seen_at": "2026-12-18",
+    "confidence": "medium"
+  },
+  {
+    "id": "DI-8302",
+    "severity": "low",
+    "category": "code-smell",
+    "source": "code",
+    "area": "EXPR-TRANS",
+    "title": "\"Sequence contains no elements\" thrown from three helpers with a duplicated literal",
+    "files": [
+      "Source/LinqToDB/Internal/Linq/Builder/FirstSingleBuilder.cs:429",
+      "Source/LinqToDB/Internal/Linq/Builder/FirstSingleBuilder.cs:438",
+      "Source/LinqToDB/Internal/Linq/Builder/FirstSingleBuilder.cs:446"
+    ],
+    "status": "open",
+    "gh_issue": null,
+    "first_detected_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "first_detected_at": "2026-12-18",
+    "last_seen_at": "2026-12-18",
+    "confidence": "high"
+  },
+  {
+    "id": "DI-8303",
+    "severity": "low",
+    "category": "tech-debt",
+    "source": "code",
+    "area": "EXPR-TRANS",
+    "title": "TranslationProviderFlags public constructor grows to 14 positional parameters, 11 of them bool/defaulted",
+    "files": [
+      "Source/LinqToDB/Linq/Translation/TranslationProviderFlags.cs:75"
+    ],
+    "status": "open",
+    "gh_issue": null,
+    "first_detected_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "first_detected_at": "2026-12-18",
+    "last_seen_at": "2026-12-18",
+    "confidence": "medium"
+  },
+  {
+    "id": "DI-8570",
+    "severity": "low",
+    "category": "broken-test",
+    "source": "cross",
+    "area": "TESTS-LINQ",
+    "title": "ActiveIssue-gate says no-issue but #6688 tracks it: ClickHouse LAG over non-Nullable column (EagerLoadingStrategyUnionTests.CteUnion_NullableWindowKey)",
+    "files": [
+      "Tests/Linq/Linq/EagerLoadingStrategyUnionTests.cs:5664"
+    ],
+    "status": "triaged",
+    "gh_issue": 6688,
+    "first_detected_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "first_detected_at": "2026-12-18",
+    "last_seen_at": "2026-12-18",
+    "confidence": "medium"
+  },
+  {
+    "id": "DI-8571",
+    "severity": "low",
+    "category": "broken-test",
+    "source": "cross",
+    "area": "TESTS-LINQ",
+    "title": "ActiveIssue-gate says no-issue but #6689 tracks it: Informix/DB2 COUNT over UNION ALL source returns int.MinValue (EnumerableSourceTests)",
+    "files": [
+      "Tests/Linq/Linq/EnumerableSourceTests.cs:1277"
+    ],
+    "status": "triaged",
+    "gh_issue": 6689,
+    "first_detected_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "last_seen_sha": "1db51060c776ca940e70293a85bfbc2fe7d91a73",
+    "first_detected_at": "2026-12-18",
+    "last_seen_at": "2026-12-18",
     "confidence": "medium"
   }
 ]

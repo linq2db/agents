@@ -3,8 +3,8 @@ area: IDENTITY
 kind: issues
 sources: [gh-issues, gh-prs]
 confidence: low
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # IDENTITY -- GitHub themes
@@ -13,7 +13,7 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 
 - **External-login matching depends on database collation** -- `linq2db.Identity` resolves (`FindByLoginAsync`) and removes (`RemoveLoginAsync`) external logins by comparing `LoginProvider` and `ProviderKey` in SQL only, so the database collation decides what matches. Under a case-insensitive or trailing-space-insensitive collation, a login whose provider key differs only by case or padding is found and deleted. ASP.NET Core is moving its EF Core Identity stores to exact ordinal matching, which makes the gap visible. Open: #6301 (opened 2026-11-11, no fix PR in the index). It is the only open Identity-store report so far, so the theme is a singleton and may grow.
 
-- **IDENTITY_INSERT scope for explicit identity values in Merge and BulkCopy** -- On SQL Server, a MERGE that inserts explicit identity values, and a BulkCopy with KeepIdentity in MultipleRows mode, is wrapped in `SET IDENTITY_INSERT ON` and `OFF`. When the statement fails in a way that aborts the batch, the trailing `OFF` never runs and the session keeps IDENTITY_INSERT on for that table until the connection closes. #6568 (open, draft) resets the setting on failure. #6574 (open, draft, stacked on #6568) adds KeepIdentity to the Merge API, because the 3.0 Merge API skips identity columns on insert by default (`SkipOnInsert` defaults to `IsIdentity`), unlike the 2.x legacy merge. Two items so far, both opened 2026-12-02.
+- **IDENTITY_INSERT scope for explicit identity values in Merge and BulkCopy** -- On SQL Server, a MERGE that inserts explicit identity values, and a BulkCopy with KeepIdentity in MultipleRows mode, is wrapped in `SET IDENTITY_INSERT ON` and `OFF`. When the statement fails in a way that aborts the batch, the trailing `OFF` never runs and the session keeps IDENTITY_INSERT on for that table until the connection closes. #6568 (open, draft) resets the setting on failure. #6574 (open, no longer draft, stacked on #6568) adds KeepIdentity to the Merge API, because the 3.0 Merge API skips identity columns on insert by default (`SkipOnInsert` defaults to `IsIdentity`), unlike the 2.x legacy merge. Two items so far, both opened 2026-12-02.
 
 ## Resolved themes
 
@@ -30,16 +30,17 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - None. No discussion in the index concerns the Identity stores.
 
 ## Stats
-
-- Open issues: 1
-- Closed issues: 3
-- Open PRs: 2 (#6568, #6574)
-- Total PRs: 7 (3 merged, 2 closed unmerged, 2 open)
+- Open issues: 1 (index-derived: area IDENTITY tag)
+- Closed issues: 0
+- Open PRs: 2 (#6568 draft, #6574)
+- Total PRs: 8 (5 merged, 1 closed unmerged, 2 open)
 - Discussions: 0
-- Last fetched: 2026-12-06
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
 - Index entries scanned: 6243 (3247 issues + 2700 PRs + 296 discussions)
 - Themes extracted: 6 (2 open + 4 resolved)
+- Refresh 2026-12-18 (window from 2026-12-06): Refresh r1218: #6574 is no longer draft per themeref/themein; no other change.
+
 </details>

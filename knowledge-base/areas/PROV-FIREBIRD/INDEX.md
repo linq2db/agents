@@ -3,8 +3,8 @@ area: PROV-FIREBIRD
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 11/11
 coverage_tier_2: 14/14
 ---
@@ -177,8 +177,9 @@ BasicSqlOptimizer
 
 `FirebirdSqlOptimizer` (`Source/LinqToDB/Internal/DataProvider/Firebird/FirebirdSqlOptimizer.cs`):
 - `TransformStatement`: rewrites DELETE/UPDATE via `GetAlternativeDelete` / `GetAlternativeUpdate` (Firebird does not support `DELETE/UPDATE ... FROM`; uses subquery form).
-- `FinalizeStatement`: calls `WrapParameters` -- wraps parameters in `CAST()` across select columns, UPDATE sets, INSERT/UPDATE merge, output, function parameters, and binary expressions. This is required because Firebird does not infer parameter types from context reliably (`FirebirdSqlOptimizer.cs:81-109`). The in-code comments now name the regression tests by descriptive name: `ParameterTests.UpdateByteColumnWithNegativeVariableOffset` (binary-expression CAST case, formerly `Issue4963`) -- comment-only change, no behavior change.
+- `FinalizeStatement`: calls `WrapParameters` -- wraps parameters in `CAST()` across select columns, UPDATE sets, INSERT/UPDATE merge, output, function parameters, and binary expressions. This is required because Firebird does not infer parameter types from context reliably (`FirebirdSqlOptimizer.cs:81-130`). The in-code comments now name the regression tests by descriptive name: `ParameterTests.UpdateByteColumnWithNegativeVariableOffset` (binary-expression CAST case, formerly `Issue4963`) -- comment-only change, no behavior change.
 - `IsParameterDependedElement`: LIKE predicates with non-literal operands are parameter-depended; SearchString predicates are not (they use Firebird-specific functions).
+- `WrapParameters` BETWEEN pass (`FirebirdSqlOptimizer.cs:111-129`): after the `WrapParametersVisitor` run, `statement.VisitAll` finds each `SqlPredicate.Between` whose value (`Expr1`) is a query parameter (`SqlParameter { IsQueryParameter: true }` after `QueryHelper.UnwrapNullablity`) and whose low bound is a query parameter too, or -- for `NOT BETWEEN` only (`between.IsNot`) -- whose high bound is, and sets `Expr1 = QueryHelper.EnsureParameterCast(...)`. Reason: Firebird finds no type for the value of such a BETWEEN, and Firebird 2.5 none for a NOT BETWEEN with a parameter high bound (-804, data type unknown). Done inside `WrapParameters`, before parameter-dependence is decided, so the cast is sized per execution.
 - `CreateConvertVisitor` (v25): `FirebirdSqlExpressionConvertVisitor`.
 
 `Firebird3SqlOptimizer` (`Source/LinqToDB/Internal/DataProvider/Firebird/Firebird3SqlOptimizer.cs`):
@@ -227,21 +228,21 @@ ProviderMemberTranslatorDefault
 
 `FirebirdMemberTranslator` (`Source/LinqToDB/Internal/DataProvider/Firebird/Translation/FirebirdMemberTranslator.cs`):
 - Date functions: `Extract(part from date)`, `DateAdd(part, n, date)`, `LOCALTIMESTAMP` for `Sql.GetDate()`. `Quarter` = `(Month - 1) / 3 + 1`. `DateAdd` increment is forced to non-query-parameter (`MarkAsNonQueryParameters`) because Firebird does not support dynamic increment in `DateAdd`.
-- `TranslateNow`: returns `null` -- v25/v3 does not emit a server-side `NOW()` translation (`FirebirdMemberTranslator.cs:246-249`).
+- `TranslateNow`: returns `null` -- v25/v3 does not emit a server-side `NOW()` translation (`FirebirdMemberTranslator.cs:241-244`).
 - `TranslateMakeDateTime`: builds a string concat via `LPad` then `CAST(... AS TIMESTAMP)`.
-- `TranslateDateTimeTruncationToDate`: `CAST(... AS DATE)` with `forceCast: true` (`FirebirdMemberTranslator.cs:237-244`).
+- `TranslateDateTimeTruncationToDate`: `CAST(... AS DATE)` with `forceCast: true` (`FirebirdMemberTranslator.cs:232-239`).
 - String JOIN -> `LIST(value, separator)` aggregate function.
 - `Guid.NewGuid()` -> `Gen_Uuid()`.
 - `Guid.ToString()` -> delegates to `TranslateGuidToString` static method (see below).
-- `TranslateGuidToString` (public static, `FirebirdMemberTranslator.cs:396-407`): shared by `GuidMemberTranslator.TranslateGuildToString` and `FirebirdSqlExpressionConvertVisitor.ConvertConversion`. Emits `CAST(lower(UUID_TO_CHAR({0})) AS VARCHAR(36))`. Inner `UUID_TO_CHAR` is typed as `CHAR(36)` so the optimizer does not elide the outer CAST to `VARCHAR(36)`. Without explicit CHAR typing the optimizer treats the CAST as a no-op. (Prior duplication between `GuidMemberTranslator` and `ConvertConversion` resolved by this extraction.)
+- `TranslateGuidToString` (public static, `FirebirdMemberTranslator.cs:391-402`): shared by `GuidMemberTranslator.TranslateGuildToString` and `FirebirdSqlExpressionConvertVisitor.ConvertConversion`. Emits `CAST(lower(UUID_TO_CHAR({0})) AS VARCHAR(36))`. Inner `UUID_TO_CHAR` is typed as `CHAR(36)` so the optimizer does not elide the outer CAST to `VARCHAR(36)`. Without explicit CHAR typing the optimizer treats the CAST as a no-op. (Prior duplication between `GuidMemberTranslator` and `ConvertConversion` resolved by this extraction.)
 
 ### FirebirdStringMemberTranslator (nested in FirebirdMemberTranslator)
 
-`FirebirdStringMemberTranslator : StringMemberTranslatorBase` (`FirebirdMemberTranslator.cs:252`):
+`FirebirdStringMemberTranslator : StringMemberTranslatorBase` (`FirebirdMemberTranslator.cs:247`):
 
-- `TranslateTrimStart` (PR #5515, `FirebirdMemberTranslator.cs:261-270`): returns `null` when `trimChars != null` (Firebird `TRIM(LEADING <chars> FROM <value>)` treats `<chars>` as a literal substring, not a character set -- semantics differ from .NET; fall back to client-side eval). When `trimChars == null`: emits `TRIM(LEADING FROM {0})`.
-- `TranslateTrimEnd` (PR #5515, `FirebirdMemberTranslator.cs:272-281`): same pattern -- `null` when chars supplied; emits `TRIM(TRAILING FROM {0})` otherwise.
-- `TranslateStringJoin` (PR #5504, `FirebirdMemberTranslator.cs:283-362`): accepts `withoutSeparator` parameter.
+- `TranslateTrimStart` (PR #5515, `FirebirdMemberTranslator.cs:256-265`): returns `null` when `trimChars != null` (Firebird `TRIM(LEADING <chars> FROM <value>)` treats `<chars>` as a literal substring, not a character set -- semantics differ from .NET; fall back to client-side eval). When `trimChars == null`: emits `TRIM(LEADING FROM {0})`.
+- `TranslateTrimEnd` (PR #5515, `FirebirdMemberTranslator.cs:267-276`): same pattern -- `null` when chars supplied; emits `TRIM(TRAILING FROM {0})` otherwise.
+- `TranslateStringJoin` (PR #5504, `FirebirdMemberTranslator.cs:278-357`): accepts `withoutSeparator` parameter.
   - `withoutSeparator = true`: calls `ConfigureConcat` (simple value concatenation, no separator); the aggregate value is at sequence index 0.
   - `withoutSeparator = false`: separator at sequence index 1; uses `ConfigureConcatWsEmulation` with a `SUBSTRING(valuesExpr FROM LENGTH(separator) + 1)` post-process to strip the leading separator from the `LIST()` result.
   - Core aggregate: `LIST([value], [separator])` with `isAggregate: true`; `IsDistinctSupported` and `IsWithinGroupSupported` are virtual booleans (both `false` in base; `IsDistinctSupported` = `true` in `Firebird5MemberTranslator`).
@@ -251,6 +252,12 @@ ProviderMemberTranslatorDefault
 - `TranslateServerNow` -> `CURRENT_TIMESTAMP` (typed as `DateTime`).
 - `TranslateUtcNow` -> `CURRENT_TIMESTAMP AT TIME ZONE 'UTC'` (typed as `DateTime`).
 - `TranslateZonedUtcNow` -> `CURRENT_TIMESTAMP AT TIME ZONE 'UTC'` (typed as `DateTimeOffset`/`dbDataType` passed in). FB4+ supports `TIMESTAMP WITH TIME ZONE`, enabling these translations that are `null` (unsupported) in v25/v3.
+- DateTimeOffset frame (`Firebird4MemberTranslator.cs:44-82`), using the `DateFunctionsTranslatorBase` reading-frame hooks (`DateFunctionsTranslatorBase.cs:2960`, `:2973`, `:2910`, `:2932`):
+  - `RoundTripsInUtc => true` (:47): a stored `TIMESTAMP WITH TIME ZONE` keeps its zone but the reader hands every value back at `+00:00`.
+  - `ToDateTimeOffsetFrame` (:53): wraps the value as `({0} AT TIME ZONE 'UTC')` -- still zoned, so `EXTRACT` / `DATEADD` read and shift in UTC whatever the session zone.
+  - `TranslateDateTimeOffsetTruncationToDate` (:64): `CAST(SUBSTRING(CAST({0} AS VARCHAR(60)) FROM 1 FOR 10) AS DATE)` typed `DataType.Date` -- taken from text because a cast of a zoned value to DATE converts to the session zone first.
+  - `TranslateDateTimeOffsetTruncationToTime` (:77): `CAST(SUBSTRING(CAST({0} AS VARCHAR(60)) FROM 12 FOR 13) AS TIME)` typed `DataType.Time`, same reason.
+  - v25/v3 `FirebirdDateFunctionsTranslator` no longer overrides `TranslateDateTimeOffsetDatePart`; the base `DateFunctionsTranslatorBase.TranslateDateTimeOffsetDatePart` (`:2871-2874`) now delegates to `TranslateDateTimeDatePart`, which is exactly what the removed override did, so behaviour there is unchanged.
 
 `Firebird5MemberTranslator` (`Source/LinqToDB/Internal/DataProvider/Firebird/Translation/Firebird5MemberTranslator.cs`):
 - Now extends `Firebird4MemberTranslator` (previously extended `FirebirdMemberTranslator` directly).
@@ -278,9 +285,9 @@ WindowFunctionsMemberTranslator (INTERNAL-API/Translation, base)
               +-- Firebird5WindowFunctionsMemberTranslator (v5; nested in Firebird5MemberTranslator.cs, no new overrides)
 ```
 
-- `Firebird25WindowFunctionsMemberTranslator` (`FirebirdMemberTranslator.cs:417-420`): `IsWindowFunctionsSupported => false` -- matches the v25 `SqlProviderFlags` gate; wired via `Firebird25MemberTranslator.CreateWindowFunctionsMemberTranslator` (`Firebird25MemberTranslator.cs:8-11`).
-- `FirebirdWindowFunctionsMemberTranslator` (`FirebirdMemberTranslator.cs:422-437`, wired at `FirebirdMemberTranslator.cs:439-442`): v3 baseline -- `IsNthValueSupported`/`IsNthValueFromSupported` = true (`NTH_VALUE` / `NTH_VALUE FROM FIRST/LAST`, Firebird 3+); `IsPercentRankSupported`, `IsCumeDistSupported`, `IsNTileSupported`, `IsFrameRowsSupported`, `IsFrameRangeSupported`, `IsFrameGroupsSupported`, `IsFrameExclusionSupported`, `IsPercentileContSupported`, `IsPercentileDiscSupported` all false. IGNORE/RESPECT NULLS unsupported (Firebird rejects the `IGNORE` token) -- not overridden anywhere in this hierarchy, so it stays off at every version.
-- `Firebird4WindowFunctionsMemberTranslator` (`Firebird4MemberTranslator.cs:44-52`, wired at `:16-19`): adds `IsFrameRowsSupported`, `IsFrameRangeSupported`, `IsPercentRankSupported`, `IsCumeDistSupported`, `IsNTileSupported` = true. `IsFrameGroupsSupported`, `IsFrameExclusionSupported`, `IsPercentileContSupported`, `IsPercentileDiscSupported` remain false (not overridden).
+- `Firebird25WindowFunctionsMemberTranslator` (`FirebirdMemberTranslator.cs:412-415`): `IsWindowFunctionsSupported => false` -- matches the v25 `SqlProviderFlags` gate; wired via `Firebird25MemberTranslator.CreateWindowFunctionsMemberTranslator` (`Firebird25MemberTranslator.cs:8-11`).
+- `FirebirdWindowFunctionsMemberTranslator` (`FirebirdMemberTranslator.cs:417-432`, wired at `FirebirdMemberTranslator.cs:434-437`): v3 baseline -- `IsNthValueSupported`/`IsNthValueFromSupported` = true (`NTH_VALUE` / `NTH_VALUE FROM FIRST/LAST`, Firebird 3+); `IsPercentRankSupported`, `IsCumeDistSupported`, `IsNTileSupported`, `IsFrameRowsSupported`, `IsFrameRangeSupported`, `IsFrameGroupsSupported`, `IsFrameExclusionSupported`, `IsPercentileContSupported`, `IsPercentileDiscSupported` all false. IGNORE/RESPECT NULLS unsupported (Firebird rejects the `IGNORE` token) -- not overridden anywhere in this hierarchy, so it stays off at every version.
+- `Firebird4WindowFunctionsMemberTranslator` (`Firebird4MemberTranslator.cs:88-96`, wired at `:16-19`): adds `IsFrameRowsSupported`, `IsFrameRangeSupported`, `IsPercentRankSupported`, `IsCumeDistSupported`, `IsNTileSupported` = true. `IsFrameGroupsSupported`, `IsFrameExclusionSupported`, `IsPercentileContSupported`, `IsPercentileDiscSupported` remain false (not overridden).
 - `Firebird5WindowFunctionsMemberTranslator` (`Firebird5MemberTranslator.cs:89-92`, wired at `:94-97`): no new overrides -- inherits v4's set in full.
 
 Same finer-grained-capability direction as the cross-provider gap noted for statistical window functions (HANA/Informix/SqlServer asymmetry); here expressed as translator-class overrides rather than new `SqlProviderFlags` fields.
@@ -374,7 +381,7 @@ LockedMappingSchema("Firebird") -- FirebirdMappingSchema (base, shared)
 5. `FirebirdBulkCopy.cs:55` -- `KeepIdentity = true` always throws; there is no workaround short of manually disabling triggers, which the error message instructs the user to do.
 6. `FirebirdSchemaProvider.cs:423` -- comment notes the FB ADO.NET client's `FbMetaData.xml` doesn't register FB4+ types in `GetSchema("DataTypes")`, requiring manual addition.
 7. `FirebirdSqlBuilder.cs:607-608` -- v25 `NullCharSize = 1` workaround for bad row-size calculation (64KB row limit); this virtual field is a latent complexity point.
-8. `FirebirdMemberTranslator.cs:261-281` -- `TranslateTrimStart` / `TranslateTrimEnd` fall back to `null` (client-side eval) when trim characters are supplied. Firebird's `TRIM(LEADING/TRAILING <chars> FROM <value>)` matches `<chars>` as a literal substring, not a character set -- irreconcilable with .NET semantics. No server-side workaround available.
+8. `FirebirdMemberTranslator.cs:256-276` -- `TranslateTrimStart` / `TranslateTrimEnd` fall back to `null` (client-side eval) when trim characters are supplied. Firebird's `TRIM(LEADING/TRAILING <chars> FROM <value>)` matches `<chars>` as a literal substring, not a character set -- irreconcilable with .NET semantics. No server-side workaround available.
 9. `FirebirdDataProvider.cs:59-65` [NEW] -- v2.5 has no predicate-bearing `MERGE`/`UPDATE ... WHERE` form; `IsInsertOrUpdateWithPredicateSupported`/`IsUpsertMergeWithPredicateSupported` are `false` on v2.5 by design (not a bug), forcing predicate-bearing Upsert configurations through either the 3-query alt-path or an explicit `Error_Upsert_MergeWithPredicate_NotSupported` error -- permanent v2.5 limitation, not expected to be lifted.
 10. [NEW] Pre-v5 `RETURNING` is a singleton, so `IsUpdateOutputRowsSupported` is `false` below v5: UPDATE ... OUTPUT cannot report how many rows matched (zero-row vs one-row update indistinguishable). Engine limitation.
 11. [NEW] v2.5 `DATEDIFF` truncates to whole milliseconds (`IntervalResolution = Millisecond`); sub-millisecond interval components are declined on v2.5 only. v3+ is exact to 100 us.
@@ -387,7 +394,7 @@ LockedMappingSchema("Firebird") -- FirebirdMappingSchema (base, shared)
 |---|---|
 | `Internal/DataProvider/Firebird/FirebirdDataProvider.cs` | Abstract base + 4 concrete version providers; `SqlProviderFlags` (incl. `IsInsertOrUpdateWithPredicateSupported`/`IsUpsertMergeWithPredicateSupported`, and new `IsUpdateOutputRowsSupported` = v5+), BulkCopy dispatch, parameter type mapping, 4-way `CreateMemberTranslator` dispatch |
 | `Internal/DataProvider/Firebird/FirebirdSqlBuilder.cs` | v25 SQL builder base; pagination, DDL, identifier quoting, type mapping, CAST wrapping (now via `GetParameterCastType` => `GetValueBasedParameterCastType`); `ConcatStyle=Pipes` (PR #5504) |
-| `Internal/DataProvider/Firebird/FirebirdSqlOptimizer.cs` | Statement rewriter; WrapParameters; DELETE/UPDATE alternative form; in-code comments reference regression tests by descriptive name (comment-only change) |
+| `Internal/DataProvider/Firebird/FirebirdSqlOptimizer.cs` | Statement rewriter; WrapParameters (+ BETWEEN value `EnsureParameterCast` pass); DELETE/UPDATE alternative form; in-code comments reference regression tests by descriptive name (comment-only change) |
 | `DataProvider/Firebird/FirebirdTools.cs` | Public registration / factory entry point; XML-documented; new scoped `ClearPool(DbConnection)` / `ClearPool(string)` |
 | `DataProvider/Firebird/FirebirdVersion.cs` | Version enum (AutoDetect, v25, v3, v4, v5) |
 | `DataProvider/Firebird/FirebirdOptions.cs` | Provider options record (BulkCopyType, IdentifierQuoteMode, IsLiteralEncodingSupported) |
@@ -410,7 +417,7 @@ LockedMappingSchema("Firebird") -- FirebirdMappingSchema (base, shared)
 | `Internal/DataProvider/Firebird/Firebird3SqlExpressionConvertVisitor.cs` | v3 BOOLEAN-aware bool predicate handling; `IntervalResolution=Tick` |
 | `Internal/DataProvider/Firebird/Translation/FirebirdMemberTranslator.cs` | Date/string/Guid member translations; `LIST` aggregate; `Gen_Uuid`; `DateAdd` non-parameter constraint; `TranslateNow` returns null; `TrimStart`/`TrimEnd` (PR #5515); `TranslateStringJoin` withoutSeparator (PR #5504); `TranslateGuidToString` public static (Guid->string deduplication); nested `FirebirdWindowFunctionsMemberTranslator` / `Firebird25WindowFunctionsMemberTranslator` window-capability classes |
 | `Internal/DataProvider/Firebird/Translation/Firebird25MemberTranslator.cs` | v25 member translator; overrides `CreateWindowFunctionsMemberTranslator` -> `Firebird25WindowFunctionsMemberTranslator` (disables window functions, matching the v25 `SqlProviderFlags`) |
-| `Internal/DataProvider/Firebird/Translation/Firebird4MemberTranslator.cs` | v4 Now/UtcNow/ZonedUtcNow translations via `CURRENT_TIMESTAMP AT TIME ZONE` UTC [added PR #5467]; nested `Firebird4WindowFunctionsMemberTranslator` adds FrameRows/FrameRange/PercentRank/CumeDist/NTile |
+| `Internal/DataProvider/Firebird/Translation/Firebird4MemberTranslator.cs` | v4 Now/UtcNow/ZonedUtcNow translations via `CURRENT_TIMESTAMP AT TIME ZONE` UTC [added PR #5467]; DateTimeOffset UTC frame (`RoundTripsInUtc`, `ToDateTimeOffsetFrame`, text-based date/time truncation); nested `Firebird4WindowFunctionsMemberTranslator` adds FrameRows/FrameRange/PercentRank/CumeDist/NTile |
 | `Internal/DataProvider/Firebird/Translation/Firebird5MemberTranslator.cs` | Native `QUARTER` extract; `LIST DISTINCT` support; extends `Firebird4MemberTranslator`; nested `Firebird5WindowFunctionsMemberTranslator` inherits v4 window set unchanged |
 | `Internal/DataProvider/Firebird/FirebirdSchemaProvider.cs` | Schema via ADO.NET GetSchema + direct RDB$ queries; `CreateTypeName` type-code mapping |
 | `DataProvider/Firebird/FirebirdExtensions.cs` | `UuidToChar` SQL extension method |
@@ -492,5 +499,10 @@ Read (this run -- citation repair):
 Read (this run -- delta, 50e1a763f):
 - `Source/LinqToDB/DataProvider/Firebird/IFirebirdExtensions.cs` -- empty marker interface rewritten from `{ }` body to a semicolon-bodied declaration (`public interface IFirebirdExtensions;`); no API change
 - `Source/LinqToDB/Internal/DataProvider/Firebird/FirebirdSqlOptimizer.cs` -- comment-only: two in-code test references renamed (`Issue3360_TypeByOtherQuery_AllProviders` -> `CteTests.RecursiveCteLiteralTypedByAnchorColumnAllProviders` in the recursive-CTE outer-join TODO; `Issue4963` -> `ParameterTests.UpdateByteColumnWithNegativeVariableOffset` in the `WrapParameters` binary-expression note); no behavior change, line numbers unchanged
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Source/LinqToDB/Internal/DataProvider/Firebird/FirebirdSqlOptimizer.cs` (M) -- `WrapParameters` gained a BETWEEN pass casting a parameter value whose low bound (or, for NOT BETWEEN, high bound) is a parameter; citations re-anchored to :81-130
+- `Source/LinqToDB/Internal/DataProvider/Firebird/Translation/Firebird4MemberTranslator.cs` (M) -- Firebird4DateFunctionsTranslator: `RoundTripsInUtc`, `ToDateTimeOffsetFrame` (AT TIME ZONE 'UTC'), text-based DateTimeOffset date/time truncation; window translator citation moved to :88-96
+- `Source/LinqToDB/Internal/DataProvider/Firebird/Translation/FirebirdMemberTranslator.cs` (M) -- removed `TranslateDateTimeOffsetDatePart` override (base class now delegates to `TranslateDateTimeDatePart`, same behaviour); later citations shifted by -5 and re-anchored
 
 </details>

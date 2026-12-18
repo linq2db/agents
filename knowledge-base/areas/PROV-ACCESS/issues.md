@@ -3,8 +3,8 @@ area: PROV-ACCESS
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # PROV-ACCESS -- GitHub themes
@@ -13,9 +13,9 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - **Schema generation and model quality** -- T4 scaffold and schema-read issues affecting MS Access models. Context class names embed full file paths instead of derived names (#3191). Association names default to random GUIDs instead of derived back-reference names (#2331). Schema build error on Refresh in LINQPad with the ACE provider (#5235).
 - **Driver fidelity: ODBC and Jet OLE DB value handling** -- Access drivers handle some values differently from the core path. ODBC throws OverflowException for long parameters above int.MaxValue (#5748). ODBC drops the sub-second part of DateTime values in both directions while OLE DB keeps it (#5998). A projected difference of two local DateTime values is read back as TIME, which Access over ODBC fails on, while DB2 and Firebird truncate it (#5989). Jet OLE DB returns an undecodable NUMERIC buffer for AVG over a DECIMAL column (#5954). The DateTimeOffset offset is dropped instead of converted when the value is written as DateTime, on Access and SQL CE (#6360).
 - **ACE SQL shape limits: aggregates and correlated subqueries** -- ACE either rejects or silently mis-evaluates query shapes the core path generates. An uncorrelated `TOP 1 ... ORDER BY` column subquery whose select list is a correlated scalar subquery returns different values per outer row with no error, on both OLE DB and ODBC (#6032). A grouped aggregate compared with `Contains` is rendered in WHERE, which the server rejects with "Cannot have aggregate function in WHERE clause"; the aggregate belongs in HAVING or a wrapped subquery (#6047). ACE also rejects with "Query is too complex" when several members of one date difference each expand into their own DateDiff/DateAdd decomposition (#5993). Two silent mis-evaluations of Concat/Union shapes sit here too: a SelectQuery over Any() loses its Where and its Concat/Union operands (#6363), and Contains on a Concat/Union compares the value with the first SELECT only (#6365). Related resolved shape: Single() rendered as TOP 2 (#2557).
-- **Outer joins and UPDATE shape on Jet/ACE** -- Jet/ACE mishandles join shapes the core path emits. Jet treats an ON conjunct of a LEFT JOIN that reads only the preserved outer side as a filter, dropping outer rows that must be null-extended (#6215). linq2db wraps joined-side ON predicates that Jet accepts when IsComplexJoinConditionSupported is false (#6216). An UPDATE whose target sits on the preserved side of a RIGHT JOIN nested in a LEFT JOIN throws InvalidOperationException in the UPDATE correction step before any SQL is sent (#6240). An inner join on a value is moved past a following RIGHT JOIN, changing results (#6364). A LEFT JOIN over a VALUES source with a non-equality ON lifts the projection without a NULL guard (#6598).
-- **Access SQL text generation** -- Three open defects in the SQL text linq2db writes for Access. A SQL-side concatenation of a column with a non-null string parameter re-enters SqlExpressionConvertVisitor until StackGuard throws (#6193). A LIKE pattern that also contains an unclosed [ keeps a closed bracket pair as a character class (#6334). Identifier quotation is still to be improved (#3893, found by tests from #3892; indexed under SQL-PROVIDER).
-- **Math, rounding and cast translation on Access** -- Numeric operators and casts are translated to ACE SQL that gives different results from the .NET expression. Math.Round with AwayFromZero returns one unit too low for negative values (#6361). Sql.Round(value, 0) rounds to six decimal places instead of a whole number (#6362). A numeric cast emits no SQL conversion, so (int)x.Amount compares the untruncated value (#6502). Unsigned ~ and uint literals above int.MaxValue fail under the bitwise AND, OR and XOR operators because ACE has no 64-bit integer (#6469).
+- **Outer joins and UPDATE shape on Jet/ACE** -- Jet/ACE mishandles join shapes the core path emits. Jet treats an ON conjunct of a LEFT JOIN that reads only the preserved outer side as a filter, dropping outer rows that must be null-extended (#6215). linq2db wraps joined-side ON predicates that Jet accepts when IsComplexJoinConditionSupported is false (#6216). An UPDATE whose target sits on the preserved side of a RIGHT JOIN nested in a LEFT JOIN throws InvalidOperationException in the UPDATE correction step before any SQL is sent (#6240). An inner join on a value is moved past a following RIGHT JOIN, changing results (#6364). A LEFT JOIN over a VALUES source with a non-equality ON lifts the projection without a NULL guard (#6598, closed 2026-12-07). #6618 (open) checks whether native ACE still needs the IsAccessBuggyLeftJoinConstantNullability flag. #6694 (open) reads a sibling value on an unmatched outer row when the joined source has no row marker. #6667 (open) binds two parameters, one in a LEFT or RIGHT JOIN condition and one in WHERE, in swapped order on OLE DB.
+- **Access SQL text generation** -- Open defects in the SQL text linq2db writes for Access. A SQL-side concatenation of a column with a non-null string parameter re-enters SqlExpressionConvertVisitor until StackGuard throws (#6193). A LIKE pattern that also contains an unclosed [ keeps a closed bracket pair as a character class (#6334). Identifier quotation is still to be improved (#3893, found by tests from #3892; indexed under SQL-PROVIDER). On LibRed, a RANGE value-offset window frame over a captured OVER key fails at execution with a type mismatch (#6706).
+- **Math, rounding and cast translation on Access** -- Numeric operators and casts are translated to ACE SQL that gives different results from the .NET expression. Math.Round with AwayFromZero returns one unit too low for negative values (#6361). Sql.Round(value, 0) rounds to six decimal places instead of a whole number (#6362). A numeric cast emits no SQL conversion, so (int)x.Amount compares the untruncated value (#6502). Unsigned ~ and uint literals above int.MaxValue fail under the bitwise AND, OR and XOR operators because ACE has no 64-bit integer (#6469). Math.Sqrt over NULL fails on native Access, where Int, Sgn and Abs return NULL (#6665).
 
 ## Resolved themes
 - **VS2022 64-bit incompatibility** -- OLE DB / ODBC drivers in 64-bit environment. Access requires 32-bit drivers on VS2022 (64-bit IDE) (#3344, #5311).
@@ -36,15 +36,17 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - No active discussions. All 4 PROV-ACCESS discussions are closed.
 
 ## Stats
-- Open issues: 25 (#2331, #3191, #3893, #5235, #5748, #5954, #5989, #5993, #5998, #6032, #6047, #6193, #6215, #6216, #6240, #6334, #6360, #6361, #6362, #6363, #6364, #6365, #6469, #6502, #6598)
-- Closed issues: 23
-- Open PRs: 1 (#6268, tagged PROV-ACCESS but not Access-specific)
-- Total PRs: 25 (17 index-tagged PROV-ACCESS, 8 cited here under another tag)
-- Discussions: 4 (all closed)
-- Last fetched: 2026-12-06 (new issues #6334 to #6598 added; #5956, #5969, #5942 and #5944 now merged)
+- Open issues: 27 (index-derived: area PROV-ACCESS tag)
+- Closed issues: 24
+- Open PRs: 2 (#6268, #6514)
+- Total PRs: 26 (23 merged, 1 closed unmerged, 2 open)
+- Discussions: 4
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
 - Index entries scanned: 77 (48 issues + 25 PRs + 4 discussions); scope = index-tagged PROV-ACCESS or cited in this file
 - Themes extracted: 6 (open) + 13 (resolved)
+- Refresh 2026-12-18 (window from 2026-12-06): Corrected #6598 to closed 2026-12-07; placed open #6618, #6694 and #6667 in Outer joins, #6665 in Math, and #6706 in SQL text generation (LibRed-only, no open LibRed theme exists, so closest open place).
+
 </details>

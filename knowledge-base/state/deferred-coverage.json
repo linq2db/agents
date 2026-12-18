@@ -1,42 +1,12 @@
 {
   "schema": 1,
   "areas": {
-    "CLI": {
-      "deferred_at": "2026-12-06",
-      "deferred_at_sha": "",
-      "files": [
-        {
-          "path": "Tests/LinqToDB.CLI/WindowsImpersonationSessionTests.cs",
-          "reason": "not read, count only (5 cases)"
-        }
-      ]
-    },
     "TESTS-LINQ": {
       "deferred_at": "2026-12-06",
       "deferred_at_sha": "50e1a763fdf3a4d90d0a3226c225a12e4ed32545",
       "files": [
         {
-          "path": "Tests/Linq/Common/ChangeTypeTests.cs",
-          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
-        },
-        {
-          "path": "Tests/Linq/Linq/ColumnAliasTests.cs",
-          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
-        },
-        {
-          "path": "Tests/Linq/Linq/ConstructorTests.cs",
-          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
-        },
-        {
           "path": "Tests/Linq/Linq/DataContextExtensionsTests.cs",
-          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
-        },
-        {
-          "path": "Tests/Linq/Linq/DecompositionTests.cs",
-          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
-        },
-        {
-          "path": "Tests/Linq/Linq/DynamicWindowFunctionsTests.cs",
           "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
         },
         {
@@ -76,10 +46,6 @@
           "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
         },
         {
-          "path": "Tests/Linq/Linq/MemberTranslatorTests.cs",
-          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
-        },
-        {
           "path": "Tests/Linq/Linq/MultipleQueryTests.cs",
           "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
         },
@@ -89,10 +55,6 @@
         },
         {
           "path": "Tests/Linq/Linq/NullIfTests.cs",
-          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
-        },
-        {
-          "path": "Tests/Linq/Linq/NullableBoolTests.cs",
           "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
         },
         {
@@ -133,14 +95,6 @@
         },
         {
           "path": "Tests/Linq/Linq/TableFunctionOldTests.cs",
-          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
-        },
-        {
-          "path": "Tests/Linq/Linq/TableFunctionTests.cs",
-          "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
-        },
-        {
-          "path": "Tests/Linq/Linq/TagTests.cs",
           "reason": "not named in INDEX body at the 2026-12-06 denominator reset"
         },
         {

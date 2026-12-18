@@ -3,8 +3,8 @@ area: LINQPAD
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: low
-last_verified: 2026-10-21
-last_verified_sha: 89b5ce16278728b9936ba374827fea002c76e962
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # LINQPAD -- GitHub themes
@@ -20,21 +20,24 @@ last_verified_sha: 89b5ce16278728b9936ba374827fea002c76e962
 - **Connection dialog layout** -- Fixed-width dropdowns were clipped in the connection dialog. Fixed in PR #5579 (merged 2026-06-03).
 - **Driver repository migration** -- The driver moved into the main repository (PR #5104, merged 2025-08-20; post-release issue #5102 closed 2025-12-06).
 - **Build race in the LINQPad Pack project** -- The LinqToDB.LINQPad Pack project built the driver chain twice, so the Build and pack job failed intermittently with locked or missing obj files (MC2000, CS2001, CS2012). Fixed by PR #6030 (merged 2026-10-11).
+- **Vulnerable package fixes** -- PR #6638 (merged 2026-12-10) fixes vulnerable packages in two groups: transitive dependencies of the EF Core 3.1 test project, and packages named by the .NET advisories of 2026-12-10 that failed the NuGet audit on every PR. Neither the title nor the excerpt names LINQPad; the index area tag is LINQPAD.
 
 ## Active discussions
 No active discussions in this area.
 
 ## Stats
-- Open issues: 2 (#5235, #5253)
-- Closed issues: 8 (#846, #1383, #2216, #2534, #5102, #5242, #5497, #5768)
+- Open issues: 0 (index-derived: area LINQPAD tag)
+- Closed issues: 1
 - Open PRs: 0
-- Total PRs: 8 (#3803, #5104, #5247, #5421, #5571, #5579, #5786, #6030)
+- Total PRs: 6 (6 merged, 0 closed unmerged, 0 open)
 - Discussions: 0
-- Last fetched: 2026-10-21 (incremental refresh at 89b5ce162)
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
 - Index entries scanned: 18 (10 issues + 8 PRs + 0 discussions), matched on area LINQPAD, the "area: linqpad" label, or a LINQPad title
 - Themes extracted: 8 (2 open, 6 resolved)
 - Merge notes: PR #6030 added from the refresh fetch; PR #3803 (closed, area SCAFFOLD, LINQPad title) was in the index but missing from the prior stats
+- Refresh 2026-12-18 (window from 2026-12-06): Placed PR #6638 (merged 2026-12-10) as a resolved singleton; no stated states changed.
+
 </details>

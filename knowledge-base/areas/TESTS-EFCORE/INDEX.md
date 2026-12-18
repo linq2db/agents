@@ -3,8 +3,8 @@ area: TESTS-EFCORE
 kind: area-index
 sources: [code]
 confidence: medium
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 0/0
 coverage_tier_2: 160/197
 ---
@@ -17,7 +17,7 @@ EFCore integration test suite. Three `.csproj` files (`Tests.EntityFrameworkCore
 
 | csproj | TargetFramework | Production ref | Notes |
 |---|---|---|---|
-| `Tests.EntityFrameworkCore.EF3.csproj` | `net462` | `LinqToDB.EntityFrameworkCore.EF3.csproj` | Pins `Npgsql` 4.1.14 override for transitive vuln. Defines `EF_MYSQL` (Pomelo) |
+| `Tests.EntityFrameworkCore.EF3.csproj` | `net462` | `LinqToDB.EntityFrameworkCore.EF3.csproj` | Pins `Npgsql` 4.1.14 override for transitive vuln, and (Override Transient Vulnerable Deps group, `Tests.EntityFrameworkCore.EF3.csproj:14-24`) takes the central `Microsoft.Data.SqlClient` (EF Core 3.1 SqlServer resolves 1.1.3, no patched 1.x) and central `SQLitePCLRaw.lib.e_sqlite3` with `GeneratePathProperty` (EF Core 3.1 Sqlite resolves 2.1.2; the central version has no net462 asset group, so `Import Project="..\..\SQLite.Runtime.props"` copies its natives). Defines `EF_MYSQL` (Pomelo) |
 | `Tests.EntityFrameworkCore.EF8.csproj` | -- | -- | Deleted (EF8 test project dropped, its F# reference had already moved to EF10 in PR #6191) |
 | `Tests.EntityFrameworkCore.EF9.csproj` | -- | -- | Deleted (EF9 test project dropped, incl. its Pomelo 9.0.0 `VersionOverride`) |
 | `Tests.EntityFrameworkCore.EF10.csproj` | `net10.0` | `LinqToDB.EntityFrameworkCore.EF10.csproj` | Removes `Pomelo.EntityFrameworkCore.MySql` (no EF Core 10 release) and adds `Microting.EntityFrameworkCore.MySql` (the Microting fork, exposes the same `UseMySql` API) so MySQL tests run on EF10. `DefineConstants` is `EF10;EF10_OR_GREATER;EF_MYSQL;EF_FSHARP;$(DefineConstants)`: `EF10_OR_GREATER` gates EF10+ test behavior (named query filters in `NorthwindContextBase` / `ToolsTests`), `EF_MYSQL` gates the `UseMySql` arms, `EF_FSHARP` gates `FSharpTests`. `ProjectReference` to `..\EntityFrameworkCore.FSharp\Tests.EntityFrameworkCore.FSharp.EF10.fsproj` plus a direct `PackageReference` to `EntityFrameworkCore.FSharp` (a `ProjectReference` does not flow the package's types to `FSharpTests.cs`) |
@@ -338,6 +338,7 @@ There are no declared Tier-1 files for this area (row says `(none)`). See AUDIT-
 | `ContextTestBase.cs` | Core test base -- anchor candidate |
 | `NorthwindContextTestBase.cs` | Northwind test base |
 | `Tests/ToolsTests.cs` | Primary integration fixture -- anchor candidate |
+| `Tests/ToolsTests.cs` (#6345 pair) | `ClientSideDateTimeAddDaysKeepsIncrement` (`Tests/EntityFrameworkCore/Tests/ToolsTests.cs:904`): captured `DateTime?` `.Value.AddDays(1)` in a `Where` must not render `NULL,` and must match EF's count; `[ActiveIssue(6345)]`-gated on AllSqlServer and AllSQLite. `ClientSideDateTimeOffsetToUnixTimeIsNotZero` (`:935`): captured `DateTimeOffset.ToUnixTimeSeconds()/ToUnixTimeMilliseconds()` in a projection must be non-zero; SqlServer gated under `#if !NETFRAMEWORK` (EF Core 3.1 leaves the call on the client), SQLite passes. Both use `[EFIncludeDataSources(AllSqlServer, AllSQLite)]` |
 | `Tests/InterceptorTests.cs` | Interceptor surface tests |
 | `Tests/IssueTests.cs` (partial) | Regression fixture |
 | `Tests/ForMappingTests.cs` (partial) | Mapping fixture |
@@ -721,4 +722,9 @@ Read (this run -- delta, 1732302e..50e1a763, 24 changedFiles):
 - `Tests/IssueTests.cs`, `Tests/CustomContextIssueTests.cs` (M: #6463 rename of ~80 issue-numbered tests and nested types to behaviour names, `#region` markers dropped, removal of EF8/NodaTime-gated restrictions, MySQL arm under `#if EF_MYSQL`)
 - `Tests/FSharpTests.cs` (M: `#if EF10` -> `#if EF_FSHARP`, tests renamed `Option_RoundtripWithDefaultMapping*`), `Tests/InterceptorTests.cs` (M: 3 #6303 cache-key tests + `LimitingImplementation`/`ContextLookupImplementation`), `Tests/MySqlTests.cs` (M: 2 new #1801 cache tests), `Tests/ToolsTests.cs` (M: `PivotOperatorsOverADbSet`, `EF10_OR_GREATER`, `CS0618` pragmas for `FromSqlInterpolated`, `Throws.TypeOf` conversions)
 - `Tests/MappingSchemaCacheTests.cs` (M: `ManyServiceProvidersCreatedWarning` ignored on every options builder), `Tests/ManyToManyTests.cs` (M: `Assert.Catch` -> `Shouldly.Should.Throw`), `Tests/SqlTransparentExpressionTests.cs` (M: `Assert.DoesNotThrow` wrapper removed), `Tests/Providers.md` (M: MySQL row lists Microting for net10.0 and net11.0, Pomelo net462 only)
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Tests/EntityFrameworkCore/Tests.EntityFrameworkCore.EF3.csproj` (M) -- read in full diff: central `Microsoft.Data.SqlClient` and `SQLitePCLRaw.lib.e_sqlite3` package refs plus `SQLite.Runtime.props` import to replace vulnerable transitive versions.
+- `Tests/EntityFrameworkCore/Tests/ToolsTests.cs` (M) -- read in full diff: two new #6345 client-side date tests, both `[ActiveIssue]`-gated per provider.
+
 </details>

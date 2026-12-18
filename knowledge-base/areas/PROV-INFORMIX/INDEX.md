@@ -3,8 +3,8 @@ area: PROV-INFORMIX
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 11/11
 coverage_tier_2: 5/5
 ---
@@ -192,7 +192,8 @@ Date functions (`DateFunctionsTranslator`):
 - `DateParts.Millisecond` -- returns `null` (not supported).
 - `DateAdd` for `Millisecond` -- returns `null` (lines 273-281).
 - `MakeDateTime` -- `Mdy(m, d, y)` for date-only, `To_Date(string, "%Y-%m-%d %H:%M:%S")` for datetime (lines 52-113).
-- Truncate to date -- `Extend(dt, Year to Day)` with result typed as `DataType.Date` preserving column DbType (PR #5517, `InformixMemberTranslator.cs:306`).
+- Truncate to date -- `Extend(dt, Year to Day)` with result typed as `DataType.Date` preserving column DbType (PR #5517, `InformixMemberTranslator.cs:296`).
+- `DateTimeOffset` date parts -- `DateFunctionsTranslator` (`InformixMemberTranslator.cs:50`) no longer overrides `TranslateDateTimeOffsetDatePart`; the `DateFunctionsTranslatorBase` default (`DateFunctionsTranslatorBase.cs:2871`) calls `TranslateDateTimeDatePart`, identical to the removed override.
 - Truncate to time -- cast through `datetime Hour to Second` -- `CHAR(8)` (lines 311-321).
 
 Now-translation overrides (PR #5467 -- 5-virtual split):
@@ -395,5 +396,8 @@ Window function translation (`InformixWindowFunctionsMemberTranslator` extends `
 **Read (this run -- delta):** (2026-12-06, sha 50e1a763f)
 - `Source/LinqToDB/Internal/DataProvider/Informix/InformixMappingSchema.cs` -- comment-only change: the `TO_DATE` datetime-literal rationale now points to `InformixTests.InsertDateTimeWithInformixQualifiers` instead of `Issue1307Tests`. No behavior change.
 - `Source/LinqToDB/Internal/DataProvider/Informix/InformixSqlOptimizer.cs` -- comment-only change in `FixSetOperationValues`: referenced tests renamed from `Issue4220Test, UnionCteWithFilter` to `UnionAllSiblingEntitiesWithTypedNullPlaceholders, UnionCteWithFilter`. No behavior change.
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Source/LinqToDB/Internal/DataProvider/Informix/Translation/InformixMemberTranslator.cs` (M) -- removed the `TranslateDateTimeOffsetDatePart` override (same as base default); one citation corrected.
 
 </details>

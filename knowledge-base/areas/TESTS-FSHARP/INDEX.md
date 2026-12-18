@@ -3,8 +3,8 @@ area: TESTS-FSHARP
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 0/0
 coverage_tier_2: 27/27
 ---
@@ -97,7 +97,7 @@ Split per EF version: `Tests.EntityFrameworkCore.FSharp.EF10.fsproj` (`TargetFra
 | `OptionQueryTests.fs` | (no issue id) | SQL translation of option/voption members (`IsSome`/`IsNone`/`Value`, FSharp.Core module functions) in predicates and projections, option `.Value` vs plain column comparison |
 | `DuQueryTests.fs` | (no issue id) | Single-case DU (class, struct, private-representation) column auto-mapping, option-over-DU translation (incl. `.Value` vs union column), mapping-boundary pins |
 | `GeneratedModel.fs` | #1553 / #6443 | Scaffolder-shaped F# record round-trip, option-typed function arguments reach the query unchanged |
-| `GeneratedCode.fs` | #1553 / #6445 / #6021 | Runtime tests over committed F# scaffolder goldens (SQLite, SQL Server, plain and fluent) |
+| `GeneratedCode.fs` | #1553 / #6445 / #6021 | Runtime tests over committed F# scaffolder goldens (SQLite, SQL Server, plain and fluent). #6445: `SqlTypeOptionParent` (`Tests/FSharp/GeneratedCode.fs:131`), a hand-written `[<Table("Parent")>]` record whose `ParentId` / `Value1` are `SqlInt32 option` (provider-specific scalar inside an option); `TestSelectEntityWithSqlInt32Option` (`:135`) selects the table and checks `Value1` values against `parentValue1` and every `ParentId` is `Some`. The file now opens `LinqToDB.Mapping` for the `Table` / `Column` attributes |
 
 ## Files (Tier 1 / Tier 2)
 
@@ -242,4 +242,8 @@ Read (this run -- delta):
 - `Tests/FSharp/SelectTest.fs` -- `Issue3699Test` renamed `GroupJoinSelectManyOverJoinedAnonymousTypes`.
 
 Updated Tier-2 total (this run): 27/27 (4 new files: EF10 and EF11 fsprojs, `GeneratedModel.fs`, `GeneratedCode.fs`). No skips. The linked `Tests/FSharp.Scaffold/**` goldens are outside this area (read as context only).
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Tests/FSharp/GeneratedCode.fs` (M) -- read in full diff: adds `open LinqToDB.Mapping`, record `SqlTypeOptionParent` and `TestSelectEntityWithSqlInt32Option` (#6445 `SqlInt32 option` columns).
+
 </details>

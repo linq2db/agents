@@ -3,8 +3,8 @@ area: PROV-SQLCE
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 11/11
 coverage_tier_2: 10/10
 ---
@@ -121,15 +121,16 @@ In `SqlCeDataProvider.BulkCopy` (`SqlCeDataProvider.cs:163-198`), if `BulkCopyTy
 - **String**: `SqlCeStringMemberTranslator` -- `LPAD` via `REPLICATE + concatenation`, `String.Join` via `CONCAT_WS` emulation with `SUBSTRING` trim, `TrimStart`/`TrimEnd` whitespace-only (custom trim chars return `null`), `string.Concat` via `ConfigureConcat(wrapByCoalesce: true)`, `IsNullOrWhiteSpace` via chained `REPLACE` over 25 Unicode whitespace codepoints (`SqlCeMemberTranslator.cs:325-338`).
 - **Guid**: `GuidMemberTranslator` -- `ToString()` -> `LOWER(CAST(x AS char(36)))`.
 - **Aggregate**: `SqlCeAggregateFunctionsMemberTranslator` -- `IsCountDistinctSupported = false`, `IsAggregationDistinctSupported = false`.
+- **DateTimeOffset date parts**: `DateFunctionsTranslator` (`SqlCeMemberTranslator.cs:68`) no longer overrides `TranslateDateTimeOffsetDatePart`; the base default (`DateFunctionsTranslatorBase.cs:2871`) delegates to `TranslateDateTimeDatePart`, as the removed override did.
 - **`NewGuid`**: overridden at `SqlCeMemberTranslator` level (`SqlCeMemberTranslator.cs:342-346`) -- emits `NewID()` as a non-pure function (`NonPureFunction`).
 - **Window functions**: `SqlCeWindowFunctionsMemberTranslator` (nested class) overrides `IsWindowFunctionsSupported` to `false`, wired via a `CreateWindowFunctionsMemberTranslator()` override (`SqlCeMemberTranslator.cs:370-378`, delta sha `36ee4f82f`) -- mirrors `SqlProviderFlags.IsWindowFunctionsSupported = false` at the translator layer (base `WindowFunctionsMemberTranslator` default is `true`).
 
 **Delta -- PR #5467 (`d779808a2`):** `DateFunctionsTranslator` now overrides three `Now`-family methods:
-- `TranslateNow` (`SqlCeMemberTranslator.cs:232-237`): emits `GetDate()` with `ParametersNullabilityType.NotNullable`. Previously, `Now` translation fell through to the base class default (`CURRENT_TIMESTAMP`).
-- `TranslateServerNow` (`SqlCeMemberTranslator.cs:226-230`): delegates to `TranslateNow`. CE is an embedded engine with no server-side timezone, there is no distinction between local and server time.
-- `TranslateZonedNow` (`SqlCeMemberTranslator.cs:239-243`): also emits `GetDate()`. CE has no `DateTimeOffset` support so there is no zoned-time concept.
+- `TranslateNow` (`SqlCeMemberTranslator.cs:225-230`): emits `GetDate()` with `ParametersNullabilityType.NotNullable`. Previously, `Now` translation fell through to the base class default (`CURRENT_TIMESTAMP`).
+- `TranslateServerNow` (`SqlCeMemberTranslator.cs:219-223`): delegates to `TranslateNow`. CE is an embedded engine with no server-side timezone, there is no distinction between local and server time.
+- `TranslateZonedNow` (`SqlCeMemberTranslator.cs:232-236`): also emits `GetDate()`. CE has no `DateTimeOffset` support so there is no zoned-time concept.
 
-**Delta -- PR #5517 (`c3f260f68`):** `DateFunctionsTranslator` now overrides `TranslateDateTimeTruncationToDate` (`SqlCeMemberTranslator.cs:213-223`): emits `CAST(CONVERT(nvarchar(10), <expr>, 101) AS datetime)`. This is the LINQ member-translator path for `DateTime.Date` truncation, distinct from (and parallel to) the existing `SqlCeSqlExpressionConvertVisitor` path which handled legacy expression-tree rewrites. Both paths produce the same SQL.
+**Delta -- PR #5517 (`c3f260f68`):** `DateFunctionsTranslator` now overrides `TranslateDateTimeTruncationToDate` (`SqlCeMemberTranslator.cs:206-216`): emits `CAST(CONVERT(nvarchar(10), <expr>, 101) AS datetime)`. This is the LINQ member-translator path for `DateTime.Date` truncation, distinct from (and parallel to) the existing `SqlCeSqlExpressionConvertVisitor` path which handled legacy expression-tree rewrites. Both paths produce the same SQL.
 
 **Delta -- PR #5515:** `SqlCeStringMemberTranslator` now overrides `TranslateTrimStart` and `TranslateTrimEnd` (`SqlCeMemberTranslator.cs:261-275`): when `trimChars != null` (custom character set), returns `null` (CE has no native trim-chars support -- falls back to client-side or errors), when `trimChars == null` (whitespace-only), delegates to `base`. Previously CE relied on the base class for both cases.
 
@@ -253,5 +254,8 @@ Read (this run -- delta):
 Read (this run -- delta sha `50e1a763f`):
 - `DataProvider/SqlCe/ISqlCeSpecificQueryable.cs` -- cosmetic: empty `{ }` body replaced by a semicolon-terminated interface declaration, no API change
 - `DataProvider/SqlCe/ISqlCeSpecificTable.cs` -- cosmetic: empty `{ }` body replaced by a semicolon-terminated declaration after the `notnull` constraint, no API change
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Source/LinqToDB/Internal/DataProvider/SqlCe/Translation/SqlCeMemberTranslator.cs` (M) -- removed the `TranslateDateTimeOffsetDatePart` override (same as base default); date-section citations shifted by 5-7 lines and corrected.
 
 </details>

@@ -3,8 +3,8 @@ area: TESTS-INFRA
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 16/16
 coverage_tier_2: 106/106
 ---
@@ -76,6 +76,9 @@ Delta 2026-12-06 (config and data):
 - Target-framework sections in `DataProviders.json`, `UserDataProviders.json.template` and `Data/Setup Scripts/UserDataProviders.json` are `NET100` and `NET110` (net8/net9 sections removed). `DataProviders.json` adds `Azure.TestJob` (`BasedOn: AzureConnectionStrings`), the single per-job provider-list key staged as `UserDataProviders.json` for whichever TFM a CI leg runs (`Build/Azure/configs/<job>.json`). `NETFX.Azure`, `NET100.Azure`, `NET110.Azure` now `BasedOn` it, so a new .NET version costs only its own two sections here. In the template the former `NET80` block became `NET100`, `NET90` became `NET110`, and the old standalone `NET100` copy is deleted.
 - Managed MS Access provider (LibRed): new configurations `Access.LibRed.Mdb` / `Access.LibRed.Accdb` (+ `.Data` variants) with a `Data Source=Database/[Data/]TestData.LibRed.{mdb,accdb}` connection string (Data Source is the only keyword it takes). They are listed in the non-netfx provider list only, because LibRed has no netfx build. Seed files `Data/TestData.LibRed.mdb` and `Data/TestData.LibRed.accdb` are new binaries, copied by `DatabaseUtils.CopyDatabases` (new switch cases for `Access.LibRed.Mdb.Data` and `Access.LibRed.Accdb.Data`). The template gains the same commented entries and connection strings.
 - `Data/Setup Scripts/pgsql19.cmd` now pulls and runs `postgres:19` (was `19beta1`).
+- Linux-host `.sh` counterparts (new): every `.cmd` that runs a Linux image except `all.cmd` has a `.sh` twin in `Data/Setup Scripts/` (`clickhouse.sh`, `pgsql10..19.sh`, `oracle11..23.sh`, `sqlserver2017..2025.sh`, `firebird25..50.sh`, `mysql.sh`, `mariadb.sh`, `db2.sh`, `informix14.sh`, `saphana2.sh`, `sybase-ase.sh`, `ydb.sh`) doing the same steps with plain `docker`, runnable from any directory (`cd "$(dirname "$0")"`). Helpers `wait.sh`, `wait-err.sh`, `wait-exit.sh`, `pgsql-createdb.sh` exit non-zero instead of polling forever when the container stops, and callers chain `|| exit 1`. PostgreSQL `.sh` scripts do not mount `/var/run/postgresql` (host socket dir on Linux); `saphana2.sh` uses the `hdbsql` inside the HANA container instead of `Redist/SapHana/hdbsql.exe`.
+- YDB container: `ydb.cmd` / `ydb.sh` now set `YDB_USE_IN_MEMORY_PDISKS=true` (the literal string; `1` was silently ignored) and copy `ydb-preinit.sh` into `/preinit.d` of the container. The script empties `${YDB_WORKING_DIR:-/ydb_data}` before each start, because in-memory PDisks do not survive a restart and a restarted container otherwise has no storage pools (ydb-platform/ydb#17760). A container created by an older script must be recreated.
+- Script renames/fixes: `informix.cmd` is now `informix14.cmd` (container `informix14`, referenced from `all.cmd` and `start-minimal.ps1`); `start-minimal.ps1` uses `mysql.cmd` (was `mysql80.cmd`); `mysql57.cmd` pulls `mysql:5.7` (was a nonexistent `mysql57:5.7`).
 - `Tests/Linq/Tests.csproj` and `Tests/Tests.Playground/Tests.Playground.csproj` drop the net8-only `Sap.Data.Hana.Net.v8.0` package (only `v10.0` remains). `Tests.csproj` also sets `SatelliteResourceLanguages=en`, adds a `Tests.Scaffold.Harness` project reference (non-net462), and removes the `System.Security.Cryptography.Pkcs` pin on net11+ (NU1510). `Tests.Base.csproj` drops the `Microsoft.AspNetCore.Server.Kestrel.Core` pin and has the same net11 `Pkcs` removal.
 
 ### Environment switches (`TestEnvironment`)
@@ -97,6 +100,7 @@ Tests now run in parallel across providers while tests on one physical database 
 - `ResourceLaneDispatcher : IWorkItemDispatcher` -- installed over NUnit's `ParallelWorkItemDispatcher` by `ResourceLaneDispatcherInstaller.TryInstall(strategy, diagnostics, maxLanes, out levelOfParallelism, out installed)` from assembly one-time setup (no-op returning false on a non-parallel run). `Dispatch` order: (1) already holding the gate on this thread -> run inline; (2) `[NonParallelizable]` (detected via the `ParallelScope.None` property, because a method-level mark yields `ExecutionStrategy.Direct`) -> **exclusive lane**; (3) `CompositeWorkItem` -> forwarded to the original dispatcher; (4) leaf -> `IResourceLaneStrategy.Classify(test)` (null == `GatedInline`). `Start` throws (must never reach it). `CancelRun()` (no `force` argument any more) cancels the original and completes lanes; `Shutdown(report, timeout)` joins each lane thread (skipping the current thread) and reports lanes stuck on a named test.
 - Lane kinds (`SerialLane`, one background thread each, `LaneGating`): **Read** (resource lane, per `ResourceKey`, case-insensitive: takes the shared `ReaderWriterLockSlim` read lock, a `_laneThrottle` permit capped at `maxLanes`, and optionally the global `_secondaryMutex` semaphore), **Write** (exclusive lane: write lock, waits for all resource lanes to go idle, not throttled), **None** (ungated lane in a separate keyspace for resource preparation: no lock, no permit, own thread). Per-thread `ThreadLocal<bool> _gateHeld` lets synchronous nested dispatches skip the non-recursive gate. A per-item exception is contained and logged so a lane thread never dies silently. `Enqueue` after `Complete` runs the item inline.
 - `LaneDisposition` enum (`GatedInline`, `SerialLane`, `Ungated`) and `LaneAssignment` readonly struct with factories `GatedInline()`, `Serial(key, requiresSecondaryMutex)`, `Ungated(key)`. `IResourceLaneStrategy.Classify(ITest)` is the single customization seam. `IParallelDiagnostics` (`Log(string)`) with `NullParallelDiagnostics.Instance` (default) and `DelegateParallelDiagnostics(Action<string>)`.
+- `ResourceLaneDispatcher` ungated-wait (new): the constructor now takes `activeTests` (`IReadOnlyList<ITest>`, passed by `ResourceLaneDispatcherInstaller` from `TestContext.CurrentContext.ActiveTests`) and `ungatedTimeout` (default 5 minutes). Tests classified `Ungated` (and not inside a `[NonParallelizable]` scope, `IsInsideNonParallel`) are recorded in `_pendingUngated`; ungated lanes call `OnUngatedItemFinished` as `afterItem` hook. The exclusive lane's `beforeItem` hook `WaitForUngatedItems` blocks on `_ungatedDone` before taking the write lock, since ungated tests take no lock and global state changed by a `[NonParallelizable]` test could break their preparation. On timeout it logs the pending names via `TestContext.Progress`, sets `_ungatedDone` and never waits again; `CompleteLanes` also sets it. `SerialLane` gained `beforeItem` / `afterItem` ctor parameters. `IsPendingUngated(testId)` is public.
 - `ResourceReadinessLatch` -- per-key one-shot `ManualResetEventSlim` gate (`MarkReady`, `WaitReady(key, timeout)`). linq2db holds one in `CustomTestContext` (`MarkDatabaseReady`, `AwaitDatabaseReady` with a 2-minute bound, `IsDatabaseReady` non-blocking probe).
 - `DatabaseLaneStrategy.Classify`: no provider context -> `GatedInline`; a `CreateDatabase` case (`NUnitUtils.IsCreateDatabase`) -> `Ungated(context)`; otherwise `Serial(context, requiresSecondaryMutex)` where the mutex is required for a remote variant or a `[UsesRemoteContext]` test. Direct and remote variants of one provider share a lane (`NUnitUtils.GetContext` strips the remote suffix), and the secondary mutex serializes tests that share the single in-process LinqService host.
 - `NUnitUtils` helpers added: `UsesRemoteContext(test)` (method or class `[UsesRemoteContext]`), `IsGloballyExclusive(test)` (walks parents for `ParallelScope.None`), plus existing `IsCreateDatabase` and `GetContext`.
@@ -309,6 +313,7 @@ Run on the build host from the `installers` directory. Each `buildYYYY.cmd` wipe
 | `BaselineComparer` / `BaselineComparison` | `Tests/Base/BaselineComparer.cs` | Hash-pairs the direct and remote baseline of a case, reports Matched / Mismatched |
 | `TestComparers` | `Tests/Base/TestComparers.cs` | Default `IEqualityComparer<T>` for assertions (scalar, decimal-by-value, sequence, member comparison) |
 | `TestExtensions` | `Tests/Base/TestExtensions.cs` | `OmitUnsupportedCompareNulls`, `UsesCombinedCommands`, `UsesCombinedEagerLoading` |
+| `TestExtensions.UsesCombinedQueryBatch` | `Tests/Base/TestExtensions.cs` | Whether a `QueryBatch` with a collection runs as one command: `DataConnection`/`DataContext`, multi-statement batch and multiple result sets supported, and `UseCombinedCommands` or provider support not connection-string dependent |
 
 ## Files (Tier 1 / Tier 2)
 
@@ -401,6 +406,7 @@ Run on the build host from the `installers` directory. Each `buildYYYY.cmd` wipe
 - `Tests/Base/Remote/WCF/WcfServerContainer.cs` -- extends `ServerContainerBase<TestWcfLinqService>`; `net.tcp` binding; 10MB message limits; `Host_Faulted` still throws `NotImplementedException`
 - `Tests/Base/Remote/gRPC/GrpcServerContainer.cs` -- extends `ServerContainerBase<TestGrpcLinqService>`; HTTPS; `Startup.GrpcLinqService` static handshake; `UseDeveloperExceptionPage`
 - `Tests/Base/TestBase.AssertQuery.cs` -- `RemapNullsOrdering` added: translates `LinqExtensions` OrderBy/ThenBy overloads with `Sql.NullsPosition` to two-step standard LINQ ordering; `SqlQueryRootExpression` now also replaced with `ConstantExpression(dc)` alongside `ExpressionConstants.DataContextParam`
+- `Tests/Base/TestBase.AssertQuery.cs` (delta 1db51060c) -- in-memory rewriter also unwraps `LinqExtensions.AsCte` / `AsCteInternal` to the source query (a CTE is its source in memory)
 - `Tests/Base/TestProgressReporter.cs` -- new file: `TestProgressReporterAttribute` (assembly `ITestAction`) + `TestProgressTracker` (throttled JSON heartbeat to `.build/.agents/test-progress.<tfm>.<pid>.json`); opt-in via `LINQ2DB_TEST_PROGRESS` env var; atomic write via `File.Replace`; up to 20 recent failures captured
 - `Tests/Base/TestProvName.cs` -- SQL Server 2025 entries added (`AllSqlServer2025`, `AllSqlServer2025MS`, `AllSqlServer2025Plus`, ranges updated); PostgreSQL 17/18 entries added (`PostgreSQL17`, `AllPostgreSQL17Plus`, `AllPostgreSQL18Plus = ProviderName.PostgreSQL18`)
 - `Tests/Tests.Playground/AssemblyInfo.TestProgress.cs` -- applies `[assembly: TestProgressReporter]` to the Playground project; no other test-infra API changes
@@ -548,4 +554,17 @@ Run on the build host from the `installers` directory. Each `buildYYYY.cmd` wipe
 - `docker/mssql/installers/download.txt` -- source URLs for media and updates
 - `docker/mssql/tls11_enable.reg`, `docker/mssql/tls11_disable.reg` -- SCHANNEL client TLS toggles
 - `docker/**/*.dll` -- not read (vendored binaries, Tier 3)
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Tests/Base/Parallelization/ResourceLaneDispatcher.cs` (M) -- read in full diff: pending-ungated tracking, `WaitForUngatedItems`, `SerialLane` before/after hooks, `IsInsideNonParallel`
+- `Tests/Base/Parallelization/ResourceLaneDispatcherInstaller.cs` (M) -- passes `ActiveTests` to the dispatcher
+- `Tests/Base/Parallelization/LaneDisposition.cs` (M) -- doc comment: exclusive items wait for ungated items
+- `Tests/Base/TestBase.AssertQuery.cs` (M) -- `AsCte`/`AsCteInternal` unwrapped in the in-memory rewriter
+- `Tests/Base/TestExtensions.cs` (M) -- new `UsesCombinedQueryBatch`
+- `Tests/Base/Attributes/FeatureSources/SupportsDateTimeOffsetContextAttribute.cs` (M) -- comment only: Firebird 4/5 drop the offset on direct writes
+- `Data/Setup Scripts/ydb.cmd` (M), `ydb.sh` (A), `ydb-preinit.sh` (A) -- in-memory PDisks `true`, preinit script (read in full)
+- `Data/Setup Scripts/wait.sh`, `pgsql17.sh` (A) -- read in full as representatives of the helpers / per-provider `.sh` scripts
+- `Data/Setup Scripts/all.cmd`, `start-minimal.ps1`, `mysql57.cmd`, `readme.md` (M) -- informix14 rename, mysql.cmd, mysql:5.7 image, Linux-hosts readme section
+- `Data/Setup Scripts/` remaining new `.sh` scripts (clickhouse, db2, firebird25/30/40/50, informix14, mariadb, mysql, mysql57, oracle11/12/18/19/21/23, pgsql-createdb, pgsql10-19/92/93/95, saphana2, sqlserver2017/2019/2022/2025, sybase-ase, wait-err, wait-exit) -- grep only (diff stat scanned); same pattern as the read ones; not counted in tier totals
+
 </details>

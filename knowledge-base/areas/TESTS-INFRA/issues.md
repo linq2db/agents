@@ -3,8 +3,8 @@ area: TESTS-INFRA
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: medium
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # TESTS-INFRA -- GitHub themes
@@ -13,7 +13,7 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - **Baseline comparison and capture** -- Direct-vs-remote SQL baseline gating now runs on every run, with declarative suppressions (`[NoBaselines]`, `ActiveIssue(BaselinesMismatch)`). #6061 merged 2026-10-28 (see Resolved). Open #5918 covers two remaining baseline-capture races and the unsorted schema-filter list.
 - **Flaky tests from pooled connections and shared state** -- Intermittent failures trace to state shared across tests or runs. #5745: a YDB schema read fails when one undescribable path breaks the whole listing (SchemeError). #6012: a cancelled Firebird async call can poison a pooled connection; the test-side workaround #6013 is merged.
 - **Test lane routing for context-less tests** -- #6232 (open) proposes running tests that carry no provider context in the default provider's lane.
-- **Gate mechanics and host-dependent gates** -- Gates fail in two ways. An attribute does not rewrite the outcome in a fixture without `[SetUp]` / `[TearDown]` (#6174, closed 2026-11-30; see Resolved). A gate keyed to host settings fails on other hosts (#6164: SQLite #2107 `DateTimeRoundtrip_*Utc` gates fail on non-UTC hosts). #6296 (merged 2026-11-11) removes two stale Access #6203 gates.
+- **Gate mechanics and host-dependent gates** -- Gates fail in two ways. An attribute does not rewrite the outcome in a fixture without `[SetUp]` / `[TearDown]` (#6174, closed 2026-11-30; see Resolved). A gate keyed to host settings fails on other hosts (#6164, closed 2026-11-24: SQLite #2107 `DateTimeRoundtrip_*Utc` gates fail on non-UTC hosts). #6296 (merged 2026-11-11) removes two stale Access #6203 gates.
 - **Result comparison without a comparer** -- Without a comparer, AssertQuery checked only the row count for a scalar element type (#6099). #6131 switched to value comparison. #6179 (open) finds the test comparer still ignores the key of an `IGrouping`.
 
 ## Resolved themes
@@ -22,7 +22,7 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - **Gate hygiene** -- #6097 rewrote Issue4199 to the issue's repro and removed the gate, closing #4199. #6029 excluded Sybase from `UnusedSource_Query` instead of gating it, because the test's MERGE segfaults the ASE session. #6048 gates the PostgreSQL remote case of Issue5972 only when baselines are written. #6015 (remove gates that now pass) was closed without merge. #5882 replaced `[ActiveIssue]` with a run-and-verify attribute. #6135 gates TestNullConfiguration on SQLite.Classic. #6171 states why MDS UDT reads are gated on net8+. #5908 stopped executing the 101-join StackOverflow test.
 - **Gate outcome rewriting (fixtures without SetUp / TearDown)** -- #6174 (closed 2026-11-30): `[ActiveIssue]` / `[ThrowsWhen]` did not rewrite outcomes in fixtures without `[SetUp]` / `[TearDown]`. The closing change is not identified in the index excerpt.
 - **Flaky tests resolved** -- #5887 (ParameterReuse cost test flaky on netfx legs, missing `[QueryCacheTest]`) closed after its fix #5912 landed. #5763 (merged 2026-11-06) bumps Ydb.Sdk to 0.38.0 and skips tables dropped during the primary-key read; #5745 stays open. #6104 locks client-side evaluation of a captured collection's Count.
-- **Test database lifecycle** -- #6054 makes MySQL `CreateDatabase` recreate a missing database after an interrupted run. #5765 (DB2 AllTypes junk rows accumulate across runs) is closed; the closing change is not identified in the index excerpt. #5920 truncates the Sybase test databases' log on checkpoint. #5986 fixes the local Oracle 12 setup script. #6161 tests the SQL Server case-sensitive catalog and merges the custom SQL Server test modes onto 2025.
+- **Test database lifecycle** -- #6054 makes MySQL `CreateDatabase` recreate a missing database after an interrupted run. #5765 (DB2 AllTypes junk rows accumulate across runs) is closed; the closing change is not identified in the index excerpt. #5920 truncates the Sybase test databases' log on checkpoint. #5986 fixes the local Oracle 12 setup script. #6161 tests the SQL Server case-sensitive catalog and merges the custom SQL Server test modes onto 2025. #6601 adds Linux shell counterparts (`<id>.sh`) of the local test-database setup scripts in `Data/Setup Scripts/`, running the Linux images with plain `docker` (merged 2026-12-14).
 - **CI test-leg plumbing** -- #5322 (merged 2026-02-03) fixed the Testing configuration and filtered solutions. #6005 split the x86 Access MDB leg per provider after OutOfMemory in NUnit result aggregation. #6011 restored Docker Hub login on Azure test legs. #6017 added a macOS leg to the CLI tests job. #6004 retries baselines pushes that fail with HTTP 5xx. #6006 bases stacked PRs' baselines on the parent's baselines branch. #5990 and #5996 renamed sqlserver2016.cmd to sqlserver2016-win.cmd (it starts a Windows container). #5950 disabled the ODP.NET statement cache and moved the Oracle legs to GitHub Actions. #5962 fixed the ClickHouse CI leg on ClickHouse 26.9. #6128 runs the release-PR provider matrix on GitHub Actions. #6126 fixed release-run failures from build 24621. #6132 skips the setup steps in a test job whose matrix selected no leg. #6288 stops Azure Pipelines auto-cancelling in-flight PR runs.
 - **Provider test dependencies** -- #5888 pins NUnit parallelism on the Oracle GitHub Actions legs to match Azure (closed; moved from Open). #5730 replaced the legacy dotMorten SQL Server types test dependency (closed; moved from Open).
 - **Baseline pipeline fixes** -- #6061 compares direct and remote baselines on every run and adds `[NoBaselines]` and `ActiveIssue(BaselinesMismatch)` (merged 2026-10-28; moved from Open). #6222 leases the baselines-branch rebase push so it cannot delete concurrent leg commits. #6290 keeps a failed baselines-PR retarget non-fatal. #6291 resolves baselines rebase conflicts to the base branch's side. #5917 makes SQL baselines agree between the release and PR pipelines. #6259 excludes SchemaProvider_TableDroppedConcurrently from baselines.
@@ -33,16 +33,18 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - None in this area as of 2026-11-11.
 
 ## Stats
-- Open issues: 6 (index-derived: cited issues with state open in github/issues-index.json)
-- Closed issues: 13 (index-derived: cited issues with state closed in github/issues-index.json)
-- Open PRs: 0 (index-derived: cited PRs with state open in github/prs-index.json)
-- Total PRs: 47 (index-derived: cited PRs; 46 merged, 1 closed unmerged, #6015)
-- Discussions: 0 (index-derived: github/discussions-index.json entries tagged TESTS-INFRA)
-- Last fetched: 2026-12-06 (carried over; not index-derived)
+- Open issues: 2 (index-derived: area TESTS-INFRA tag)
+- Closed issues: 4
+- Open PRs: 0
+- Total PRs: 33 (30 merged, 3 closed unmerged, 0 open)
+- Discussions: 0
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
 - Index entries scanned: 371 updated in the 2026-10-21..2026-11-11 window (201 issues + 170 PRs + 0 discussions), plus area-tag lookups (TESTS-INFRA: 6 issues tagged); refresh r1206 added 1 updated item (#6174)
 - Themes extracted: 15 (5 open, 10 resolved)
 - Stats count only items cited in this artifact
+- Refresh 2026-12-18 (window from 2026-12-06): Added #6601 (merged 2026-12-14, Linux shell setup scripts) to the test database lifecycle theme; stated #6164 as closed 2026-11-24.
+
 </details>
