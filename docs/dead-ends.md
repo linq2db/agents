@@ -574,6 +574,14 @@ Measured on ACE OleDb / ODBC (#6203): under DISTINCT every NULL-aware key is rej
 
 **Don't re-attempt:** either reference comparison. Walk the outer column's `SqlColumn` chain to the layer whose `Parent == placeholder.SelectQuery`, then compare that layer's `Expression` to `placeholder.Sql` (`DistinctBuilder.SelectsPlaceholder`). (#6170, `979a9f2ae`)
 
+## EXPR-TRANS: forcing a parameter into an object row of `Distinct()` with `Sql.Parameter`
+
+**Tried:** `db.Person.Select(r => new { Value = Sql.Parameter(value) }).Distinct()` in `AccessTests.TestParametersWrapping`, to keep a SQL parameter among the DISTINCT columns after #6581 stopped selecting captured values there.
+
+**Failed because:** an outer `Sql.Parameter` in an object row stays on the client, as the bare captured value does: both emit `SELECT 1 FROM (SELECT DISTINCT 1 as [c1] …)`, with and without `Distinct()` no parameter is sent, and the rows are right. Measured on Access ACE ODBC with the #6581 branch.
+
+**Don't re-attempt:** `Sql.Parameter` for a test that needs a parameter in the select list. Select a scalar: `Select(r => value).Distinct()` builds the value as its own DISTINCT column (`SELECT DISTINCT CVar(?)`). (#6581, `9ece32e19`)
+
 ## SQL-PROVIDER: rounding a double on Access with a midpoint test against a literal
 
 **Tried:** porting `RoundAwayFromZeroByMagnitude` to Access for `Sql.Round(double)` / `Math.Round(double, AwayFromZero)`: first `IIF(m - Int(m) = 0.5, Int(m) + 1, Round(m, 0))`, then `Int(m) + IIF(m - Int(m) >= 0.5, 1, 0)`.
