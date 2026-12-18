@@ -55,6 +55,17 @@ Input — two forms (preferred first)
       -CompareTo <path>         — a second -OutFile JSON; prints archetype hits gained
                                   and lost from it to -From (gate for an archetype edit)
 
+    Own-set compare mode (with -Pr; no diff bodies, no gh):
+      -CompareTips <old>,<new>  — has the PR's own baselines set changed between two tips of
+                                  its branch? Per tip: merge-base with -BaseRef, then path and
+                                  new blob from `git diff --raw --no-renames <merge-base> <tip>`.
+                                  A moved tip often only rebased onto baselines master, and a
+                                  tip-to-tip diff then shows other PRs' files (#6438). Prints
+                                  { status = "compared", old/new = { tip, mergeBase, files },
+                                  differenceCount, differences[] = { path, old, new } }; a
+                                  blob of all zeros means the file is absent on that side.
+                                  Empty differences: nothing new to read.
+
     Pass a Windows path through -BaselinesPath, never through the stdin JSON: its
     backslashes are JSON escapes, and the call dies with "Bad JSON escape sequence".
 
@@ -187,7 +198,8 @@ param(
     [string]$Select,
     [string]$CompareTo,
     [switch]$WithDiff,
-    [int]$MaxDiffLines = -1
+    [int]$MaxDiffLines = -1,
+    [string[]]$CompareTips
 )
 
 $global:ScriptBaseName = 'baselines-diff'
@@ -639,6 +651,42 @@ function ConvertTo-GitHubBlobPath {
 if ($m.fetch) {
     $f = Invoke-Git @('-C',$clonePath,'fetch','origin')
     if (-not $f.ok) { Exit-WithError "git fetch ${clonePath}: $($f.error)" }
+}
+
+if ($CompareTips) {
+    # `pwsh -File` passes `a,b` as one string; the PowerShell tool passes an array.
+    $tips = @($CompareTips | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($tips.Count -ne 2) { Exit-WithError "-CompareTips takes two commits, <old>,<new>; got $($tips.Count)" }
+    $sides = foreach ($t in $tips) {
+        $mb = Invoke-Git @('-C',$clonePath,'merge-base',$baseRef,$t)
+        if (-not $mb.ok) { Exit-WithError "git merge-base $baseRef ${t}: $($mb.error)" -NextAction "fetch the baselines clone (-Fetch) or check the sha" }
+        $mbSha = $mb.stdout.Trim()
+        $d = Invoke-Git @('-C',$clonePath,'-c','core.quotePath=false','diff','--raw','--no-abbrev','--no-renames',$mbSha,$t)
+        if (-not $d.ok) { Exit-WithError "git diff --raw $mbSha ${t}: $($d.error)" }
+        $set = @{}
+        foreach ($line in ($d.stdout -split "`r?`n")) {
+            if ($line -match '^:\S+ \S+ \S+ (\S+) \S+\t(.+)$') { $set[$Matches[2]] = $Matches[1] }
+        }
+        [pscustomobject]@{ tip = $t; mergeBase = $mbSha; set = $set }
+    }
+    $absent = '0' * 40
+    $paths = @($sides[0].set.Keys) + @($sides[1].set.Keys) | Sort-Object -Unique
+    $differences = @(foreach ($p in $paths) {
+        $o = $sides[0].set[$p] ?? $absent
+        $n = $sides[1].set[$p] ?? $absent
+        if ($o -ne $n) { [pscustomobject]@{ path = $p; old = $o; new = $n } }
+    })
+    Write-JsonOutput ([pscustomobject]@{
+        status          = 'compared'
+        pr              = $pr
+        branch          = $branch
+        baseRef         = $baseRef
+        old             = [pscustomobject]@{ tip = $sides[0].tip; mergeBase = $sides[0].mergeBase; files = $sides[0].set.Count }
+        new             = [pscustomobject]@{ tip = $sides[1].tip; mergeBase = $sides[1].mergeBase; files = $sides[1].set.Count }
+        differenceCount = $differences.Count
+        differences     = $differences
+    }) -OutFile $outFile -Summary ([ordered]@{ status = 'compared'; differenceCount = $differences.Count })
+    return
 }
 
 # Look up the baselines-repo PR for this branch. Open PR is preferred; fall
