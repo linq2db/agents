@@ -475,6 +475,8 @@ No master run has the test, so neither baseline above exists. Read the fix's pre
 
 A PR whose diff cannot change SQL text (test infrastructure, build, docs) can still get a baselines PR with changed `.sql` files. Check first that the tested commit contains the master change behind the expected form, then re-run the leg that pushed those files (`gh run rerun <run> --failed`, or the whole leg). If the next push restores them, the PR did not cause the drift: that run produced unstable SQL text. Note it on the PR's queue entry; the instability itself is a defect per [`bug-investigation.md`](bug-investigation.md) → *Non-deterministic baselines*, not something to ignore. (#6633: 13 DuckDB date-diff files dropped the parentheses #5913 had added, though the merge ref contained #5913; the re-run of `Lin w_DB2InformixDuckDB` restored them and the baselines PR went to 0 files.)
 
+**The tested commit lacks that master change: the files only revert master's baselines.** This happens when a leg is re-run after another PR and its baselines were merged: `gh run rerun` tests the old merge commit against the new baselines. Don't merge the baselines PR, even when `merge-gate.ps1` recommends it. After the source PR merges, run `close-stale-baselines.ps1 -Pr <n>` with a `-Comment` giving the cause; it also deletes the branch. (#6669: the re-run of `Lin b_ClickHouse` removed 210 lines that #6640 had added to three files the same day.)
+
 ## A leg that went red with no matching code change — check the container image
 
 A third cause, beside PR-introduced and pre-existing: **the environment moved.** The provider
