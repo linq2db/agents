@@ -40,7 +40,8 @@ Input (named parameters):
                            only: a provider's run includes its `.LinqService` cases, and a
                            `.LinqService` name is refused (see testing.md -> "pass the BASE
                            provider name").
-  -Configuration <string>  optional; default Debug
+  -Configuration <string>  optional; default Debug. Testing builds only $(LatestTargetFramework), so
+                           Testing with another -Tfm is refused (exit 1)
   -LogPath       <path>    optional; absolute path for the captured output.
                            Default: <RepoRoot>/.build/.agents/worktree-test-<project>[-<tfm>]-<pid>-<HHmmssfff>.log.
                            The timestamp matters: several calls from one PowerShell
@@ -378,6 +379,15 @@ if ($LinqToDBAsset -and -not $Tfm) {
 
 if ($LinqToDBAsset -and $LinqToDBAsset -ne 'netstandard2.0') {
     Exit-WithError -Message "-LinqToDBAsset supports netstandard2.0 only, not $LinqToDBAsset" -NextAction 'pass -LinqToDBAsset netstandard2.0'
+}
+
+# Tests/Directory.Build.props narrows a Testing build to $(LatestTargetFramework). Any other -Tfm builds nothing,
+# and `dotnet test` then prints only "No test projects were found" after the build. (#6581, 2026-12-18)
+if ($Configuration -eq 'Testing' -and $Tfm) {
+    $tfmProps = Join-Path $repoFull 'Build/TargetFrameworks.props'
+    if ((Test-Path -LiteralPath $tfmProps) -and ((Get-Content -Raw -LiteralPath $tfmProps) -match '<LatestTargetFramework>([^<]+)</LatestTargetFramework>') -and $Matches[1] -ne $Tfm) {
+        Exit-WithError -Message "-Configuration Testing builds only $($Matches[1]), not $Tfm" -NextAction "pass -Tfm $($Matches[1]), or -Configuration Debug for $Tfm"
+    }
 }
 
 # On by default (see the header). Skipped for the analyzer-fixture projects, whose bare MTP
