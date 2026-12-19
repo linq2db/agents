@@ -4404,3 +4404,18 @@ Keyword hits (remove/replace) occurred only inside bodies of the above fixes.
 - audit: 5 sampled, 2 demoted (PROV-SQLSERVER, CORE)
 - unclassified: .github/pull_request_template.md matches no area in kb-areas.md
 
+## 2026-12-19T05:54:40Z — kb-issues triage
+- DI-0809 → dismissed (reason: Both gated tests now carry issue numbers (5895 and 4160), so the pattern no longer applies. Note: #4160 is closed as completed while its test is still gated for Oracle 12.)
+- DI-0010, DI-0076, DI-0077, DI-0096, DI-0101, DI-0102, DI-0121, DI-0125, DI-0126, DI-0127, DI-0176, DI-0201, DI-0238, DI-0239, DI-0291, DI-0292, DI-0293, DI-0294, DI-2250, DI-7300 → dismissed (reason: Intentional: best-effort cleanup, type or version probing with a fallback, or diagnostics that must not fail the caller.)
+- DI-0370, DI-0371, DI-0378, DI-0379, DI-0402, DI-0413, DI-0414, DI-0415, DI-0416, DI-0422, DI-0425, DI-0432, DI-0440, DI-0442, DI-0443, DI-0444, DI-0445, DI-0446, DI-0447, DI-0448, DI-0449, DI-0450, DI-0451, DI-0452, DI-0453, DI-0454, DI-0455, DI-0456, DI-0457, DI-0458, DI-0459, DI-0460, DI-0461, DI-0462, DI-0463, DI-0502, DI-0503, DI-0504, DI-0505, DI-0506, DI-0510, DI-0511, DI-0514, DI-0516, DI-0521, DI-1200, DI-3652, DI-5301, DI-6160, DI-6180, DI-9650, DI-9800 → dismissed (reason: Intentional: test cleanup, best-effort setup, or a call whose failure is expected while the test asserts on the SQL or the timing.)
+- DI-6500 → dismissed (reason: Not reachable. UnpivotMulti is an internal marker emitted only by BuildMultiValueUnpivot, which always passes nulls and names as constants and the columns as an inline NewArrayInit. An inline call with a captured value is covered by PivotTests.UnpivotMultiValueInlineReadsCapturedNulls.)
+- DI-0063, DI-0064, DI-0065, DI-0066, DI-0067, DI-0068, DI-0069 → dismissed (reason: SafeAwaiter is the sync-over-async bridge itself: it runs the task on the pool to avoid a deadlock, and blocking is its purpose.)
+- DI-0075 → dismissed (reason: StackGuard continues a deep recursion on another thread and has to wait for it; the task is already complete when GetResult runs.)
+- DI-1361, DI-6261, DI-6460 → triaged (reason: Valid, no action planned now.)
+- DI-1425, DI-1231, DI-3100, DI-6600 → wontfix (reason: The calling contract is synchronous and the underlying API is async-only. Removing the block needs an async member on the shared contract, which is not worth it for this path.)
+- DI-1100, DI-1410 → wontfix (reason: The EF Core integration references only Microsoft.EntityFrameworkCore.Relational, not the provider packages, so provider types can be matched only by name.)
+
+## 2026-12-19T06:12:20Z — kb-issues triage
+- DI-0960 → accepted (#6710)
+- DI-1228 → triaged (reason: open PR #6151 removes the branch)
+
