@@ -1283,6 +1283,19 @@ A large result doesn't keep the command running. The server sends ahead into the
 
 (#6632: `CancelCommandInterceptorAsyncTest` cancelled a 1,000,000-row `generate_series` at row 10 and failed now and then on CI. After a 2 s client stall, PostgreSQL 16 had already sent about 900,000 rows. A 100,000-row query finished before the cancel every time.)
 
+### A test with an already cancelled token needs two provider special cases
+
+linq2db leaves the token to the driver, so the exception is the driver's. In a `[DataSources]` test:
+
+- The managed Oracle driver can throw its own `ORA-01013` exception instead of an `OperationCanceledException`. Catch it for `TestProvName.AllOracleManaged` and rethrow as `OperationCanceledException`.
+- The token leaves a server-side cancel pending on a Firebird attachment (#6012). Call `TestUtils.DiscardFirebirdConnection(db)` at the end.
+
+`AsyncTests.CancellableAsyncEnumerableTest` has both. (#6711: the first draft of `DropAsync_Canceled` had neither; the plan critic found it.)
+
+### A command interceptor in a `[DataSources]` test goes through the `interceptor:` argument
+
+Use `GetDataContext(context, interceptor: new X())`: on a remote context it attaches the interceptor to the server's connection. `GetDataContext(context, o => o.UseInterceptor(new X()))` also applies the options to the remote client context, which throws `ArgumentException: Context of type … doesn't support LinqToDB.Interceptors.ICommandInterceptor interceptor` (#6711).
+
 ### Remote-transport tests: cancel on a signal, and one configuration string per server target
 
 - **Cancel after the server reports the call started, never on a timer.** A `CancellationTokenSource(TimeSpan)` fires whether or not the call has left the client, and a remote client's first call on a connection can make a round trip of its own first (the Signal/R client fetches the hub's size limit). On a slow agent the cancellation then lands before anything is sent: the client-side assertion passes, the server never runs, and the test fails on its server-side wait with a message that reads like a regression. Wait on the scripted service's "started" signal, then call `Cancel()`.

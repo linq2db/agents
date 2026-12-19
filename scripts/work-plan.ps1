@@ -1793,3 +1793,6 @@ switch ($Action) {
     'gap-report' { Invoke-GapReport  -PlanKey $planKey }
     'section'    { Invoke-Section    -PlanKey $planKey }
 }
+
+# without it a caller's $LASTEXITCODE keeps its previous value, or stays $null, after a success
+exit 0

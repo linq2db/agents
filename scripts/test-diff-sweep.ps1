@@ -152,7 +152,7 @@ Contract
   -Base  <ref>     default 'origin/master'; diffed as `<Base>...` (merge base), committed changes only
   -Ref   <ref>     sweep `<Base>...<Ref>` instead of the checkout's HEAD (a PR head, a pushed branch)
   -Path  <path>    default 'Tests/'
-  -IncludeWorkingTree  also sweep uncommitted changes (`git diff <Base>` instead of `<Base>...`) and untracked
+  -IncludeWorkingTree  also sweep uncommitted changes (`git diff <merge base of Base and HEAD>`) and untracked
                        files under -Path, every line counted as added; not with -Ref. Without it (and without -Ref) the
                        uncommitted files that were left out are listed in `uncommittedNotSwept`: an empty result then says
                        nothing about them
@@ -216,7 +216,17 @@ if ($Summary -and $OutFile) {
 	Exit-WithError '-Summary and -OutFile are exclusive' -NextAction 'drop one: -Summary prints the hit counts, -OutFile saves the hits'
 }
 
-$range = if ($Ref) { "$Base...$Ref" } elseif ($IncludeWorkingTree) { $Base } else { "$Base..." }
+$range = if ($Ref) { "$Base...$Ref" } else { "$Base..." }
+
+# a diff against the tip of $Base would report what $Base gained since the branch point (#6711)
+if ($IncludeWorkingTree) {
+	$range = git -C $Repo merge-base $Base HEAD
+
+	if ($LASTEXITCODE -ne 0) {
+		Exit-WithError "git merge-base $Base HEAD failed in $Repo" -NextAction "fetch $Base, or pass -Base <ref> that exists in the repo"
+	}
+}
+
 $diff  = git -C $Repo diff --histogram -U3 $range -- $Path
 
 if ($LASTEXITCODE -ne 0) {

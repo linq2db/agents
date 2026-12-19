@@ -175,7 +175,7 @@ Detail-heavy mechanics, and the orphaned-vs-stale baselines rule: [`pr-and-push.
 - **After every successful push, check for a PR on the branch and re-request Copilot review.** Own PR: append a `## Follow-up commit` via `pr-body-edit.ps1` and verify the **whole** body; others': never edit; none: propose one: [`pr-and-push.md`](pr-and-push.md) → *After every successful push: PR body check*.
 - **Arm a CI wait only when the user asked for or accepted it** — its own question; otherwise report the run ids and stop.
 - **Before running tests or triggering CI, sync with `origin/master`** (stacked PRs bottom-up): [`ci-tests.md`](ci-tests.md) → *Sync the branch with `origin/master`*.
-- **Pull request rules** — [`AGENTS.md`](../AGENTS.md) → *Pull requests*; after `gh pr create`, check the diff shape and propose the `/azp run` pipeline, waiting for confirmation; fork PRs need `maintainerCanModify: true` for follow-ups — else stop and ask: [`pr-and-push.md`](pr-and-push.md) → *Creating a PR*.
+- **Pull request rules** — [`AGENTS.md`](../AGENTS.md) → *Pull requests*; after `gh pr create`, check the diff shape and propose the `/azp run` pipeline, waiting for confirmation (post it with `azp-run.ps1`, never `gh … --body`); fork PRs need `maintainerCanModify: true` for follow-ups — else stop and ask: [`pr-and-push.md`](pr-and-push.md) → *Creating a PR*.
 
 ### Agent guardrails (anchor set)
 
