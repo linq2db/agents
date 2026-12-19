@@ -55,6 +55,8 @@ Usage
   -Project / -Tfm / -Configuration   defaults Tests/Linq/Tests.csproj, none, Testing. `Testing` builds only
               $(LatestTargetFramework), so any other -Tfm matches nothing ("No test projects were found");
               pass -Tfm only with -Configuration Debug. (#6438: the old net10.0 default ran no test on any arm.)
+              To measure time or memory pass -Configuration Release: `Testing` defines BUGCHECK, which renders
+              every statement as debug text. (2026-12-18: 25 heap failures of a growth test were only that.)
 
 Prints one JSON object: { ok, arms: [ { name, ok, buildFailed, tests, failed, succeeded, skipped, total,
 failedTests, failures, failedAt, runLog, probeLog } ] }. `failedAt` lists the `<file>:<line>` test frames of the run
