@@ -104,10 +104,26 @@ The detector runs each pattern below against Tier-1 + Tier-2 files in scope. Add
 | Type-name string match: `\.GetType\(\)\.Name == "<lit>"` or `typeof\(\w+\)\.Name == "<lit>"` | `code-smell` | `low` |
 | `[Obsolete]` without `(error: true)` past the milestone in `Directory.Build.props.<Version>` (heuristic: `Obsolete\(".*v(\d+)"` where version < current) | `dead-code` | `med` |
 | Public API method without `<summary>` XML doc (when file is Tier 1 of any area) | `doc-gap` | `low` |
-| Catch block with empty body or only `// ignore` comment | `code-smell` | `med` |
+| Catch block with empty body or only `// ignore` comment, unless excluded by *Catch blocks and blocking waits that are not findings* below | `code-smell` | `med` |
 | `[Ignore]` / `[Explicit]` on a test method without a linked issue (`#NNNN` in the attribute or a nearby comment) | `broken-test` | `low` |
 | String concatenation into SQL: `\+ "(SELECT|INSERT|UPDATE|DELETE)" \+` outside `*SqlBuilder.cs` | `security-smell` | `high` |
-| `async Task .*\.Wait\(\)` or `\.GetAwaiter\(\)\.GetResult\(\)` in non-test code | `perf-smell` | `med` |
+| `async Task .*\.Wait\(\)` or `\.GetAwaiter\(\)\.GetResult\(\)` in non-test code, unless excluded below | `perf-smell` | `med` |
+
+#### Catch blocks and blocking waits that are not findings
+
+Skip an empty catch when any of these holds:
+
+- a comment in or right above the `try` / `catch` says why the error is ignored (a bare `// ignore` does not count);
+- it catches specific exception types, or has a `when` filter that names them;
+- it is in test code and wraps cleanup, setup, or a call whose failure is expected while the test asserts on something else (the SQL text, the timing);
+- it wraps cleanup that runs while another exception is being rethrown;
+- it wraps a type, assembly or version probe, and the code after it returns a fallback.
+
+Still report a catch that hides an error the caller asked for or the API promises to surface. A `when` filter on a flag rather than on the exception does not excuse it: `catch when (!throwExceptionIfNotExists)` in `LinqExtensions.Drop` swallows permission and cancellation errors too (DI-0680).
+
+Skip a blocking wait inside the bridge helpers themselves (`SafeAwaiter`, `StackGuard`).
+
+(2026-12-19: of 85 open med entries from these two patterns, 72 catches and 8 waits were dismissed, 4 waits were wontfix, and one catch was a real defect.)
 
 ### Cross-source patterns (need git + gh data)
 
