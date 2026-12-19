@@ -63,7 +63,8 @@ if ($logs.Count -eq 0) { Exit-WithError "no *.log files in $Dir - run gh-run-log
 
 # The runner prints the assembly path on the summary line and the counts on the next two, all
 # ANSI-wrapped. Anchored on the path so the tfm/kind come from the same line as the verdict.
-$summaryRx = [regex] '(?<verdict>Passed!|Failed!).*?/(?<tfm>net[\d.]+)/(?<kind>main|efcore)/x64/'
+# Windows legs print backslashes (#6708: `suites: []` for a SqlCE leg that had run four suites).
+$summaryRx = [regex] '(?<verdict>Passed!|Failed!).*?[\\/](?<tfm>net[\d.]+)[\\/](?<kind>main|efcore)[\\/]x(?:64|86)[\\/]'
 # Every log line is prefixed with the runner's ISO timestamp, so the count lines cannot be anchored
 # at line start - only at line end, which is what keeps `total:` in prose from matching.
 $countRx   = [regex] '(?:^|\s)(?<name>total|failed):\s*(?<n>\d+)\s*$'
