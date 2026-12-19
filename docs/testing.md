@@ -402,9 +402,23 @@ being a test-harness interface makes the wrong reading plausible. Reach for this
 mapping layer can't express (`CREATE TRIGGER`, `CREATE SEQUENCE`); existing users are
 `PostgreSQLSchemaProviderTests` and `CreateData`.
 
-## Converting a multi-threaded test to async
+## Multi-threaded tests must not block pool threads
 
-Tests that fan out synchronous queries over remote (`.LinqService`) contexts starve the thread pool: every
+**Never run blocking database work through `Task.Run` + `Task.WaitAll`.** Use `TestBase.RunConcurrently(count, body)`:
+it runs the bodies on dedicated threads (at most 10 unless `maxThreads` says otherwise) that start together, and
+throws one `AggregateException` with every failure. `ConcurrentRunner` is the variant that compares query results.
+
+The damage is not local to the test. A driver may implement its sync API over async calls: every sync call of
+`ClickHouse.Driver` is `...Async().GetAwaiter().GetResult()`, so a blocked pool thread waits for another pool thread.
+Enough such bodies starve the pool of the whole process, and the async calls of *other* provider lanes run into their
+timeouts. The tell is a timeout in a different async or remote test each time, a few seconds later than the timeout
+that fired, while sync calls to the same server keep working. (#6327: 100 `Task.Run` bodies in one `CompileTests` test
+left an empty work item waiting 49 s and 67 s for a pool thread; nine unrelated ClickHouse failures had been read as a
+server stall.)
+
+### Converting a multi-threaded test to async
+
+When the test is about the async API, keep it async instead. Tests that fan out synchronous queries over remote (`.LinqService`) contexts starve the thread pool: every
 sync call on a remote context goes through `SafeAwaiter.Run` — `Task.Run(...).GetAwaiter().GetResult()` — so
 each worker holds **two** pool threads while the in-process Kestrel/gRPC host serving those calls needs pool
 threads of its own, and nothing raises the pool floor. Prefer removing the blocking (`await …ToListAsync()`,
