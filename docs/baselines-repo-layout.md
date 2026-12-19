@@ -171,6 +171,16 @@ foreach ($p in $paths) {
 
 Anything in `$diff` is the real delta and is what the Baselines section should describe. (Surfaced on #5704: the baselines pass headlined 166 modified files as *"deterministic across every provider… argues against ordinary hash-seed noise and toward a genuine, reproducible change… I am not waving this through"*, and offered branch-lag only as an alternative it could not distinguish. All 166 hashed identical to master — the branch was cut before another PR's baselines PR merged — and the count refuted the headline in one command where the prose rule above had already failed to.)
 
+**To see quickly which PR caused one changed baseline, compare its blob across the other PRs' branches.** Branches whose last run was on current master act as controls: when they all hold master's blob and only `pr_<n>` differs, the change is this PR's. When several unrelated branches share the new blob, it came from master.
+
+```powershell
+$f = '<Provider>/…/<Test>(<Provider>).sql'
+git -C ../linq2db.baselines for-each-ref --format='%(refname:short)' --sort=-committerdate refs/remotes/origin/baselines refs/remotes/origin/master |
+  Select-Object -First 15 | ForEach-Object { "$_  $(git -C ../linq2db.baselines rev-parse --verify --quiet "${_}:$f")" }
+```
+
+A branch counts only if its run covered that provider after the suspected master commit; an unchanged file leaves no commit, so check the PR's run. (#6647: a test added by #6644 changed on 11 PostgreSQL versions, right after #6615 had changed eager loading on master. Eleven other branches still held master's blob, so it was #6647's own change, and it led to a regression.)
+
 **Baselines `master` can also be *behind* master's own test code — the drift runs both ways.** The rule above guards against master having moved *forward* past the branch. The inverse happens too, and it reads identically in the diff while pointing at the opposite culprit: a baselines PR merged from a source branch that predates a **test** change rewrites master's baselines back to the older SQL. Master's code and master's baselines then disagree, and the next PR whose branch *does* contain the test change produces the correct current output — which diffs against the regressed master as a large "modified" set that looks like its own churn.
 
 The tell is a modified cluster in test groups the PR has no connection to, where the *PR side* looks more correct than the master side. Confirm by dating the master-side baseline rather than the branch: `git -C ../linq2db.baselines log -1 --format="%h %cI %s" origin/master -- "<path>"` names the baselines PR that last wrote it, and `git merge-base --is-ancestor <test-change-sha> <that PR's source branch>` settles whether that PR could have contained the test change. Report it as master-side drift, and note that merging this PR's baselines PR *corrects* it — do not write it up as a finding on the PR under review. (Surfaced on #5831: 53 of 65 changed files were `TestDataTypes` losing `ORDER BY ID` plus the DB2 `BulkCopy*` cleanup shape, because the baselines PRs for #5764 and #5766 were merged from branches predating #5784. #5831 contains #5784, so its run was right and master's baselines were wrong.)
