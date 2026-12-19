@@ -203,7 +203,7 @@
 - `.editorconfig` `[Tests/**.{cs,vb}]` section (`:715-817`) applies by path — Localized — searched `.editorconfig` for project-name keyed sections, none
 - `.claude/hooks/require-test-progress.ps1:38` regex `linq2db\.Tests(\.Playground)?\.exe` does not match the new exe — Localized — searched hooks for exe-name patterns
 - Third-party notices / nupkg size scripts enumerate only packed outputs (`verify-nuget-sizes.ps1:52`, `third-party-notices.ps1:637,675,825-829`); test projects are `IsPackable=false` (`Tests/Directory.Build.props:8`) — Localized — searched the scripts for `Tests|.build/bin`
-- `release-deps-discover.ps1:302,339` enumerates every csproj, so FCS appears in `/release-deps` as non-shipping; the FSharp.Core lockstep is not yet in `nuget-package-notes.md:228-232` — deferred: a corpus doc edit after merge (user preference: defer `.claude` docs until merge)
+- `release-deps-discover.ps1:302,339` enumerates every csproj, so FCS appears in `/release-deps` as non-shipping; the FSharp.Core lockstep is not yet in `nuget-package-notes.md:228-232` — deferred: landed 2026-11-22 (5a13024, in `release-deps`); was a corpus doc edit after merge (user preference: defer `.claude` docs until merge)
 - `ScaffoldInterceptors` hook call sites: `DataModelLoader.cs:100,108,118,163,172,180,188,196,213`; `DataModelLoader.Entities.cs:92`; `DataModelLoader.Functions.cs:56,146,186,294`; `Scaffolder.cs:209` — covered by E-5
 - Schema hooks run only when `SchemaOptions.LoadedObjects` includes the kind (`DataModelLoader.cs:98-196`), and `PreprocessAssociation` is skipped for duplicate FKs (`:122-155`) — covered by E-5
 - CLI `--customize` dispatch (`ScaffoldCommand.Interceptors.cs:38-44`), fixed ALC names (`:29-30`), Console-only diagnostics, exit codes (`StatusCodes.cs`) — covered by E-12
@@ -471,7 +471,7 @@
     - a model that loses `IsIdentity`, because the explicit value becomes the rowid.
   - A column in two foreign keys, or a chain of foreign keys linked source-first, links order-dependently. That gives a loud false failure, not a false pass, and no current schema has either.
   - Reason: each limit needs schema facts the harness does not model (unique constraints, schemas) or a second oracle. None hides a defect class the current fixtures target.
-- **Corpus doc updates are deferred until after merge:** testing.md harness section, nuget-package-notes FCS lockstep. Reason: user preference (auto-memory: defer `.claude` docs until merge).
+- **Corpus doc updates are deferred until after merge** (landed 2026-11-22, 5a13024)**:** testing.md harness section, nuget-package-notes FCS lockstep. Reason: user preference (auto-memory: defer `.claude` docs until merge).
 - **The warning allowlist is per diagnostic id, across both language-version arms.** Reason: no caller passes an allowlist for generated code; the only users are the self-tests, whose ids fire identically in both arms (critic round 2). Key it on `(id, langversion)` if a per-arm need appears.
 - **`latest` is a different language per harness TFM** (FCS 43.13.404 off net11, 43.13.101 on net11). Reason: nothing relies on one version; a `latest`-only diagnostic in generated code surfaces on net11 hosts first, which is the intended early warning.
 - **The floor arms are language floors, not library floors**: F# 9.0 and C# 7.3/8.0 compile against the host's FSharp.Core / BCL. Reason: the generator targets a language version; referencing older runtime libraries would need a second reference set per consumer TFM.
