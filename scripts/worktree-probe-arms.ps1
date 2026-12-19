@@ -30,8 +30,9 @@ Usage
               reverts X's test edits, so the probed test can leave the filter (#6647: the arm ran 0 tests).
               `worktree` is the uncommitted fix: with it in the list, modified files under Source/ are copied to
               <OutDir>/worktree-source, `head` and the refs run without them, and they are written back at the end
-              (unstaged). Red on head, green on the fix, in one run: `-Arms head,worktree`. Added, deleted or renamed
-              Source/ files and mutations are refused with it: commit first.
+              (unstaged). Red on head, green on the fix, in one run: `-Arms head,worktree`. New Source/ files, staged or
+              not, are part of the fix: the other arms run without them. Deleted or renamed Source/ files and mutations
+              are refused with it: commit first.
   -Mutate     optional; one more arm, `mutant`, on the current tree with the literal text replaced
               in <file> (relative to the worktree). <old> must occur exactly once.
   -MutateFile optional; a JSON array of named mutations, one arm each, run after -Arms (and -Mutate):
@@ -100,6 +101,7 @@ $armList = @($Arms.Split(',', [StringSplitOptions]::RemoveEmptyEntries) | ForEac
 
 $dirty    = @(git -C $Worktree status --porcelain --untracked-files=all -- Source)
 $fixFiles = @()
+$newFiles = @()
 $fixDir   = Join-Path $OutDir 'worktree-source'
 
 if ($armList -contains 'worktree')
@@ -107,10 +109,11 @@ if ($armList -contains 'worktree')
 	if ($dirty.Count -eq 0)      { Exit-WithError "arm 'worktree' needs uncommitted changes under Source/" -NextAction 'drop the arm, or use head' }
 	if ($Mutate -or $MutateFile) { Exit-WithError "arm 'worktree' cannot be combined with mutations: a mutant restores its file from HEAD" -NextAction 'commit the fix first, or run the mutations separately' }
 
-	$other = @($dirty | Where-Object { $_ -notmatch '^( M|M |MM) ' })
-	if ($other.Count -gt 0) { Exit-WithError "arm 'worktree' handles modified files only: $($other -join '; ')" -NextAction 'commit the added / deleted / renamed Source/ files first' }
+	$other = @($dirty | Where-Object { $_ -notmatch '^( M|M |MM|\?\?|A |AM) ' })
+	if ($other.Count -gt 0) { Exit-WithError "arm 'worktree' handles modified and new files only: $($other -join '; ')" -NextAction 'commit the deleted / renamed Source/ files first' }
 
-	$fixFiles = @(git -C $Worktree diff --name-only HEAD -- Source)
+	$newFiles = @(git -C $Worktree diff --name-only --diff-filter=A HEAD -- Source) + @(git -C $Worktree ls-files --others --exclude-standard -- Source)
+	$fixFiles = @(git -C $Worktree diff --name-only --diff-filter=M HEAD -- Source) + $newFiles
 }
 elseif ($dirty.Count -gt 0)
 {
@@ -120,7 +123,20 @@ elseif ($dirty.Count -gt 0)
 # Writes the saved fix back. WriteAllBytes gives the files a new mtime, so the next build sees them.
 function Restore-Fix
 {
-	foreach ($file in $fixFiles) { [IO.File]::WriteAllBytes((Join-Path $Worktree $file), [IO.File]::ReadAllBytes((Join-Path $fixDir $file))) }
+	foreach ($file in $fixFiles)
+	{
+		$target = Join-Path $Worktree $file
+		New-Item -ItemType Directory -Force (Split-Path -Parent $target) | Out-Null
+		[IO.File]::WriteAllBytes($target, [IO.File]::ReadAllBytes((Join-Path $fixDir $file)))
+	}
+}
+
+# Source/ as in HEAD. git leaves the fix's new files in place once they are untracked, so they are removed here; their copies
+# are in $fixDir.
+function Reset-Source
+{
+	git -C $Worktree restore --source=HEAD --staged --worktree -- Source
+	foreach ($file in $newFiles) { Remove-Item -LiteralPath (Join-Path $Worktree $file) -Force -ErrorAction Ignore }
 }
 
 function Invoke-Arm([string] $name)
@@ -250,7 +266,7 @@ foreach ($file in $fixFiles)
 
 try
 {
-	if ($fixFiles.Count -gt 0) { git -C $Worktree restore --source=HEAD --staged --worktree -- Source }
+	if ($fixFiles.Count -gt 0) { Reset-Source }
 
 	foreach ($arm in $armList)
 	{
@@ -274,7 +290,7 @@ try
 		try { $results.Add((Invoke-Arm $arm)) }
 		finally
 		{
-			if ($arm -ne 'head') { git -C $Worktree restore --source=HEAD --staged --worktree -- Source }
+			if ($arm -ne 'head') { Reset-Source }
 		}
 	}
 
