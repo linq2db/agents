@@ -133,8 +133,14 @@ function Invoke-GhRead {
     }
 }
 
+# Runs in the caller's PowerShell location unless told otherwise. A child process inherits the process directory, which
+# Set-Location does not move, so a script run from a worktree used to query the primary clone (#6691).
 function Invoke-Git {
     param([string[]]$ArgumentList, [string]$WorkingDirectory)
+    if (-not $WorkingDirectory) {
+        $location = (Get-Location -PSProvider FileSystem).ProviderPath
+        if (Test-Path -LiteralPath $location) { $WorkingDirectory = $location }
+    }
     return Invoke-Process -FilePath 'git' -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory
 }
 
