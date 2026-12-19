@@ -124,6 +124,8 @@ Per `review-orchestration.md` → **Classifying public-API surface changes**, ag
 
 ### 7. Plan the updates
 
+**A finding that says "do it the way X does" is `fixed` only when the code goes through X**, not when it copies what X does. Open X's entry point and check that the new code calls it. A parallel copy is `partial`: the follow-up names the API to use. (#6652 MIN002 asked to load a keyword list "as `ReservedWords.cs` does"; the author copied the read loop into the builder, the round marked it fixed, and the maintainer reopened it as MIN003 just before approval.)
+
 For each prior finding, pick the update action based on `status` × `location.kind`:
 
 | status       | location.kind | Action |
