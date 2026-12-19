@@ -153,7 +153,8 @@ Contract
   -Ref   <ref>     sweep `<Base>...<Ref>` instead of the checkout's HEAD (a PR head, a pushed branch)
   -Path  <path>    default 'Tests/'
   -IncludeWorkingTree  also sweep uncommitted changes (`git diff <merge base of Base and HEAD>`) and untracked
-                       files under -Path, every line counted as added; not with -Ref. Without it (and without -Ref) the
+                       files under -Path, every line counted as added; not with -Ref, and refused while a merge is
+                       uncommitted (commit it, then -Ref HEAD). Without it (and without -Ref) the
                        uncommitted files that were left out are listed in `uncommittedNotSwept`: an empty result then says
                        nothing about them
   -OutFile <path>  write the JSON there and print one line { ok, outFile, bytes }, as style-sweep.ps1 does
@@ -220,6 +221,14 @@ $range = if ($Ref) { "$Base...$Ref" } else { "$Base..." }
 
 # a diff against the tip of $Base would report what $Base gained since the branch point (#6711)
 if ($IncludeWorkingTree) {
+	# HEAD is still the pre-merge commit during a merge, so the merge base is the old branch point and every line
+	# the merge brings in would be reported as the branch's own (#6151)
+	$null = git -C $Repo rev-parse -q --verify MERGE_HEAD
+
+	if ($LASTEXITCODE -eq 0) {
+		Exit-WithError "a merge is in progress in $Repo, so -IncludeWorkingTree would report the merged branch's lines as this branch's" -NextAction 'commit the merge, then sweep with -Ref HEAD'
+	}
+
 	$range = git -C $Repo merge-base $Base HEAD
 
 	if ($LASTEXITCODE -ne 0) {
