@@ -709,7 +709,8 @@ function Invoke-Validate {
         $sweepRecs = @($sweepRecs | Where-Object { $_ -match 'test-diff-sweep' })
         if ($sweepCats.Count -gt 0 -and $sweepRecs.Count -gt 0) {
             $last    = $sweepRecs[$sweepRecs.Count - 1]
-            $p11Text = (@((Get-Block -Blocks $blocks -Id 'P11').lines) -join "`n")
+            $p11Dated = Get-Block -Blocks $blocks -Id 'P11'
+            $p11Text = if ($null -ne $p11Dated) { @($p11Dated.lines) -join "`n" } else { '' }
             # "- A-7 …" and "- (A-7) …" both label a record (#5922 round 3: the parenthesised form never matched)
             $aDate   = if ($last -match '^\s*-\s+\(?(A-\d+)\b' -and $p11Text -match "(?m)^-\s+(?:\*\*)?$($Matches[1])\s*\((\d{4}-\d{2}-\d{2})") { $Matches[1] } else { $null }
             if ($null -ne $aDate -and $aDate -ge '2026-11-16') {
