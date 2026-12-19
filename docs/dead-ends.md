@@ -724,3 +724,11 @@ Checks 1-2 made self-reading shapes linear, but cross-referencing columns stayed
 **Failed because:** no shape reached the arm with such a column. `(from s in t where s.Id == r.d.Id select Sql.Row((int?)7, "fallback")).Single()` beside a `r.next.Field1` setter is flattened to the FROM-less row `(7, 'fallback')` and keeps it on the unmatched row. A row query that also reads the LEFT-joined table (`Sql.Row(r.next.Field2, "fallback")`, correlated or not) fails with `Cannot find target table for UPDATE statement` before the fold, on master too. Measured on Oracle 11, Firebird 5 and DB2 at `9473af85a`.
 
 **Don't re-attempt:** these shapes as a guard gap. A witness needs a row setter query that keeps its own FROM through optimization and reads no source but the first join and constants. (#6642, 2026-12-16.)
+
+## SQL-PROVIDER: moving the Informix alias keywords into `_reservedWords`
+
+**Tried:** (#6652 review) treating the 179 words of `Resources/ReservedWordsInformix.txt` like the other providers' lists: load them into `_reservedWords[Informix]` instead of the separate table-alias set, on the suspicion that they are reserved for every kind of name.
+
+**Failed because:** the words are rejected only as a table or derived-table alias. Measured on Informix 14 with the DB2 client, about 1,170 words, each unquoted and quoted: none of the 179 fails as a CTE name, CTE column, column alias, table name, qualified column, `INSERT` / `SET` / DDL column, or procedure, owner, database or server name. Seven also fail as a column read without a qualifier (`datetime`, `gethint`, `connect_by_root`, `encrypt_aes`, `encrypt_tdes`, `decrypt_binary`, `decrypt_char`), a form linq2db writes only for a bare-name SQL anchor. `_reservedWords` also quotes column and table names, and Informix stores an unquoted name in lower case: `t."Name"` fails with -217 on a column created as `Name`, and `"Document"` with -206 on a table created as `Document`.
+
+**Don't re-attempt:** quoting column or table names from that list. Keep `ReservedWords.IsReservedTableAlias`, used for `NameToQueryTableAlias` only. The generic words (`Date`, `Level`, …) already have this trap, so don't cite them as a precedent. (#6652, 2026-12-19.)
