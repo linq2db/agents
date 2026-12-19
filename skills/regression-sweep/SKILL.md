@@ -340,7 +340,9 @@ Gate form, beyond `testing.md`:
 - `Details`: one sentence saying what fails and where it was measured. When the row's `resolutions` include a
   refusal, add that a refusal turns the test red too.
 - Every reason line beside a data-source attribute you change agrees with the gates next to it. An ungated
-  regression test's line says the defect is fixed there, not that it is pending.
+  regression test's line states the current behaviour the test guards and why the provider set is narrow. It does not
+  call the defect pending, and it does not narrate the fix ("took … one unit low; fixed"). When a gate goes, merge the
+  comment above it into that line, so the test keeps one comment.
 
 Output, to the `answer` path in your bundle: a JSON array, one object per test: `number`, `test`, `state` (`gated` |
 `fixed-candidate` | `restored` | `reworked` | `cannot-reproduce` | `needs-review` | `other-defect`), `gates`

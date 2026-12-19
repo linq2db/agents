@@ -1235,7 +1235,7 @@ function Invoke-Validate {
                 }
             })
             if ($unrecorded.Count -gt 0) {
-                $msg = "P11 : $($unrecorded.Count) merge commit(s) on the branch are named in no amendment ($($unrecorded -join ', ')) -- record each in an A-n: re-read what the merge changed in files P7 names, and re-check the state of every [ActiveIssue] issue the branch gates on"
+                $msg = "P11 : $($unrecorded.Count) merge commit(s) on the branch are named in no amendment ($($unrecorded -join ', ')) -- record each in an A-n: re-read what the merge changed in files P7 names, re-check the state of every [ActiveIssue] issue the branch gates on, and drop the [ActiveIssue] gates the merge added for defects the branch fixes"
                 if ($Done) { $errors += $msg } else { $warnings += $msg }
             }
         }
