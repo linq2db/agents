@@ -275,6 +275,10 @@ $probes += [pscustomobject]@{ Foo = $x ? 'a' : 'b' }
 
 Note the difference is the parentheses — `(if ...)` is treated as a command-call attempt that fails parsing; bare `if ... else` is recognised as a value-yielding expression.
 
+### One line of native output is a string, not an array
+
+PowerShell returns a native command's output as an array only when it has two or more lines. With one line it is a plain string, and `$out[0]` is its first **character**. `git merge-tree --write-tree` prints one line when the merge is clean and more when it conflicts, so `$tree[0]` works only in the conflict case. Wrap the call: `$out = @(git …)`. (#6677: `git commit-tree $mt[0]` failed with `not a valid object name a`.)
+
 ### Single-line JSON breaks `Grep` (line-based matching)
 
 `ConvertTo-Json -Compress` and large JSON pipelines that get serialized through `Set-Content -NoNewline` can produce multi-MB JSON on a single physical line. ripgrep / `Grep` is line-based — searching for `breaking` in a 7.2 MB single-line JSON file silently returns "Found 0 occurrences" because there's only 1 line and the regex matches on line content.

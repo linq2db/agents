@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
 <#
 Author-side style sweep: the same `Find-StyleIssues` checks `diff-reader.ps1`'s styleScan runs for a reviewer
-(trailing_whitespace, three_plus_blank_lines, mixed_indent, misaligned_column), over the lines a branch adds,
+(trailing_whitespace, three_plus_blank_lines, mixed_indent, misaligned_column), plus member_spacing, over the lines a branch adds,
 before it is pushed.
 
 Why this script exists
@@ -26,6 +26,10 @@ Only findings on a line the branch adds or changes are reported; pre-existing no
 A misaligned_column hit names the one line whose name column breaks its block's majority column: re-pad the
 block. Record the count in the plan's P9 (G-09) row; 0 is the expected value before push, and a hit you keep
 needs its reason there.
+
+member_spacing: an added member, or the comment or attribute above it, directly after a `}` at the same indent, with no
+blank line between them. test-diff-sweep.ps1's memberSpacing reads Tests/ only and skips a leading comment. (#6677 NIT002.)
+Measured: `-Base 1db51060c -Ref d33253b00` (#6677) 1 hit, NIT002; `-Base origin/master~300 -Ref origin/master` 29, mostly test fixtures.
 
 Measured: `-Base a17402ef1 -Ref origin/pr/6299` 4 hits, the four misaligned_column the review raised;
 `-Base origin/master~30 -Ref origin/master` 147 (91 misaligned_column, 56 trailing_whitespace), most of them in
@@ -89,6 +93,19 @@ foreach ($path in @($hunks.Keys | Sort-Object)) {
 		if ($end -ne $start)                                         { $entry.lineEnd = $end }
 		if ($f.PSObject.Properties['snippet'] -and $f.snippet)       { $entry.snippet = [string]$f.snippet }
 		$findings.Add([pscustomobject]$entry)
+	}
+
+	if ($path -notmatch '\.cs$' -or $path -match '\.generated\.cs$|^Tests/Tests\.T4/') { continue }
+
+	$text = ($body -replace "`r`n", "`n") -split "`n"
+	for ($n = 1; $n -lt $text.Count; $n++) {
+		if ($text[$n - 1] -notmatch '^(\t+)\}$') { continue }
+		$indent = $Matches[1]
+		$k = $n
+		while ($k -lt $text.Count -and $text[$k] -match "^$indent(?://|\[)") { $k++ }
+		if ($k -ge $text.Count -or $text[$k] -notmatch "^$indent(?:public|private|protected|internal|static|sealed|async|override|abstract|virtual|readonly|const)\b") { continue }
+		if (-not (Test-RangeInHunks -Hunks $ranges -Line ($n + 1) -LineEnd ($n + 1))) { continue }
+		$findings.Add([pscustomobject][ordered]@{ path = $path; kind = 'member_spacing'; line = $n + 1; snippet = $text[$n].Trim() })
 	}
 }
 
