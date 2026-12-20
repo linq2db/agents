@@ -69,6 +69,10 @@ For the most common case — posting an `/azp run …` CI trigger — use `.clau
 
 `gh` treats `@-` as a literal body string, not "read from stdin" — `gh issue edit N --body @- <<'BODY' … BODY` silently sets the body to `@-`. The blanket ban above already requires `--body-file -` for stdin and `--body-file <path>` for a file; the `@-` form is called out separately because it looks plausible enough to slip past the ban.
 
+## `gh` prints a `hint:` block on stderr after some read commands
+
+Reads such as `gh pr view`, `gh pr checks`, `gh run view` and `gh api …/pulls/<n>` can add about eight lines that start with `hint: if you need to wait for …` and advertise `gh event listen`. They are not part of the result. Add `2>$null` in a loop or where the output is parsed, and check `$LASTEXITCODE` there, because the redirect hides real errors too. With `2>&1` the hint lands in the parsed output. (#6430, 2026-12-20)
+
 ## Multi-line `git commit` messages: write to a file + `-F`
 
 The Bash tool is Git Bash (POSIX sh), **not** PowerShell — a PowerShell here-string `git commit -m @'…'@` is not a heredoc there, so the `@'` / `'@` markers leak into the message (mangled subject line `@`, trailing `@` footer), forcing an amend. Bash double-quoted `-m "…"` also command-substitutes backticks (`` `word` `` vanishes). Robust on Windows regardless of shell or content: `Write` the message to `.build/.agents/commit-msg.txt`, then `git commit -F <path>` (and `git commit --amend -F <path>` to fix a botched one). Same trap/fix the `gh … --body-file` rules above address for issue/PR bodies.
@@ -521,6 +525,8 @@ dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f net10.0
 **A clean Release build of `linq2db.slnx` says nothing about `Tests.FpuJit`, `Tests.SingleFile` or `Tests.Playground`.** The solution excludes all three from its Release configuration (`<Build Solution="Release|*" Project="false" />`), so analyzer findings in them show up only in a build of the project itself — CI's FPU-sweep job and the single-file `publish -c Release`. Build the project directly when a change touches one. (#6130: the analyzer inventory needed a separate FpuJit build.)
 
 **A failing project hides the analyzer findings of every project that depends on it.** MSBuild does not compile a project whose reference failed, so a "clean except one error" Release build has not analyzed what sits behind it — on #6321 `Tests.T4` (behind `Tests/Linq`) carried an MA0206 site that only CI reported. After an analyzer bump, take the census in one pass instead: copy `.editorconfig` aside, lower that analyzer's `severity = error` lines to `warning`, build `linq2db.slnx -c Release -p:TreatWarningsAsErrors=false`, restore the file. The build was clean before the bump, so every warning of that analyzer is a new finding, with its exact file:line.
+
+**In a long or queued verification job, build the edited projects in Release first and stop on an error.** The test run uses `Testing`, which reports no analyzer error, so a violation at the end of the job throws away everything before it. Build every edited project, the tests included: `Source/LinqToDB` passing says nothing about a new test. (2026-12-20: one round lost two queued runs, one to `MA0031` on `Count(…) > 1` in the library, the next to `CA2251` on `string.Compare(…) != 0` in a new test. Where the test needs that form, suppress the rule on those lines.)
 
 **Untracked scratch probes fail the pre-push Release build of `Tests/Linq`.** A probe fixture left under `Tests/Linq/` (never committed, so CI never sees it) compiles into the local Release build, and its analyzer findings are errors there — `IDE0200` on a probe's lambda failed it on #5959 while every tracked file was clean. Move the probes out of the project (e.g. into the worktree's `.build/.agents/`) for the Release build and back afterwards, rather than fixing scratch code or reading the red as the branch's.
 

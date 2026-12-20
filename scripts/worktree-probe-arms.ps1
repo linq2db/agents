@@ -51,22 +51,32 @@ Usage
   -ProbeLog   optional; a file the tests write. Removed before each arm and copied to OutDir.
               Test cases run in parallel, so serialise the writes (a static lock around the append):
               an unguarded File.AppendAllText throws IOException and ends that case early (#5913).
+  -ExpectTests optional; comma list of test METHOD names (no class, no arguments) every arm must run. A name the first arm
+              did not run stops the run there, before the other arms build: the filter missed it, and no arm would say so.
+              On a later arm it goes into that arm's `missingTests` (a mutant can crash the host) and `ok` is false. Name
+              every test a conclusion rests on. (#6185: a filter with the wrong fixture skipped one test in all 13 arms,
+              and it was reported as green.)
   -OutDir     optional; default <Worktree>/.build/.agents/probe-arms.
+  -OutFile    optional; write the result JSON there and print one compact line with `summary`. The way to keep the
+              result: the JSON goes to [Console]::Out, so `*> file` and `| Tee-Object` capture nothing. (2026-12-20: two
+              empty result files.)
   -Project / -Tfm / -Configuration   defaults Tests/Linq/Tests.csproj, none, Testing. `Testing` builds only
               $(LatestTargetFramework), so any other -Tfm matches nothing ("No test projects were found");
               pass -Tfm only with -Configuration Debug. (#6438: the old net10.0 default ran no test on any arm.)
               To measure time or memory pass -Configuration Release: `Testing` defines BUGCHECK, which renders
               every statement as debug text. (2026-12-18: 25 heap failures of a growth test were only that.)
 
-Prints one JSON object: { ok, arms: [ { name, ok, buildFailed, tests, failed, succeeded, skipped, total,
-failedTests, failures, failedAt, runLog, probeLog } ] }. `failedAt` lists the `<file>:<line>` test frames of the run
-log's stack traces, harness frames under Tests/Base left out: in a test with several assertion arms it names the
-arm that went red, which the test name cannot. `ok` means every arm ran; a failed test is a result, not an
-error, because a control is expected to go red. `total` / `succeeded` / `failed` / `skipped` include the
+Prints one JSON object: { ok, summary: [ … ], arms: [ { name, ok, buildFailed, tests, failed, succeeded, skipped, total,
+failedTests, missingTests, failures, failedAt, runLog, probeLog } ] }. `summary` compares every arm with the first one:
+{ name, ok, buildFailed, tests, redBeyondFirst, greenButRedOnFirst }, so put the tree the mutations change first (`head`).
+`failedAt` lists the `<file>:<line>` test frames of the run log's stack traces, harness frames under Tests/Base left out: in a test with several assertion arms it names the
+arm that went red, which the test name cannot. `ok` means every arm ran and no -ExpectTests name is missing; a failed
+test is a result, not an error, because a control is expected to go red. `total` / `succeeded` / `failed` / `skipped` include the
 CreateData.CreateDatabase cases the filter needs; `tests` ({ total, succeeded, failed, skipped }) leaves them
 out and is the count to record (null when the run wrote no TRX). `failures` is worktree-test.ps1's: per failed test its
 first message lines, so an arm's exception text needs no log parsing (#6197: three hand-parsed logs).
 Read `buildFailed` first: an arm that did not build ran nothing, which reads like a survived mutant.
+When the `head` arm does not build and there are mutations, the run stops there: they all change that tree.
 
 Each arm builds, so allow several minutes per arm and run it in the background.
 
@@ -82,7 +92,9 @@ param(
 	[string]$Mutate,
 	[string]$MutateFile,
 	[string]$ProbeLog,
+	[string]$ExpectTests,
 	[string]$OutDir,
+	[string]$OutFile,
 	[string]$Project       = 'Tests/Linq/Tests.csproj',
 	[string]$Tfm           = '',
 	[string]$Configuration = 'Testing'
@@ -147,12 +159,20 @@ function Invoke-Arm([string] $name)
 
 	$safeName = $name -replace '[^\w.-]', '_'
 	$runLog   = Join-Path $OutDir "$safeName-run.log"
-	$output   = & pwsh -NoProfile -File "$PSScriptRoot/worktree-test.ps1" -RepoRoot $Worktree -Project $Project -Tfm $Tfm -Filter $Filter -Provider $Provider -Configuration $Configuration -LogPath $runLog
+	$expect   = if ($ExpectTests) { @('-ExpectTests', $ExpectTests) } else { @() }
+	$output   = & pwsh -NoProfile -File "$PSScriptRoot/worktree-test.ps1" -RepoRoot $Worktree -Project $Project -Tfm $Tfm -Filter $Filter -Provider $Provider -Configuration $Configuration -LogPath $runLog @expect
 	$result   = ($output -join "`n") | ConvertFrom-Json
 
 	if ((Test-Path $runLog) -and (Select-String -Path $runLog -SimpleMatch 'No test projects were found' -Quiet))
 	{
 		Exit-WithError "arm '$name' ran no test project: -Tfm '$Tfm' is not built by -Configuration $Configuration" -NextAction 'omit -Tfm with -Configuration Testing (it builds only $(LatestTargetFramework)), or pass -Configuration Debug'
+	}
+
+	# An arm that did not build ran nothing, which `buildFailed` already says.
+	$missing = @(if (-not $result.buildFailed) { $result.missingTests | Where-Object { $_ } })
+	if ($missing.Count -gt 0 -and $results.Count -eq 0)
+	{
+		Exit-WithError "arm '$name' did not run: $($missing -join ', ')" -NextAction "fix -Filter or the names in -ExpectTests; the run log is $runLog"
 	}
 
 	$kept = $null
@@ -206,6 +226,7 @@ function Invoke-Arm([string] $name)
 		succeeded   = $result.summary.succeeded
 		skipped     = $result.summary.skipped
 		failedTests = @($result.failedTests)
+		missingTests = $missing
 		failures    = @($result.failures)
 		failedAt    = $failedAt
 		runLog      = $runLog
@@ -294,6 +315,13 @@ try
 		{
 			if ($arm -ne 'head') { Reset-Source }
 		}
+
+		# Every mutation changes this tree, so none of them can build either (#6145: one bad line in a probe file failed all
+		# eleven arms, one build after another).
+		if ($arm -eq 'head' -and $results[$results.Count - 1].buildFailed -and ($Mutate -or $mutations.Count -gt 0))
+		{
+			Exit-WithError "arm 'head' does not build, so no mutation was run" -NextAction "fix the build first; see $($results[$results.Count - 1].runLog)"
+		}
 	}
 
 	if ($Mutate)
@@ -317,4 +345,21 @@ finally
 	if ($fixFiles.Count -eq 0 -and $left.Count -gt 0) { [Console]::Error.WriteLine("worktree-probe-arms: Source/ not clean after restore: $($left -join '; ')") }
 }
 
-Write-JsonOutput ([ordered]@{ ok = $true; arms = $results.ToArray() })
+$firstRed = @($results[0].failedTests | Where-Object { $_ })
+$summary  = @(foreach ($arm in $results)
+{
+	$red = @($arm.failedTests | Where-Object { $_ })
+	[ordered]@{
+		name               = $arm.name
+		ok                 = $arm.ok
+		buildFailed        = $arm.buildFailed
+		tests              = $arm.tests
+		redBeyondFirst     = @($red | Where-Object { $_ -notin $firstRed })
+		# An arm that did not build has no failed tests either, which is not the same as green.
+		greenButRedOnFirst = @(if (-not $arm.buildFailed) { $firstRed | Where-Object { $_ -notin $red } })
+	}
+})
+
+$ok = @($results | Where-Object { $_.missingTests.Count -gt 0 }).Count -eq 0
+Write-JsonOutput -InputObject ([ordered]@{ ok = $ok; summary = $summary; arms = $results.ToArray() }) -OutFile $OutFile -Summary ([ordered]@{ ok = $ok; arms = $summary })
+if (-not $ok) { exit 1 }

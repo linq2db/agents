@@ -148,7 +148,7 @@ Both stay hidden until the user submits. Use `post-pr-review.ps1` with `appendTo
 
 ### Submitting the draft when the user asks
 
-The skills post a PENDING draft and never submit it on their own (each skill's *Don'ts*). When the user explicitly asks for the draft to be submitted:
+The skills post a PENDING draft and never submit it on their own (each skill's *Don'ts*). When the user explicitly asks for the draft to be submitted, run [`submit-pr-review.ps1`](../scripts/submit-pr-review.ps1) `-Pr <n> -ReviewId <id> -Event <EVENT>`. It waits out the 404 delay, refuses a draft that is not `PENDING` or not on the PR head, submits without a body, and compares the stored body length. Exit code 2 means the submit was sent: read the review, don't submit again. The rules behind it:
 
 - **Confirm both the review and the head.** The review must still be `PENDING` and its `commit_id` must still be the PR head: `gh api repos/<o>/<r>/pulls/<n>/reviews/<id> --jq '{state,commit_id}'`, plus `head.sha` from `pulls/<n>`. The event (`COMMENT`, `REQUEST_CHANGES` or `APPROVE`) is the user's call: ask for it rather than inferring it from the severities. When offering the API submit, put the event in the options themselves (a `COMMENT` / b `REQUEST_CHANGES` / c submit in the UI), so one answer settles both (#6014: "submit via the API, event of your choice" took a second turn).
 - **A 404 on that check right after the post is a delay, not a missing review.** `reviews/<id>` can answer `Not Found` for a moment after `post-pr-review.ps1` returned the id. Repeat the GET a few times, a few seconds apart, and submit only once it shows `PENDING` on the expected `commit_id`. Don't post the review again. (#6581, 2026-12-18.)

@@ -241,6 +241,7 @@ When creating a PR on `linq2db/linq2db`:
 - **Always open as draft** (`gh pr create --draft`), and leave it draft: never propose or perform the draft → ready flip. The maintainer flips it after their own review, so finished work (CI green, DoD walked) is reported as "done, draft, awaiting your review" with no "mark ready?" question. (#6161.)
 - **A bug reported as a GitHub discussion** ([`AGENTS.md`](../AGENTS.md) → *Creating a new branch*): a 404 from `gh issue view <n>` on a cited number is the tell that it is a discussion; confirm it with `gh api graphql` (`repository.discussion(number:)`). Link the discussion at the top of the PR body, set the milestone explicitly (nothing inherits it), and reply on the discussion with the PR link. (#5891, 2026-09-08.)
 - **Confirm title and body with the user before running `gh pr create`.** Propose both, wait for approval, then create.
+- **A feature PR's body answers "why is this needed" before "what it does".** Open with the user's problem and the requests behind it, then a short example, then a *Without <feature>* table: each way master already offers, the strongest form of it, and what it costs. A maintainer who knows the engine checks first whether it can be done today; a body that leads with the mechanism leaves him asking. Before posting, give the draft to a reviewer on another model with the code, so the table's claims are checked against master. (#6110: sdanyliv could not see what the previous body's feature was for; the review then found the closest alternative, `Unpivot` by names, missing from the table.)
 - **Check the body's red/green claims against what was measured.** Before `gh pr create`, check every "red before the fix" and "expected to go red" sentence against the plan's recorded pre-fix run and the CI outcome. Call a test that was green before the fix characterization, and update a CI prediction once the run is in. (#6131: four characterization tests were described as proven red, and the predicted CI fallout never happened.)
 - **The repository's PR template is for outside contributors.** Replace it with the PR body these rules describe; its required sections and `AI assistance` line bind only authors without write access (CONTRIBUTING.md › *Pull requests from outside contributors*).
 - **Link referenced issues/tasks as closed on merge.** If the work targets a known issue or task, include `Fixes #<n>` / `Closes #<n>` in the PR body so GitHub auto-closes it when the PR merges. One keyword per issue. When a PR is downgraded to `Relates to #<n>`, reword every commit message that carries the closing keyword too: a squash merge concatenates them into the commit on `master`, which closes the issue. (#6333: `Fixes #2815.` survived in `e00f4c032` after the body moved to `Relates to`.) **The keyword links in ordinary prose too:** "#5463 fixed the same defect and closed #798" made #6711 close #798. The release-notes check then pairs the PR with an issue of another milestone, and an open issue would be closed on merge. Write the number without `close` / `fix` / `resolve` right before it, and after `gh pr create` check that `gh pr view <n> --json closingIssuesReferences` lists only the intended issues.
@@ -366,6 +367,15 @@ merging such a PR, list open PRs whose diff names the constant (`gh pr list --re
 number`, then `gh pr diff <n> --patch` and grep `TestProvName.All<Family>\b`) and leave a note on each. (#5956 → #6170:
 `AllAccess` gained the LibRed contexts, and 14 of #6170's `ThrowsCannotBeConverted(AllAccess)` refusal gates failed on
 LibRed, which runs those queries.)
+
+**A conflict with a merged PR that solved part of the same problem is a design overlap, not a text conflict.** Resolve
+it, then find out which of the branch's own rules master still needs before keeping them. Run the branch's tests on
+merged master alone, on the merged branch, and on the merged branch with one rule switched off at a time
+(`worktree-probe-arms.ps1 -MutateFile`, with `-ExpectTests` naming the tests the answer rests on). A rule whose removal
+turns nothing red goes, and so does public API that only served it. A rule can also hide a gap that a simpler one
+closes, so trace the test that does turn red before keeping the rule for it. (#6185, 2026-12-19: #6444 had taken over
+most of its cache rules. 13 arms cut the source change from 402 added lines to 351 and removed a new member of a public
+interface.)
 
 When syncing `origin/master` into a long-lived feature PR — or when merging a batch of sibling PRs one
 after another so each inherits the previous ones — these collisions recur:
