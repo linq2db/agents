@@ -367,6 +367,15 @@ number`, then `gh pr diff <n> --patch` and grep `TestProvName.All<Family>\b`) an
 `AllAccess` gained the LibRed contexts, and 14 of #6170's `ThrowsCannotBeConverted(AllAccess)` refusal gates failed on
 LibRed, which runs those queries.)
 
+**A conflict with a merged PR that solved part of the same problem is a design overlap, not a text conflict.** Resolve
+it, then find out which of the branch's own rules master still needs before keeping them. Run the branch's tests on
+merged master alone, on the merged branch, and on the merged branch with one rule switched off at a time
+(`worktree-probe-arms.ps1 -MutateFile`, with `-ExpectTests` naming the tests the answer rests on). A rule whose removal
+turns nothing red goes, and so does public API that only served it. A rule can also hide a gap that a simpler one
+closes, so trace the test that does turn red before keeping the rule for it. (#6185, 2026-12-19: #6444 had taken over
+most of its cache rules. 13 arms cut the source change from 402 added lines to 351 and removed a new member of a public
+interface.)
+
 When syncing `origin/master` into a long-lived feature PR — or when merging a batch of sibling PRs one
 after another so each inherits the previous ones — these collisions recur:
 
