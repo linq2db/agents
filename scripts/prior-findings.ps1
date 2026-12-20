@@ -51,6 +51,9 @@ The JSON goes to -OutFile; stdout carries one summary line (see Write-JsonOutput
       replies: [ { user, id, created_at, body } ],
       alsoAt:  [ <earlier location> ]             // the same ID posted before; newest wins
     } ],
+    openIds:        [ <id> ], // still open: a line / file finding whose thread is unresolved, a body /
+                              //   issue-comment finding not checked [x]; also on the summary line, so a
+                              //   verify round needs no projection of findings[] to know what to verify
     unnumbered:     [ ... ],  // our thread-starting comments with no ID (out-of-scope notes, FYIs)
     openNotes:      [ { review_id | comment_id, text } ], // unchecked checkboxes that carry no ID
     unparsedIds:    [ <id> ], // IDs our checkbox lines name that are in no entry of findings[]: read those lines
@@ -346,6 +349,10 @@ $rounds = @(@(
 ) | Sort-Object { $_.at } -Descending)
 $latestRound = if ($rounds.Count -gt 0) { $rounds[0] } else { $null }
 
+$openIds = @($findings | Where-Object {
+    if ($_.location.kind -in 'line', 'file') { -not $_.location.thread_resolved } else { $_.checkbox -ne 'x' }
+} | ForEach-Object { $_.id })
+
 $since = if ($latestRound) { $latestRound.at } else { [datetimeoffset]::MinValue }
 $authorComments = @($ctx.issueComments |
     Where-Object { $_.user -eq $prAuthor -and $_.created_at -and [datetimeoffset]$_.created_at -gt $since } |
@@ -364,6 +371,7 @@ Write-JsonOutput ([ordered]@{
     idFloorOwn       = $idFloorOwn
     agenticReviewers = @($agenticReviews | ForEach-Object { $_.user } | Select-Object -Unique)
     findings         = @($findings)
+    openIds          = $openIds
     unnumbered       = @($unnumbered)
     openNotes        = @($openNotes)
     unparsedIds      = $unparsedIds
@@ -373,6 +381,7 @@ Write-JsonOutput ([ordered]@{
     lineOrFile       = @($findings | Where-Object { $_.location.kind -in 'line', 'file' }).Count
     body             = @($findings | Where-Object { $_.location.kind -eq 'body' }).Count
     issueComment     = @($findings | Where-Object { $_.location.kind -eq 'issue-comment' }).Count
+    openIds          = $openIds -join ' '
     latestOwnRound   = if ($latestRound) { "$($latestRound.kind) $($latestRound.id) @ $($latestRound.commit_id)" } else { $null }
     unnumbered       = $unnumbered.Count
     openNotes        = $openNotes.Count
