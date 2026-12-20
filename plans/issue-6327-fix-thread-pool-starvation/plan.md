@@ -110,7 +110,7 @@ Inferred, not shown: that `ConcurrentTestWithOptmization` was the test running d
 
 ## P11 Amendments (M/L)
 
-_None._
+- **A-1** (2026-12-20): sync merge `b8b7229cd` (#6615, #6652, #6697). No edit-point changed. Of the files P7 names, only `EagerLoadingStrategyKeyedQueryTests.cs` changed, and it has no new blocking pool work. The branch gates on no issue, and the merge brought no gate for #6327. P7's `QueryHintsTests` row: the sync dispose of a remote context only closes it and never reaches the blocking client dispose; the deferral stands.
 
 ## P12 Critic verdict (M/L)
 
@@ -128,4 +128,5 @@ _None._
   4. The mutation for TO-1 (c) was ambiguous → more failures than threads.
   5. The common release is not pinned by any test, which round 1's item 1 left out → P10.
   6. U-2's label → narrowed to ClickHouse.Driver.
+  - Not re-attacked: A-1. It records the sync merge and changes no edit-point or mechanism.
   - Not re-attacked: the rows changed by round 2 (U-2, U-4, D-1's `maxThreads` sentence, E-4, the `QueryHintsTests` row, TO-1 (b) and (c), TO-3, P10).
