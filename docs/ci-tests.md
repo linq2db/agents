@@ -533,6 +533,19 @@ maps digests back to tag names and carries `last_updated`, which is how you date
 different server from CI. Pin the *major* rather than a patch version so security rebuilds still land, and comment the pin
 with the issue that lets it be lifted — otherwise the stopgap silently becomes the policy.
 
+**A new image can also drop the tools the setup script runs inside the container.** The leg then ends with
+"not started or takes too long to start", although the server is up. Read the log from the top, right after
+`docker run`: the first error is the cause, and the timeout only follows from it. (2026-12-19:
+`clickhouse-server:latest` came without a shell or `sed`. The script's `docker exec clickhouse sed` failed with
+`exec: "sed": executable file not found in $PATH`, and the ready line had moved to stderr, which
+`docker logs … | grep` doesn't see. Only the second was noticed at first, and fixing it alone would have started the
+server without its settings.) Such a leg fails on every PR: run `gh-leg-history.ps1 -Leg <leg>` before re-running it.
+
+**Before fixing a broken CI or setup script, look for a fix on a branch that has no PR.** Run `git fetch origin`, then
+`git log --all --since=<when it broke> -- <file>`; a PR search doesn't show such a branch. (2026-12-20: igor-tkachev's
+complete fix for the ClickHouse script was on a `backup/` branch, found only after a smaller, insufficient fix had been
+proposed. It became the first commit of #6716, with its author kept.)
+
 **`toomanyrequests: You have reached your unauthenticated pull rate limit` is Docker Hub throttling the
 runner, not the image.** The container never starts, so the leg runs no tests: its log is a few dozen KB
 and reads `No such container: <name>` after the pull. Re-run once the run has completed:
