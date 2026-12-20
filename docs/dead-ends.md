@@ -146,6 +146,8 @@ Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-
 
 **Don't re-attempt:** a change to what the direct path folds that the remote path cannot make too. A fold rule has to give the same answer from client values and from provider values; to defer ordering to the collation, the string-vs-string fold has to change with it. (#6277 review round 5, reverted before commit; recorded in the plan's `P10`.)
 
+**Recurred (#6713):** a decline keyed on whether enum values had to be reconciled kept the `CASE` on direct access, while a remote context, which sees only provider values, folded it; the direct-vs-remote check failed on 18 cases. Before adding a decline to `ProcessComparisonWithCase` or the comparison evaluator, check that its condition can be computed from provider values alone.
+
 ## BUILD: choosing the documented target framework for docfx metadata through `docfx.json`
 
 **Tried:** (1) `metadata[].properties.TargetFramework` alone; (2) a `DocfxTargetFramework` rule in `Directory.Build.targets`; (3) the same rule via `BeforeTargetFrameworkInferenceTargets`; (4) via `BeforeMicrosoftNETSdkTargets`; (5) `TreatAsLocalProperty="TargetFramework"` alone on the netstandard2.0 analyzer projects.
