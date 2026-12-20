@@ -707,6 +707,14 @@ Checks 1-2 made self-reading shapes linear, but cross-referencing columns stayed
 
 **Don't re-attempt:** gating stores by phase or by the answer. Version the state instead: `CteContext.RegisterField` bumps `ExpressionBuilder.DescriptorStateVersion`, and the version is part of `ProbeCacheKey` (`a3939e302`). Verify any change with a shadow that re-probes every hit and compares by reference, run over `CteTests` / `CteMaterializedTests` plus a fixture where a CTE join-key field meets another column. (#6584, 2026-12-05)
 
+## EXPR-TRANS: skipping or type-gating the operand pre-visit in `HandleBinaryComparison`
+
+**Tried:** (#6584 A-5) ending the per-level doubling of comparisons nested through conditionals (`(x > i ? 1 : <previous level> ? 2 : 0) == 0`) by (1) not pre-visiting the operands at all, and (2) pre-visiting them only for `==` / `!=` when the left operand's type can hold NULL.
+
+**Failed because:** (1) `HandleEquality` needs the translated operands to rewrite a collection or an entity compared with `null`; without them `AssociationTests.ManyAssociationEmptyCheck1` / `2` throw "could not be converted to SQL". (2) Nullable arms (`int?`) still doubled: 258.5 MB at depth 12, against 269.5 MB with no change.
+
+**Don't re-attempt:** either. Remember instead, per comparison node and visitor state (the descriptor probe's `ProbeCacheKey`), that both operands translated to SQL values, since `HandleEquality` never rewrites such a comparison (`04fc6ea31`, a snapshot dictionary of its own). Verify with a shadow that asks `HandleEquality` at every repeat key, plus a control with the node dropped from the key, which must diverge. (#6584, 2026-12-20)
+
 ## EXPR-TRANS: telling a reference to a grouping from a projection over it by type or by aggregation root
 
 **Tried:** `BuildAggregationRoot(ref)` resolving to the `GroupByContext`, plus `ref.Type == GroupByContext.ElementType` (`ReadGroupingDirectly`, `c315305ad`).

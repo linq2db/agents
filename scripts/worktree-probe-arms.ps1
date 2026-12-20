@@ -31,8 +31,9 @@ Usage
               `worktree` is the uncommitted fix: with it in the list, modified files under Source/ are copied to
               <OutDir>/worktree-source, `head` and the refs run without them, and they are written back at the end
               (unstaged). Red on head, green on the fix, in one run: `-Arms head,worktree`. New Source/ files, staged or
-              not, are part of the fix: the other arms run without them. Deleted or renamed Source/ files and mutations
-              are refused with it: commit first.
+              not, are part of the fix: the other arms run without them. Deleted or renamed Source/ files are refused with it:
+              commit first. Mutations then run on top of the fix: each mutant arm is the fix plus its one mutation, and
+              the mutated file goes back to the fix's copy afterwards, not to HEAD (#6584: loose commit objects stood in for it).
   -Mutate     optional; one more arm, `mutant`, on the current tree with the literal text replaced
               in <file> (relative to the worktree). <old> must occur exactly once.
   -MutateFile optional; a JSON array of named mutations, one arm each, run after -Arms (and -Mutate):
@@ -121,7 +122,6 @@ $fixDir   = Join-Path $OutDir 'worktree-source'
 if ($armList -contains 'worktree')
 {
 	if ($dirty.Count -eq 0)      { Exit-WithError "arm 'worktree' needs uncommitted changes under Source/" -NextAction 'drop the arm, or use head' }
-	if ($Mutate -or $MutateFile) { Exit-WithError "arm 'worktree' cannot be combined with mutations: a mutant restores its file from HEAD" -NextAction 'commit the fix first, or run the mutations separately' }
 
 	$other = @($dirty | Where-Object { $_ -notmatch '^( M|M |MM|\?\?|A |AM) ' })
 	if ($other.Count -gt 0) { Exit-WithError "arm 'worktree' handles modified and new files only: $($other -join '; ')" -NextAction 'commit the deleted / renamed Source/ files first' }
@@ -247,7 +247,13 @@ function Invoke-MutantArm([string] $name, [string] $relative, [string] $old, [st
 	[IO.File]::WriteAllBytes($file, [Text.Encoding]::UTF8.GetBytes($text.Replace($old, $new)))
 
 	try { return Invoke-Arm $name }
-	finally { git -C $Worktree checkout -- $relative 2>&1 | Out-Null }
+	finally
+	{
+		# a file of the uncommitted fix goes back to the fix, not to HEAD
+		$fixCopy = Join-Path $fixDir $relative
+		if ($fixFiles -contains $relative.Replace('\', '/') -and (Test-Path -LiteralPath $fixCopy)) { [IO.File]::WriteAllBytes($file, [IO.File]::ReadAllBytes($fixCopy)) }
+		else { git -C $Worktree checkout -- $relative 2>&1 | Out-Null }
+	}
 }
 
 $mutations = @()
@@ -323,6 +329,9 @@ try
 			Exit-WithError "arm 'head' does not build, so no mutation was run" -NextAction "fix the build first; see $($results[$results.Count - 1].runLog)"
 		}
 	}
+
+	# the mutants run on top of the uncommitted fix
+	if ($fixFiles.Count -gt 0 -and ($Mutate -or $mutations.Count -gt 0)) { Restore-Fix }
 
 	if ($Mutate)
 	{
