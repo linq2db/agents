@@ -13,7 +13,7 @@ No work plan; the code is #6277's E-7/E-9 (`plans/issue-6272-fix-projected-enum-
 - **MAJ005** (pre-existing) — GAP-03 — a `P7` row for the mirrored `IsDistinctPredicate` evaluator arm; the parent plan held it as an unmeasured `P10` and the split dropped it — — — preventable: yes
 - **MIN002** (pre-existing, plus a regression of the review's own first fix) — GAP-02 — the `CompareNulls` probe on the two-result fold; the first fix was keyed on one mode with no cell in the other — — — preventable: partly
 
-Not attributed: a suspected value-slot leftover (projection / GROUP BY) was probed on SQLite.MS and refuted: a folded condition that can be UNKNOWN is wrapped in `CASE WHEN … THEN 1 ELSE 0 END` when it is selected, so it reads false, not NULL. PostgreSQL.18 was not reached.
+Not attributed: a suspected value-slot leftover (projection / GROUP BY) was probed on SQLite.MS and PostgreSQL.18 and refuted: a folded condition that can be UNKNOWN is wrapped in `CASE WHEN … THEN 1 ELSE 0 END` (`THEN True ELSE False` on PostgreSQL) when it is selected, so it reads false, not NULL.
 
 Aggregate: GAP-02 × 4, GAP-03 × 2, GAP-05 × 2, GAP-10 × 0. Dominant class: once the reconcile lets an enum comparison succeed, the existing fold master never reached for these inputs was assumed correct, and it is wrong on master for NULL conditions, NULL results and the non-CLR null modes. `evidence-discipline.md:278` fires on "an optimizer SQL difference", and none existed: every baseline was new.
 
