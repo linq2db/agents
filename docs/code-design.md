@@ -294,6 +294,12 @@ Then rebuild the parent node. Reviewer consequence: flag any assignment to a `Sq
 
 A `Convert*` / `Visit*` override in a provider's `SqlExpressionConvertVisitor` runs for every node of its type in every query, and almost every call is a no-op. Decide whether the rewrite applies with an allocation-free pass over the node's existing children. Allocate arrays or lists, or rebuild the node, only once the rewrite is known to apply. Collecting the children into a fresh array before deciding is a per-node cost on every query. (#5978: `ConvertSqlCaseExpression` copied every CASE's results into an array before checking for the one shape it rewrites.)
 
+### The BCL visitor rejects an operand whose type changed
+
+`ExpressionVisitor.VisitUnary` and `VisitBinary` validate the node they rebuild. When the visited operand has another type, they can throw `InvalidOperationException`: *"Rewriting child expression from type … is not allowed"* or *"Rewritten expression calls operator method …"*. `node.Update(...)` has no such check and resolves the conversion again, so an override that retypes an operand on purpose returns `node.Update(visitedOperand)` instead of calling `base`. `Expression.Lambda`, `New` and `Bind` validate types as well.
+
+So a query whose rewritten operand has another type may never have worked. Run it on master before calling it a regression. (#6268: a critic and the session both read `(int)Sql.Property<object>(x, "Usd")` over a `decimal` member as a plain numeric cast on master. It threw there.)
+
 ### A rewrite the projection finalizer can re-enter must recognise its own output
 
 Projection finalization (`ExpressionBuilder.QueryBuilder.cs`) loops `Visit` + `TranslateExpression` until the result is reference-equal to the input, so any rewrite installed where that visitor can re-enter is applied **once per pass**, not once. A non-idempotent one grows the tree each pass and dies as a `Stack overflow` inside `ExpressionEqualityComparer.GetHashCode` — which reads as an unrelated hashing bug. Make the rewrite return early on its own output; an existing marker is the cheap carrier (`MarkerExpression.PreferClientSide` around the result, plus an early return when it is already set — stripped before materialization). Verify convergence with a full run, not a single query: the growth only shows once the loop iterates. (#5929)

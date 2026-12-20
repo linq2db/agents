@@ -24,6 +24,9 @@ Invocation
 ----------
     pwsh -NoProfile -File .claude/scripts/baselines-pr-scan.ps1 -Pr 5733
 
+Run it in the background on a branch with thousands of files: 7,220 files took
+longer than the 2-minute foreground default. (#6277)
+
 Parameters
 ----------
   -Pr <int>            required — PR number, resolves branch `baselines/pr_<n>`
