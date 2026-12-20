@@ -78,6 +78,12 @@ The query cache key is taken from the exposed tree before any builder runs. A no
 
 `OrderByBuilder` builds the key from `SequenceHelper.PrepareBody(lambda, sequence).Unwrap()`, which strips the key's conversions. A rewrite keyed on `Convert(x, T)` in `ExpressionBuildVisitor.VisitUnary` therefore never sees an ordering key: `OrderBy(r => (decimal?)r.Cells["Y2000"])` reaches the visitor as the bare `object`-typed indexer call, and needs its own arm in `VisitMethodCall`. (#5708, `48de1d7cf`.)
 
+### A join's context carries the first source's mapping schema
+
+A table handle keeps the mapping schema it was created under, so two sources of one query can have different schemas. The context built for a join, or for a `SelectMany` with a result selector, takes the schema of its first source. A builder that needs the schema of one table therefore asks that table's context (`SequenceHelper.GetTableOrCteContext`, or the statement's target context) and not the sequence. `sequence.MappingSchema` looks right and is right until the table is the second source.
+
+(#6145: the output rows of insert and delete and the labels of an unpivot were built with the source query's schema.)
+
 ### A computed expression's `DataType` comes from the schema, not from its operands
 
 `SqlBinaryExpression`, aggregates and most functions are built with a CLR type only (`ExpressionBuildVisitor` → `SqlBinaryExpression(Type systemType, …)`; `QueryHelper.GetDbDataTypeImpl` returns `new DbDataType(systemType)` for them). The overloads a provider visitor or translator actually calls, `QueryHelper.GetDbDataType(expr, MappingSchema)` and `ISqlExpressionFactory.GetDbDataType`, then fill an undefined `DataType` from the mapping schema's default for that CLR type. So `x + x` and `SUM(x)` over a `[Column(DataType = DataType.Double)] decimal` arrive typed `Decimal`, and a predicate keyed on storage `DataType` cannot see that the operands are Doubles; their `Precision`/`Scale` are null too (an inferred type). A storage-keyed gate is reliable for columns and literals only. Decide what a computed value over non-default storage does, and give it a test or a recorded limit. (#5943 A-9, U-32: the YDB Decimal-storage gate fixed Double-stored columns, and computed values over them still take the Decimal path and fail loudly.)

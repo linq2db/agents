@@ -853,6 +853,18 @@ function Invoke-Validate {
             if (-not $trigger) { continue }
 
             $missing = @()
+            # Naming P7 is not re-walking it: #6145's A-6 named it and added no row, and four regressions sat in the
+            # consumers nobody listed. A row the entry brought in carries its "(A-n)" tag.
+            $namesP7 = @([regex]::Matches($e.text, '(?i)re-derives:[^\n]*') | Where-Object { $_.Value -match '\bP7\b' }).Count -gt 0
+            if ($namesP7 -and $e.text -notmatch '(?i)\bP7\s*:\s*(none|searched|no row)\b') {
+                $p7Block = Get-Block -Blocks $blocks -Id 'P7'
+                $p7Own   = @(if ($null -ne $p7Block) { $p7Block.lines | Where-Object { $_ -match "\($([regex]::Escape($e.id))\b" } })
+                if ($p7Own.Count -eq 0) {
+                    $msg = "P11 : $($e.id) names P7 on its re-derives: line but P7 has no row tagged ($($e.id)) -- add the rows, or write 'P7: none - <searched>' in the entry"
+                    if (& $isError $e $trigger '2026-12-21') { $errors += $msg } else { $warnings += $msg }
+                }
+            }
+
             # any occurrence counts: prose in the entry may mention the token before the real line (#6162 A-5)
             $reDerives = [regex]::Matches($e.text, '(?i)re-derives:[^\n]*') | Where-Object { $_.Value -match '\b(P4|P7|U-\d+|R-\d+)\b' }
             if (-not $reDerives) { $missing += 'a P4/P7 row in its re-derives: line' }
