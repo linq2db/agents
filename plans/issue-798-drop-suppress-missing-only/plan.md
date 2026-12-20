@@ -42,6 +42,7 @@
 - E-2 `Source/LinqToDB/LinqExtensions/LinqExtensions.cs:DropAsync` — same as E-1.
 - E-3 `Source/LinqToDB/Internal/Linq/QueryRunner.DropTable.cs:IsTableNotFound` — move out of the generic nested class so `LinqExtensions` can call it.
 - E-4 `Tests/Linq/Update/DropTableTests.cs` — the tests of P8.
+- E-5 `Tests/Linq/Linq/AsyncTests.cs:CancellableAsyncEnumerableTest` — `[NoBaselines]` (A-1).
 
 ## P7 Impact map (M/L)
 
@@ -68,14 +69,14 @@
 
 ## P9 Verification gates
 
-- G-01: blocked — CI has not run: every provider not listed here, net462 / WCF and net11.0 are unverified. Local result: `worktree-test.ps1`, net10.0 Debug, the whole `DropTableTests` fixture, direct and remote (gRPC): SQLite.MS 58/58, SqlCe 51/51, Access.LibRed.Mdb 51/51, Access.Ace.OleDb 51/51, Access.Ace.Odbc 51/51. TO-1 `Drop_Fail_OnExecution`, TO-2 `DropAsync_Fail_OnExecution`, TO-3 `Drop_Fail_View` + `DropAsync_Fail_View`, TO-4 `DropAsync_Canceled`, TO-5 `Drop_Missing_Ignore`, TO-6 `DropAsync_Missing_Ignore`, TO-7 `Drop_Missing_Fail` + `DropAsync_Missing_Fail`. `test-diff-sweep.ps1` over the tree committed as `6f4d8f6ec`: narrowedSets 2 (both view tests, reason stated), every other category 0; `style-sweep.ps1`: 0.
-- G-02: skipped — no existing SQL changes; the baselines of the new tests are unverified until CI captures them.
+- G-01: pass — CI `test-all` on `6f4d8f6ec` (2026-12-19): GitHub run 50499756829 and the Azure `test-all` legs, all green. A-1: `DropAsync_Canceled` Release net10.0 on SQLite.MS, direct and remote, 4/4 on the tree before `552eaf22a`; `CancellableAsyncEnumerableTest` and the text-only `d5b7d6a48` were not run locally, and CI on `d5b7d6a48` has not finished. Local result before CI: `worktree-test.ps1`, net10.0 Debug, the whole `DropTableTests` fixture, direct and remote (gRPC): SQLite.MS 58/58, SqlCe 51/51, Access.LibRed.Mdb 51/51, Access.Ace.OleDb 51/51, Access.Ace.Odbc 51/51. TO-1 `Drop_Fail_OnExecution`, TO-2 `DropAsync_Fail_OnExecution`, TO-3 `Drop_Fail_View` + `DropAsync_Fail_View`, TO-4 `DropAsync_Canceled`, TO-5 `Drop_Missing_Ignore`, TO-6 `DropAsync_Missing_Ignore`, TO-7 `Drop_Missing_Fail` + `DropAsync_Missing_Fail`. `test-diff-sweep.ps1` over the tree committed as `6f4d8f6ec`: narrowedSets 2 (both view tests, reason stated), every other category 0; `style-sweep.ps1`: 0.
+- G-02: pass — linq2db.baselines#2431 at `b90e81fb4`: 474 added, 0 modified, 0 deleted, all from the new tests. One defect, the unstable `DropAsync_Canceled` files: A-1 stops their capture. No baselines run after A-1 has been read.
 - G-03: pass — no public member added; the docs of `Drop` and `DropAsync` state the new contract, the `0` result included.
 - G-04: n/a — release-time task, no shipped member removed or changed.
 - G-05: pass — Release `LinqToDB.csproj` netstandard2.0 and Release `Tests/Linq/Tests.csproj` net10.0, 0 warnings, 0 errors.
 - G-06: pass — only the two methods, the moved helper and the fixture changed.
 - G-07: pass — the temporary Playground link is removed.
-- G-09: pass — `code-reviewer` read the uncommitted diff on `1db51060c`: no bug, one doc finding (the `0` result), fixed in `6f4d8f6ec` together with one test comment. covers: none
+- G-09: pass — `code-reviewer` read the uncommitted diff on `1db51060c`: no bug, one doc finding (the `0` result), fixed in `6f4d8f6ec` together with one test comment. Review round 1 (2026-12-20) read the whole diff directly, without a `code-reviewer` pass, and found NIT001; its fix, `552eaf22a` and `d5b7d6a48` (two attribute lines), was read by the same session. covers: A-1
 
 ## P10 Adjudicated (M/L)
 
@@ -84,9 +85,15 @@
 
 ## P11 Amendments (M/L)
 
-_None._
+- **A-1 (2026-12-20, review round 1 NIT001, and sync merge `8c87cf66c`)** — `DropAsync_Canceled` (E-4) and `AsyncTests.CancellableAsyncEnumerableTest` (E-5) get `[NoBaselines]`, commits `552eaf22a` and `d5b7d6a48` (reason text corrected after critic round 2). With an already cancelled token, whether the SQL is logged depends on the driver and its pool. Firebird: FirebirdClient 10.3.4 `FbConnection.OpenAsync` passes the token to `ConnectAsync` only for a newly created connection (decompiled), and CI recorded the `True` arm and not the `False` arm on all four versions. PostgreSQL: Npgsql 10.0.3 returns an idle pooled connection without reading the token (decompiled by the critic), but CI recorded both arms on all 13 versions, so the dependency was not observed there. ClickHouse.Driver: no pool; 1.5.0 `OpenAsync` never reads the token and the SQL is always logged, 0.9.0 sends a request with the token and fails first (both decompiled). The user chose to mark the existing test too.
+  - merge: `8c87cf66c` brings #6615, #6652 and #6697. Of the files P7 relies on, none changed; #6652 edits `InformixSqlBuilder.cs` for alias quoting only. The branch has no `[ActiveIssue]` gates.
+  - re-derives: P6 (E-5), P7 (no new product consumer: only test attributes change), P8 TO-4 (assertion unchanged, only capture is off), P9 G-01, G-02, G-09. P3 "no baseline change for existing tests" still holds for content: 50 files stop being updated and go at the release reset (18 of `CancellableAsyncEnumerableTest` on baselines master, 32 of `DropAsync_Canceled` on `baselines/pr_6711`).
+  - class: tests under `Tests/Linq` that pass an already cancelled token to a database call, searched `CancellationToken(true)`, `canceled: true` and `.Cancel()`. The two above are fixed. Read and left: `CreateTempTableTests.cs:222,289` (a setup `DropTable` on the same context opens the connection first), `CompileTestsAsync.cs:871` and `QueryBatchTests.cs:703` (SQLite only), `QueryBatchTests.cs:669` (asserts that nothing is sent). Read by the critic and left: `QueryBatchTests.cs:3767` (empty batch, SQLite), `:3995` (asserts that nothing is sent), `:4995` (cancelled mid-read), `:3825`, `InterceptorsTests.cs:3473`, `YdbTests.cs:175` and `GrpcDataContextTests.cs:139,166,244` (cancelled mid-run, not a database token, or stopped by the transport). `SignalRTransportTests.cs`: judged by test names and providers only.
+  - conventions: `test-diff-sweep.ps1 -IncludeWorkingTree` on the tree committed as `552eaf22a`: narrowedSets 2 (both view tests, reason stated); chains 0, nestedChains 0, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 0, continuationChains 0, oneLineQueries 0, dbLessFixtures 0.
 
 ## P12 Critic verdict (M/L)
+
+**Current verdict: weak**
 
 Round 1 (`plan-critic` on fable): **weak**. The design (D-1, E-1..E-3) survived; the objections were about the tests and unrecorded limits. It searched every `BuildDropTableStatement` override, every `IsTableNotFoundExceptionCore`, the DML service registration and remote wrapper, all `Drop` callers, and the cancellation tests.
 
@@ -99,3 +106,14 @@ Round 1 (`plan-critic` on fable): **weak**. The design (D-1, E-1..E-3) survived;
 - 8 (check-then-drop race, loose Access matcher) — recorded in P10.
 
 The rewritten TO-3, TO-4 and TO-7 are not re-attacked.
+
+**Round 2 (2026-12-20, A-1 only, at `552eaf22a`, `plan-critic` on fable) — weak**
+
+The edit holds and loses no check; the objections were about wording stronger than its evidence.
+
+- 1 (the pool mechanism is false for ClickHouse.Driver) — accepted after decompiling both versions; reason text reworded in `d5b7d6a48`, A-1 rewritten per provider.
+- 2 (the `class:` line covered 9 of about 30 hits) — accepted; the rest are listed.
+- 3 (stale files counted as 18) — accepted; 50.
+- 4 (no baselines run after the fix) — accepted; stated in G-02.
+
+not re-attacked: `d5b7d6a48` — answers objection 1, changes only the two reason strings.
