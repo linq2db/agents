@@ -280,7 +280,7 @@ Regression source: #5258 added a fallback reusing the column when the cast targe
   - TO-77 `DirectEnumCastComparedWithValueMarker` — red→green (constant arm)
   - TO-78 `DirectEnumCastOverParameterConditionalUsesEnumConverterInlined` — green with fix, red under the control mutation (two-enum branch disabled), direct and remote, SQLite.MS
   - TO-79 `EnumConditionalEqualInlinedParameter` — red on master, green on the head (as `…WithoutRegistration` before A-10)
-  - A-9 / A-10, net11.0 Testing, SQLite.MS and Access.LibRed.Accdb, direct and remote, on the uncommitted A-10 tree over `3b2b8bd6e`: 766 of 769 (the 3 a probe since removed); 171 red without the A-10 source change. Tests Release net10.0 0 warnings. After the merge of #6713's branch (`1ce6d983b`): see the A-10 rerun line below.
+  - A-9 / A-10, net11.0 Testing, SQLite.MS and Access.LibRed.Accdb, direct and remote, on the uncommitted A-10 tree over `3b2b8bd6e`: 766 of 769 (the 3 a probe since removed); 171 red without the A-10 source change. Tests Release net10.0 0 warnings. After the merge of #6713's branch, on `1ce6d983b`, same configs and the filter widened to `EnumCase*` / `EnumLiteral*`: 863 of 863 passed (SQLite.MS 218, .LinqService 216, Access.LibRed.Accdb 215, .LinqService 214), TO-78, TO-79 (now #6713's test) and `ProjectedEnumCastDistinctBy` included.
   - TO-80 `ContainsObjectOfRegisteredEnumOnColumnThrows` — red→green under A-9 (12 of 12 with TO-81, SQLite.MS), green in the A-10 runs
   - TO-81 `DirectEnumCastComparedWithValueMarkerOverInt` — red→green under A-9, green in the A-10 runs
   - TO-82 `RegisteredEnumEqualsObjectMatchesAsCSharp` — green in the critic-round-15 runs and the A-10 runs
