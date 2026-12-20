@@ -1,0 +1,23 @@
+# Gap ledger — fix/fold-enum-case-values (#6713)
+
+## Round 1 — reviewed HEAD 9427b85efcc60bfe0d532661d2384dfa3e4e6f7b
+
+No work plan; the code is #6277's E-7/E-9 (`plans/issue-6272-fix-projected-enum-compare/plan.md`) split out without one. Tier L by `rules/cross-cutting-core.md` (`**/SqlQuery/**`).
+
+- **MIN001** (test) — GAP-05 — a `P8` `TO-n` with one recorded mutation per `[Values] useCase` arm; the `useCase: true` arm never reached the multi-branch CASE path, because `VisitSqlCaseExpression` rewrites a one-WHEN CASE into a `SqlConditionExpression` first — G-01 — preventable: yes
+- **SUG001** (test) — GAP-05 — a `TO-n` per operator the fold handles; `<>` was red on master and untested — — — preventable: yes
+- **MAJ001** (regression) — GAP-02 — a `P4` probe of the existing multi-branch CASE fold on the inputs the reconcile lets through, with NULL WHEN conditions (`evidence-discipline.md:278`); 603 baselines added, 0 modified, so G-02 could not show it — — — preventable: yes
+- **MAJ002** (regression) — GAP-02 — the same probe in its `CompareNulls` dimension: `<>` with a NULL CASE result answered FALSE under LikeClr — — — preventable: yes
+- **MAJ003** (regression) — GAP-02 — the same probe under an outer NOT: a matched WHEN that can be UNKNOWN was emitted bare inside `NOT (… AND …)`; found by the critic — — — preventable: yes
+- **MAJ004** (pre-existing) — GAP-03 — a `P7` row per sibling branch of the edited `SqlConditionExpression` arm; the same-value shortcut never compared the other result with the value — — — preventable: partly
+- **MAJ005** (pre-existing) — GAP-03 — a `P7` row for the mirrored `IsDistinctPredicate` evaluator arm; the parent plan held it as an unmeasured `P10` and the split dropped it — — — preventable: yes
+- **MIN002** (pre-existing, plus a regression of the review's own first fix) — GAP-02 — the `CompareNulls` probe on the two-result fold; the first fix was keyed on one mode with no cell in the other — — — preventable: partly
+
+Not attributed: a suspected value-slot leftover (projection / GROUP BY) was probed on SQLite.MS and refuted: a folded condition that can be UNKNOWN is wrapped in `CASE WHEN … THEN 1 ELSE 0 END` when it is selected, so it reads false, not NULL. PostgreSQL.18 was not reached.
+
+Aggregate: GAP-02 × 4, GAP-03 × 2, GAP-05 × 2, GAP-10 × 0. Dominant class: once the reconcile lets an enum comparison succeed, the existing fold master never reached for these inputs was assumed correct, and it is wrong on master for NULL conditions, NULL results and the non-CLR null modes. `evidence-discipline.md:278` fires on "an optimizer SQL difference", and none existed: every baseline was new.
+
+Recommended corrections:
+1. `docs/evidence-discipline.md:278`, mirrored in `agents/code-reviewer.md` near `:219`: widen the trigger to "a change that lets an evaluation succeed where master declined, so an existing fold now fires on new inputs"; execute that fold on rows with a NULL WHEN condition and a NULL result, plain and under NOT, in each `CompareNulls` mode. All-added baselines do not clear it.
+2. `docs/testing.md` plus a KB SQL-PROVIDER note: a hand-built-AST optimizer test records one mutation per `[Values]` arm; a one-WHEN `SqlCaseExpression` is rewritten to `SqlConditionExpression` before `ProcessComparisonWithCase`; a comparison-fold fix tests `=` and `<>`.
+3. `docs/definition-of-done.md:13`: a split from a planned branch carries the parent plan's `P10` and open critic lines that touch the moved code (`pr-and-push.md:26` already asks).

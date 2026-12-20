@@ -347,6 +347,8 @@ A test that builds a statement by hand and counts or renders it can measure a di
 - **A `SqlTable.ID` is registered only when the table renders with an alias** (`BasicSqlBuilder.BuildPhysicalTable`, `alias != null`), so a `Sql.SqlID` naming it otherwise throws `Table ID '<id>' is not defined`. Pass an alias: `query.From.Table(table, "t1")`.
 - **The optimizer folds comparisons against constants inside a lowered `CASE`.** Nested `SqlCompareToExpression(x, new SqlValue(0))` collapses, so the doubling of `x` the lowering would produce never reaches the SQL; give each level an opaque operand (`new SqlFragment("c")`).
 - **Constant chains fold before they render.** To exercise the builder or the convert pass on a long chain, start it from an opaque leaf (`new SqlFragment("x")`), not a `SqlValue`.
+- **A `SqlCaseExpression` with one `WHEN` becomes a `SqlConditionExpression`** (`SqlExpressionOptimizerVisitor.VisitSqlCaseExpression`) before an enclosing comparison is folded, so it tests the two-way branch. Give a multi-branch case two `WHEN`s with different conditions: a repeated condition is removed and collapses the CASE again. (#6713 MIN001.)
+- **Each `[Values]` arm of such a test gets its own mutation.** A mutation that reddens one arm says nothing about the others: on #6713 the `useCase` arm never reached the code it was named for. A test of a comparison fold also covers `<>`, not only `=`: the two take different branches of every fold.
 
 ## Repro blocked by a separate, known engine bug — gate on the blocker, defer the fix
 
