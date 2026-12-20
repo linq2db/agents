@@ -53,11 +53,17 @@ The JSON goes to -OutFile; stdout carries one summary line (see Write-JsonOutput
     } ],
     unnumbered:     [ ... ],  // our thread-starting comments with no ID (out-of-scope notes, FYIs)
     openNotes:      [ { review_id | comment_id, text } ], // unchecked checkboxes that carry no ID
+    unparsedIds:    [ <id> ], // IDs our checkbox lines name that are in no entry of findings[]: read those lines
     authorComments: [ { id, created_at, body } ]  // PR-author conversation comments after latestOwnRound
   }
 
-An ID counts as a finding only where it opens a comment (`**Major · MAJ001**`) or a body
-checkbox line (`- [ ] **MAJ001** —`). An ID mentioned in prose still raises the floor.
+An ID counts as a finding where it opens a comment (`**Major · MAJ001**`) or a body
+checkbox line (`- [ ] **MAJ001** —`). A checkbox line that opens with the ID in plain text
+(`- [x] MAJ001 — fixed`) is normally the status of a finding posted elsewhere. When the ID was
+never posted in one of the first two forms, the line is the finding: the oldest such line gives
+the location and the text, the newest the checkbox, the later ones go to alsoAt. (#6581: 14
+findings of three rounds, fixed and reported in the body without bold, were dropped.)
+An ID mentioned in prose still raises the floor.
 
 Exit codes
 ----------
@@ -189,6 +195,9 @@ foreach ($c in ($comments | Where-Object { $_.user -eq $User } | Sort-Object { [
 
 $checkboxLine = [regex]'^\s*- \[( |x|X|~)\] (.*)$'
 $findingStart = [regex]'^\*\*(BLK|MAJ|MIN|SUG|NIT)(\d{3})\*\*'
+$plainStart   = [regex]'^(BLK|MAJ|MIN|SUG|NIT)(\d{3})\b'
+$plainLines   = [System.Collections.Generic.List[object]]::new()
+$listedIds    = [System.Collections.Generic.HashSet[string]]::new()
 
 function Read-CheckboxFindings([string]$Body, $Location, $Time, $Note) {
     $lines = $Body -split "`n"
@@ -206,9 +215,17 @@ function Read-CheckboxFindings([string]$Body, $Location, $Time, $Note) {
 
         $state = $cb.Groups[1].Value.ToLowerInvariant()
         $id    = $findingStart.Match($cb.Groups[2].Value)
+        $list  = $candidates
+
+        foreach ($m in $idRegex.Matches($cb.Groups[2].Value)) { [void]$listedIds.Add($m.Value) }
+
+        if (-not $id.Success) {
+            $id   = $plainStart.Match($cb.Groups[2].Value)
+            $list = $plainLines
+        }
 
         if ($id.Success) {
-            $candidates.Add([ordered]@{
+            $list.Add([ordered]@{
                 id            = "$($id.Groups[1].Value)$($id.Groups[2].Value)"
                 severity      = $id.Groups[1].Value
                 number        = [int]$id.Groups[2].Value
@@ -271,6 +288,20 @@ $findings = foreach ($group in ($candidates | Group-Object { $_.id })) {
     $entry.alsoAt = @($ordered | Select-Object -Skip 1 | ForEach-Object { $_.location })
     $entry
 }
+
+# An ID that only plain checkbox lines carry: the oldest line is the finding, the later ones are its status.
+$postedIds = @($candidates | ForEach-Object { $_.id })
+$findings  = @($findings) + @(foreach ($group in ($plainLines | Where-Object { $postedIds -notcontains $_.id } | Group-Object { $_.id })) {
+    $ordered = @($group.Group | Sort-Object { $_.time })
+    $primary = $ordered[0]
+    $entry = [ordered]@{}
+    foreach ($k in $primary.Keys) { if ($k -ne 'time') { $entry[$k] = $primary[$k] } }
+    $entry.checkbox = $ordered[-1].checkbox
+    $entry.alsoAt = @($ordered | Select-Object -Skip 1 | ForEach-Object { $_.location })
+    $entry
+})
+$foundIds    = @($findings | ForEach-Object { $_.id })
+$unparsedIds = @($listedIds | Where-Object { $foundIds -notcontains $_ } | Sort-Object)
 $severityRank = @{ BLK = 0; MAJ = 1; MIN = 2; SUG = 3; NIT = 4 }
 $findings = @($findings | Sort-Object { $severityRank[$_.severity] }, { $_.number })
 
@@ -335,6 +366,7 @@ Write-JsonOutput ([ordered]@{
     findings         = @($findings)
     unnumbered       = @($unnumbered)
     openNotes        = @($openNotes)
+    unparsedIds      = $unparsedIds
     authorComments   = $authorComments
 }) -OutFile $OutFile -Summary ([ordered]@{
     findings         = @($findings).Count
@@ -344,6 +376,7 @@ Write-JsonOutput ([ordered]@{
     latestOwnRound   = if ($latestRound) { "$($latestRound.kind) $($latestRound.id) @ $($latestRound.commit_id)" } else { $null }
     unnumbered       = $unnumbered.Count
     openNotes        = $openNotes.Count
+    unparsedIds      = $unparsedIds -join ' '
     authorComments   = $authorComments.Count
     idFloor          = ($severities | ForEach-Object { "$_$($idFloor[$_].ToString('000'))" }) -join ' '
     pendingOwnReview = if ($pending) { $pending.id } else { $null }
