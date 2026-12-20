@@ -76,6 +76,7 @@ CreateData.CreateDatabase cases the filter needs; `tests` ({ total, succeeded, f
 out and is the count to record (null when the run wrote no TRX). `failures` is worktree-test.ps1's: per failed test its
 first message lines, so an arm's exception text needs no log parsing (#6197: three hand-parsed logs).
 Read `buildFailed` first: an arm that did not build ran nothing, which reads like a survived mutant.
+When the `head` arm does not build and there are mutations, the run stops there: they all change that tree.
 
 Each arm builds, so allow several minutes per arm and run it in the background.
 
@@ -313,6 +314,13 @@ try
 		finally
 		{
 			if ($arm -ne 'head') { Reset-Source }
+		}
+
+		# Every mutation changes this tree, so none of them can build either (#6145: one bad line in a probe file failed all
+		# eleven arms, one build after another).
+		if ($arm -eq 'head' -and $results[$results.Count - 1].buildFailed -and ($Mutate -or $mutations.Count -gt 0))
+		{
+			Exit-WithError "arm 'head' does not build, so no mutation was run" -NextAction "fix the build first; see $($results[$results.Count - 1].runLog)"
 		}
 	}
 
