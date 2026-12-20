@@ -25,6 +25,8 @@ Flag it when a test exists specifically to exercise how something renders — a 
 
 `DataConnection.LastQuery` updates on every `BeforeExecute`, including auxiliary `CreateLocalTable` / `AssertQuery` calls that materialize sources to memory or roundtrip data. If the test executes the target query *after* `AssertQuery` (or any helper that runs its own query), `LastQuery` will hold the last auxiliary query, not the target. The fix is to capture before the auxiliary call or to use a code path that runs only the target query (e.g. `.ToArray()` directly without `AssertQuery`).
 
+Transaction commands count as well. An eager load on a direct context opens its own transaction, so `LastQuery` then holds `CommitTransaction` and not a query, while the remote context of the same test still shows the query. Collect the commands with a `CommandInterceptor` instead. (#6145)
+
 ### `context.IsAnyOf(ProviderName.X)` against versioned context strings
 
 `ProviderName.MySql` etc. are bare names; the actual test context strings are versioned (`MySql.5.7`, `PostgreSQL.16`, `SQLite.Classic`, `ClickHouse.Octonica`). `IsAnyOf` is exact-match, so a check like `context.IsAnyOf(ProviderName.MySql)` will never fire — the test always falls through to the else branch silently. Use the `TestProvName.All<Provider>` aggregates instead (e.g. `TestProvName.AllMySql`), or list the specific versioned context names. Flag at the comparison site.
