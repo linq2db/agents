@@ -669,6 +669,12 @@ and name the provider family the attribute keeps, which is what `test-diff-sweep
 (`// Query-cache behaviour, independent of the provider: SQLite runs it without a server.`); being on this list is not
 an exemption (#6444 NIT008: 22 reason lines without "SQLite" stayed in `narrowedWithoutReason`).
 
+Narrowing to `AllSQLite` also narrows the TFMs: no CI leg runs the SQLite main suite on net462 ([`ci-tests.md`](ci-tests.md) →
+*A green provider leg covers only the TFMs it ran*). When a rule's result can depend on the TFM (reflection over marker
+types, an `#if` gate), give it a `[DataSources]` test, or run the SQLite tests on net462 locally and record it. (#6185:
+the PR's `AllSQLite` tests stayed green while an init-only marker matched by type failed every net462 leg, caught only
+by an older `[DataSources]` test in `ConstantTests`.)
+
 (2026-09-21, #5708: the pivot/unpivot tests were pinned to SQLite + DuckDB + SQL Server + Oracle because those were
 the providers with a native `PIVOT`/`UNPIVOT` keyword and the tests asserted native-vs-lowered SQL. When native
 emission was deleted and everything became translated SQL, the pins had no remaining justification — and PostgreSQL,
