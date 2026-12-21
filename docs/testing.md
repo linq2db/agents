@@ -1254,6 +1254,8 @@ The cost is that the skipped arm now hides in the run's `skipped` count rather t
 
 **A tracked provider failure on one arm: `[ThrowsForProvider]` with `AlsoWhenParameter` / `AlsoWhenValue`.** Unlike `[ActiveIssue]` it does select by a `[Values]` value, and unlike `Assert.Ignore` it keeps checking the failure. It also matches the `RpcException`-wrapped error on `.LinqService`. Precedent: `EagerLoadingStrategyKeyedQueryTests.Select_KeyedQuery_DetailTakeIsPerParent` and the fixture's `OrderBy*KeyNotProjected` tests (#5940 on SAP HANA).
 
+**A NULL value compared under `CompareNulls.LikeSql` with `InlineParameters = true` is rendered as a bare `= NULL` / `<> NULL`.** Informix rejects it (#6684) and native Access reads `x <> NULL` as `x IS NOT NULL`, which returns wrong rows with no error (#6720). A `[Values] CompareNulls` test with such a comparison therefore goes red on those legs in the `LikeSql` arm only. Split that arm into its own method and gate both providers there. `[ThrowsForProvider]` covers only the Informix half, because Access throws nothing. (#6713: `ConditionalTests.ConditionalResultIsComparedNullValueLikeSql`.)
+
 A gate whose `ErrorMessage` is the direct/remote baseline check (`Baselines for remote context doesn't match direct access baselines`) is replaced by `BaselinesMismatch = true` (#6061), which is decided on any run that has the direct and the remote case in one process. A one-sided local run leaves such a gate undecided, so it is no evidence to delete it: run `X` and `X.LinqService` together. (#6015: the PostgreSQL remote gate on `Issue5972_UInt64` came off as "now passes" and failed all 13 `PostgreSQL.*.LinqService` configs on CI.)
 
 ### Test-proofing a gated provider capability
