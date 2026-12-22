@@ -21,3 +21,18 @@ Recommended corrections:
 1. `docs/evidence-discipline.md:278`, mirrored in `agents/code-reviewer.md` near `:219`: widen the trigger to "a change that lets an evaluation succeed where master declined, so an existing fold now fires on new inputs"; execute that fold on rows with a NULL WHEN condition and a NULL result, plain and under NOT, in each `CompareNulls` mode. All-added baselines do not clear it.
 2. `docs/testing.md` plus a KB SQL-PROVIDER note: a hand-built-AST optimizer test records one mutation per `[Values]` arm; a one-WHEN `SqlCaseExpression` is rewritten to `SqlConditionExpression` before `ProcessComparisonWithCase`; a comparison-fold fix tests `=` and `<>`.
 3. `docs/definition-of-done.md:13`: a split from a planned branch carries the parent plan's `P10` and open critic lines that touch the moved code (`pr-and-push.md:26` already asks).
+
+## Round 2 — reviewed HEAD 0bcab3072e227198244cfd01716637c2e7f26b52, fixed in dd712baf2
+
+Not reviewed yet: dd712baf2 itself.
+
+- **MAJ006** (regression) — GAP-02 — the round-1 probe under an outer NOT, for a NULL result with `<>` under LikeSql / LikeSqlExceptParameters; `Compare` answered FALSE for UNKNOWN — — — preventable: yes
+- **MAJ007** (pre-existing) — GAP-02 — a negated ordering comparison in the same probe: the inverted comparison's `UnknownAsValue` was not passed to the fold — — — preventable: yes
+- **MIN003**, **SUG002** (regression in SQL text) — GAP-02 — a count of CASE expressions kept where master folded; round 1's fix declined more than it had to — — — preventable: yes
+- **NIT001** (dead arm) — — — preventable: yes
+- **Critic, shared condition** (int: pre-existing; enum: regression) — GAP-03 — a `P7` row for node ownership: a fold that puts one condition into two branches must copy it, because `VisitMode.Modify` reduces in place. `CopyForFold` already existed for this in the convert visitor — — — preventable: yes
+- **Critic, `A OR NOT A`** (plain query: pre-existing; enum: regression) — GAP-03 — `SimilarityMerger` folds it to TRUE although it is UNKNOWN for NULL in the SQL-like modes. The user chose a separate PR, merged before #6713 — — — preventable: partly
+
+Aggregate: GAP-02 × 4, GAP-03 × 2. Same dominant class as round 1.
+
+Accepted: six fuzz cases of a negated ordering against an inlined NULL under LikeSqlExceptParameters return all rows (master: none), as the parameterized form does on master.
