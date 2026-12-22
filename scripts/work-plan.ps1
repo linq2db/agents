@@ -1618,8 +1618,9 @@ function Invoke-GapReport {
         # `CAST(x AS NVarChar(Max))`, #6194); a row the pattern still misses is reported, not dropped (#6061: two such
         # rows vanished from the aggregate without a word).
         if ($t -notmatch '^-\s+\*\*([A-Za-z0-9_-]+)\*\*(?:\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?\s*[-—]+\s*(.+)$') {
-            # Looser than the ID class above, so an ID shape it rejects is reported, not dropped (#5942: `NOTE-EF_MYSQL`).
-            if ($lines[$i] -match '^-\s+\*\*[^*\s]+\*\*') { $unparsed += $t }
+            # Looser than the ID class above, so an ID shape it rejects is reported, not dropped (#5942: `NOTE-EF_MYSQL`;
+            # #6277 round 6: IDs with a space, `**igor-tkachev MIN004**`, slipped past a no-space fallback too).
+            if ($lines[$i] -match '^-\s+\*\*[^*]+\*\*') { $unparsed += $t }
             continue
         }
         $id   = $Matches[1]

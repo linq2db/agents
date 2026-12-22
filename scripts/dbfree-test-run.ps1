@@ -17,8 +17,21 @@
     application, which prints its help and exits 5 - surfaced as `Zero tests
     ran`, byte-identical to a bad --filter. This script never adds it.
 
+    -Filter is passed to the test application as `--filter` (NUnit's
+    `FullyQualifiedName~<name>` form).
+
+    -ProbeFiles runs review probes: each file is copied into the project's
+    folder before the build and deleted afterwards, also when the run fails, so
+    the tree is left as it was. A file of the same name already in the project
+    is refused, never overwritten. Point -RepoRoot at the worktree of the code
+    under test, and pass -Filter so only the probes run.
+    (#6430: the copy-build-filter script was written by hand in three rounds.)
+
 .EXAMPLE
     pwsh -NoProfile -File .claude/scripts/dbfree-test-run.ps1 -Project Tests/Tests.Analyzers.Internal/Tests.Analyzers.Internal.csproj
+
+.EXAMPLE
+    pwsh -NoProfile -File .claude/scripts/dbfree-test-run.ps1 -RepoRoot C:/Worktrees/linq2db/6430-verify -Project Tests/Tests.Analyzers/Tests.Analyzers.csproj -ProbeFiles .build/.agents/pr6430-probe/round6/ReviewProbe6430R6FixTests.cs -Filter 'FullyQualifiedName~ReviewProbe6430R6'
 #>
 [CmdletBinding()]
 param(
@@ -26,6 +39,8 @@ param(
     [string]$Configuration = 'Release',
     [string]$RepoRoot,
     [string]$LogPath,
+    [string]$Filter,
+    [string[]]$ProbeFiles = @(),
     [switch]$NoBuild
 )
 
@@ -51,10 +66,41 @@ if (-not $LogPath) {
     $LogPath = Join-Path $agents "dbfree-test-$stem-$(Get-Date -Format 'yyyyMMdd-HHmmss').log"
 }
 
+if ($NoBuild -and $ProbeFiles.Count -gt 0) {
+    Exit-WithError -Message '-ProbeFiles needs a build, and -NoBuild skips it' -Code 2 -NextAction 'drop -NoBuild'
+}
+
+$projectDir = Split-Path $projectPath -Parent
+$copied     = [System.Collections.Generic.List[string]]::new()
+
+foreach ($probe in $ProbeFiles) {
+    if (-not (Test-Path $probe -PathType Leaf)) {
+        Exit-WithError -Message "probe file '$probe' not found" -Code 2 -NextAction 'pass existing .cs files to -ProbeFiles'
+    }
+
+    $target = Join-Path $projectDir (Split-Path $probe -Leaf)
+
+    if (Test-Path $target) {
+        Exit-WithError -Message "'$target' already exists in the project" -Code 2 -NextAction 'rename the probe file; the script never overwrites a project file'
+    }
+}
+
 $arguments = @('test', '--project', $projectPath, '-c', $Configuration)
 if ($NoBuild) { $arguments += '--no-build' }
+if ($Filter)  { $arguments += @('--filter', $Filter) }
 
-$result = Invoke-Process -FilePath 'dotnet' -ArgumentList $arguments -WorkingDirectory $RepoRoot
+try {
+    foreach ($probe in $ProbeFiles) {
+        $target = Join-Path $projectDir (Split-Path $probe -Leaf)
+        Copy-Item -LiteralPath $probe -Destination $target
+        $copied.Add($target)
+    }
+
+    $result = Invoke-Process -FilePath 'dotnet' -ArgumentList $arguments -WorkingDirectory $RepoRoot
+}
+finally {
+    foreach ($target in $copied) { Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue }
+}
 
 $output = @($result.stdout, $result.stderr) -join "`n"
 [System.IO.File]::WriteAllText($LogPath, $output, (New-Object System.Text.UTF8Encoding $false))
@@ -87,6 +133,8 @@ $ranTests = $null -ne $total
 Write-JsonOutput ([ordered]@{
     project        = $projectPath
     configuration  = $Configuration
+    filter         = $Filter
+    probeFiles     = @($copied)
     exitCode       = $result.code
     ranTests       = $ranTests
     total          = $total
