@@ -16,7 +16,7 @@ Rules:
 - Keep each section to its own job. A question buried in a paragraph of findings does not count as asked.
 - Don't repeat prose inside the questions or the actions; reference it.
 - If there is nothing to ask and nothing to propose, prose alone is the whole reply — but check before omitting: "nothing to ask" has to mean every open point can proceed without the user, not that one felt too small to interrupt for.
-- **An open question is re-asked in full in the reply that needs it.** Never refer back to an earlier one ("the question from my last message is still open") — the reference is invisible in the reply being read.
+- **An open question is re-asked in full in the reply that needs it.** Never refer back to an earlier one ("the question from my last message is still open") — the reference is invisible in the reply being read. Exception: a turn started only by a background notification, when nothing that affects the question changed, gives one line of status and one line naming the open question ([.claude/docs/turn-conduct.md](.claude/docs/turn-conduct.md) → *Waiting on background work*).
 - **A prose sentence that names something unresolved and waits on the user is a question wearing prose** ("still open", "worth deciding", "unless you want otherwise") and belongs in **Questions**.
 - **A wrap-up turn with anything undecided is still a sectioned turn.** A closing summary reads as pure prose, so open items get appended as a trailing paragraph instead of a **Next actions** section — the content the sections exist to separate.
 - **Sections 2 and 3 are for real forks only, not for the obvious next step.** A *fork* is one of:

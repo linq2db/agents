@@ -9,6 +9,8 @@ It builds a throw-away git repository with an empty `Tests/RawStringFixture.cs` 
 `testdata/test-diff-sweep.raw-strings.fixture.cs` as the head, sweeps the head and expects exactly the two chains
 written outside any string (fixture lines 9 and 26), none of the lookalikes inside the raw strings (lines 12-20), and
 the sweep must still report a chain placed right after a raw string closes. Exit code 0 = pass, 1 = fail.
+It also leaves one changed and one untracked file uncommitted and expects both in `uncommittedNotSwept`, unless
+-IncludeWorkingTree sweeps them.
 Re-run it after touching `Get-RawStringLines` or the sweep's per-line checks.
 
 A second head file, `testdata/test-diff-sweep.lambda-chains.fixture.cs`, checks `Test-LambdaRootChain`: a chain rooted
@@ -57,6 +59,16 @@ try {
 	Assert-Lines 'continuationChains' (& $raw $r.continuationChains) @()
 	Assert-Lines 'lambda-rooted chains' (& $lam $r.chains) @(7, 8)
 	Assert-Lines 'other nested chains' (& $lam $r.nestedChains) @(9, 10, 11)
+	Assert-Lines 'clean tree: files not swept' @($r.uncommittedNotSwept.Count) @(0)
+
+	Add-Content -LiteralPath "$dir/Tests/LambdaChainFixture.cs" -Value '// changed'
+	Set-Content -LiteralPath "$dir/Tests/New.cs" -Value '// new'
+	$r = ((& pwsh -NoProfile -File $sweep -Repo $dir -Base origin/master) -join "`n") | ConvertFrom-Json
+	Assert-Lines 'dirty tree: files not swept' @($r.uncommittedNotSwept.Count) @(2)
+	$r = ((& pwsh -NoProfile -File $sweep -Repo $dir -Base origin/master -IncludeWorkingTree) -join "`n") | ConvertFrom-Json
+	Assert-Lines 'dirty tree with -IncludeWorkingTree' @($r.uncommittedNotSwept.Count) @(0)
+	$s = & pwsh -NoProfile -File $sweep -Repo $dir -Base origin/master -Summary
+	if ($s -match 'NOT SWEPT: 2 ' -and $s -notmatch 'uncommittedNotSwept') { Write-Host 'ok   summary names the files not swept' } else { Write-Host "FAIL summary: $s"; $failed = $true }
 }
 finally {
 	Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue

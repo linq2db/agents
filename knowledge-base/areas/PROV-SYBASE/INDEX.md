@@ -3,8 +3,8 @@ area: PROV-SYBASE
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 11/11
 coverage_tier_2: 6/6
 ---
@@ -147,6 +147,7 @@ Temporary table name handling --  prefixes names with  (local) or  (global) base
 - Upsert: not moved into the service. `InsertOrUpdate` still goes through `SybaseSqlBuilder.BuildInsertOrUpdateQuery` -> `BuildInsertOrUpdateQueryAsUpdateInsert` (`Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlBuilder.cs:236-239`).
 
 ### SQL optimizer
+- `IsParameterDependedElement` override (`SybaseSqlOptimizer.cs:21-39`): returns true when the base does; otherwise, for a `SqlPredicate.Between` that `SybaseSqlExpressionConvertVisitor.LowersBetween` would write as two comparisons (date beside a timestamp), asks the base about each comparison from `QueryHelper.ConvertBetweenToComparisons(between).Predicates` and returns true if any is parameter-dependent. Reason: dependence is decided on the BETWEEN before the convert visitor lowers it, so without this one of two client values would be folded only where parameter values are at hand.
 
 Extends .  instantiates .
 
@@ -184,11 +185,13 @@ Extends .
 - `CountDateBoundaries` override -- emits `CAST(DateDiff(part, start, end) AS bigint)` (mandatory cast). `DATEDIFF` returns a 32-bit int, so millisecond counts overflow past about 24 days; the base decomposition counts whole days first, so the millisecond count only spans the remainder of one day (at most 86,400,000).
 
 
-**Date vs datetime comparison (`Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlExpressionConvertVisitor.cs:91-141`):**
+**Date vs datetime comparison (`Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlExpressionConvertVisitor.cs:91-172`):**
 - `ConvertExprExprPredicate` override -- ASE compares a `date` with a `datetime` as a date (time part dropped), so when one side is `DataType.Date` and the other a timestamp (`IsTimestamp`: DateTime / DateTime2 / SmallDateTime) the date side is wrapped in a mandatory CAST to `DataType.DateTime` before delegating to base.
 - `VisitInListPredicate` override -- `IN` twin: a `date` operand is cast to `datetime` when a list value is a timestamp (or a single parameter beside a computed, non-stored-column DateTime operand); for a timestamp operand with non-parameter list values, each `date` value is cast to `datetime`.
+- `VisitBetweenPredicate` override (`SybaseSqlExpressionConvertVisitor.cs:143-153`) -- `BETWEEN` twin: after the base visit, when `LowersBetween` holds the predicate is rewritten with `QueryHelper.ConvertBetweenToComparisons` into its two comparisons and re-visited (`Visit(Optimize(NotifyReplaced(...)))`), so each comparison goes through `ConvertExprExprPredicate` and casts its date side to `datetime`.
+- `LowersBetween(between, mappingSchema)` (`internal static`, `:156-167`) -- true when the value (`Expr1`) vs low bound (`Expr2`) or vs high bound (`Expr3`) pair is a `DataType.Date` beside a timestamp (`IsTimestamp`, either direction). Also called by `SybaseSqlOptimizer.IsParameterDependedElement`.
 
-**Default date value lowering (`Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlExpressionConvertVisitor.cs:158-192`):**
+**Default date value lowering (`Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlExpressionConvertVisitor.cs:189-223`):**
 - `ConvertDefaultValue` override -- for `DateTime` / `DateTimeOffset` / `DateOnly` (`IsDate`) delegates to `ConvertDefaultDate`, other types go to the base.
 - `ConvertDefaultDate` -- ASE writes a date literal as an untyped string that adopts the type of the column beside it, so the default is emitted as a mandatory `SqlCastExpression` to the mapped type. Lower bound by `DataType`: `SmallDateTime` -> 1900-01-01, `Date` -> none (value used as is), otherwise -> 1753-01-01 (`datetime` minimum). Values below it are raised through the base `RaiseDefaultDate`. A mapped type ASE does not spell (offset, rowversion timestamp) is cast to `DataType.DateTime`, which ASE reads an offset through.
 
@@ -272,7 +275,8 @@ Extends . Sub-translators:
 -  --  overloads force explicit  precision when none provided.
 -  --  -> .
 -  ->  (non-pure function).
-- `CreateWindowFunctionsMemberTranslator` override returns `SybaseWindowFunctionsMemberTranslator`, a `WindowFunctionsMemberTranslator` subclass with `IsWindowFunctionsSupported => false` (PR #5468, the `Sql.Window` API) -- reinforces the constructor-level `SqlProviderFlags.IsWindowFunctionsSupported = false` flag so `Sql.Window.*` LINQ calls fall back to client-side evaluation consistently (`Source/LinqToDB/Internal/DataProvider/Sybase/Translation/SybaseMemberTranslator.cs:299-307`).
+- `CreateWindowFunctionsMemberTranslator` override returns `SybaseWindowFunctionsMemberTranslator`, a `WindowFunctionsMemberTranslator` subclass with `IsWindowFunctionsSupported => false` (PR #5468, the `Sql.Window` API) -- reinforces the constructor-level `SqlProviderFlags.IsWindowFunctionsSupported = false` flag so `Sql.Window.*` LINQ calls fall back to client-side evaluation consistently (`Source/LinqToDB/Internal/DataProvider/Sybase/Translation/SybaseMemberTranslator.cs:294-302`).
+- `DateFunctionsTranslator` no longer overrides `TranslateDateTimeOffsetDatePart`; the base `DateFunctionsTranslatorBase.TranslateDateTimeOffsetDatePart` (`DateFunctionsTranslatorBase.cs:2871-2874`) now delegates to `TranslateDateTimeDatePart`, which is what the removed override did, so DateTimeOffset date-part translation is unchanged. The window-translator citation above is re-anchored to `:294-302`.
 
 
 ---
@@ -294,7 +298,7 @@ Extends . Sub-translators:
 | Bulk copy native limit | Only non-temp tables; unescaped names | ,  |
 | System tables | , , ,  |  |
 | Truncate + identity | Two `NonQuery` steps via `SybaseDmlService.BuildCommandScenario`: `TRUNCATE TABLE` + `sp_chgattribute ... 'identity_burn_max'` raw statement (was builder `CommandCount`/`BuildCommand`) | `Source/LinqToDB/Internal/DataProvider/Sybase/SybaseDmlService.cs:19-35` |
-| Date vs datetime compare | `date` operand cast to `datetime` in comparisons and `IN` against timestamps (ASE drops the time part otherwise) | `Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlExpressionConvertVisitor.cs:91-141` |
+| Date vs datetime compare | `date` operand cast to `datetime` in comparisons and `IN` against timestamps (ASE drops the time part otherwise) | `Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlExpressionConvertVisitor.cs:91-172` |
 | DateTime lower bound | 1753-01-01 |  |
 | DateTime.Now | Returns null (client-side only; no ASE server-local equivalent) |  |
 | DateTimeOffset literal | Offset stripped; stored/emitted as  | ,  |
@@ -302,7 +306,7 @@ Extends . Sub-translators:
 | String concat NULL | pipe does not propagate NULL;  wrapped in  |  |
 | TrimStart/TrimEnd chars | Custom trim-chars unsupported; returns null (no translation) |  |
 | InsertOrUpdate predicate | `Upsert.Update.When` unsupported in the single-statement UPDATE+INSERT emulation; falls back to UPDATE-then-INSERT emulation | `Source/LinqToDB/Internal/DataProvider/Sybase/SybaseDataProvider.cs:61` |
-| Default date value | `DateTime`/`DateTimeOffset`/`DateOnly` default emitted as mandatory CAST to the mapped type, raised to the type minimum (1753, or 1900 for smalldatetime) | `Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlExpressionConvertVisitor.cs:106-140` |
+| Default date value | `DateTime`/`DateTimeOffset`/`DateOnly` default emitted as mandatory CAST to the mapped type, raised to the type minimum (1753, or 1900 for smalldatetime) | `Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlExpressionConvertVisitor.cs:189-223` |
 | Date shift / difference | `DateAdd` / `DateDiff` with day..millisecond parts; difference counted as bigint, ms only over a day remainder (32-bit DATEDIFF overflow) | `Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlExpressionConvertVisitor.cs:51-79` |
 
 ---
@@ -465,4 +469,10 @@ Tier 3: none identified.
 - Source/LinqToDB/Internal/DataProvider/Sybase/SybaseProviderDetector.cs -- `GetDataProvider(options, provider, version)` now calls `DetectProvider(options, provider)` instead of `DetectProvider(options, SybaseProvider.AutoDetect)`, so an explicit `DataAction` or `Unmanaged` client choice is honored. Prior "parameter is ignored" claim corrected in place.
 
 **Tier 3:** none.
+
+**Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):**
+- Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlExpressionConvertVisitor.cs (M) -- new `VisitBetweenPredicate` override and `internal static LowersBetween`: date beside timestamp BETWEEN becomes two comparisons; citations re-anchored (:91-172, :189-223)
+- Source/LinqToDB/Internal/DataProvider/Sybase/SybaseSqlOptimizer.cs (M) -- new `IsParameterDependedElement` override asking the base about the lowered BETWEEN comparisons
+- Source/LinqToDB/Internal/DataProvider/Sybase/Translation/SybaseMemberTranslator.cs (M) -- removed `TranslateDateTimeOffsetDatePart` override (base now delegates to `TranslateDateTimeDatePart`, same behaviour)
+
 </details>

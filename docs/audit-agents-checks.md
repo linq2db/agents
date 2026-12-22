@@ -1,8 +1,8 @@
 # Audit-agents per-check rules
 
-Per-check rules invoked from [`/audit-agents`](../skills/audit-agents/SKILL.md) → step 2 ("Run the eleven checks"). The skill's orchestration (enumerate corpus → run checks → assemble report → offer patches → report) lives in the SKILL.md; the rules below are the body of step 2.
+Per-check rules invoked from [`/audit-agents`](../skills/audit-agents/SKILL.md) → step 2 ("Run the checks"). The skill's orchestration (enumerate corpus → run checks → assemble report → offer patches → report) lives in the SKILL.md; the rules below are the body of step 2.
 
-Each check produces zero or more finding records of the shape defined in the SKILL.md ("Run the eleven checks" intro). Run them in parallel where possible; checks are mostly independent.
+Each check produces zero or more finding records of the shape defined in the SKILL.md ("Run the checks" intro). Run them in parallel where possible; checks are mostly independent.
 
 ## 2a. Dead-reference check
 
@@ -70,6 +70,8 @@ This is not a full-text dedup — it's a fixed list of "rules that must live in 
 ## 2e. Retired-path check
 
 `Grep` the corpus for path-ish tokens (`Source/\S+`, `Tests/\S+`, `Build/\S+`, `Data/\S+`, `.claude/\S+`) and check each against `Glob`. Flag tokens that look like paths and don't resolve. Skip ones inside code fences that are illustrative examples (common pattern: `Source/LinqToDB/...` as a placeholder). **`.claude/…` tokens only resolve when the submodule is populated** — in a fresh clone or a non-bootstrapped worktree every corpus path reads as retired, so confirm `.claude/AGENTS.md` exists before trusting a batch of `.claude/` findings.
+
+**Names, not only paths.** A rule can keep recommending an API that a linq2db PR removed, and no path check sees it. Collect the backticked identifiers that docs, rubrics and agents tell the reader to *use*: test attributes and their properties, test-harness helpers, `SqlProviderFlags` members, MSBuild properties, workflow inputs. Look each one up with `git grep -w <name> origin/master`. No hit is a finding, unless the text itself calls the name removed or historical. (2026-12-19: `testing.md` and a rubric rule still demanded `RequiresBaselines`, removed by #6061 in October, and that day's audit had passed both files.)
 
 Distinguish: a path that never existed (probably an example) vs. a path that clearly used to exist. Heuristic: if the parent directory exists and the filename has the standard repo shape (`<PascalCase>.cs`, `<kebab>.md`), it's likely a real retired path.
 
@@ -183,6 +185,12 @@ Prompt **form** written for older models, which current models follow more liter
 **Do not flag** a capitalised word that is a defined term (`MAJ`, `MIN` severities; `MUST` inside a quoted RFC-style spec), Claude Code's documented thinking keywords, or a repeated rule that is a deliberate one-line trigger pointing at its owning doc (the `agent-rules.md` pattern).
 
 **Severity:** info. **fixKind:** creative — propose the plainer form; never mass-rewrite, since some emphasis marks a rule that was genuinely broken in practice (check the rule's incident note before softening it).
+
+## 2n. Overdue-corpus-edit check
+
+A corpus edit that documents a linq2db PR waits until that PR merges, and the parked edit is easily forgotten. `Grep` `deferred: corpus` in `.claude/plans/*/plan.md`; a row that landed reads `deferred: landed …` and does not match. For each plan find its PR (the plan key is the branch name with `/` as `-`) and read its state from the KB's `github/prs-index.json` or `gh pr view`. A row whose PR has merged is a finding. Name the files the row lists, and whether the edit already landed under another commit: then only the row needs updating.
+
+**Severity:** warning. **fixKind:** creative: the parked text is checked against master before it lands ([`pr-and-push.md`](pr-and-push.md) → *On PR merge*).
 
 ## 2k. Stale-memory-reference check
 

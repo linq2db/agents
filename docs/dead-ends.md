@@ -146,6 +146,8 @@ Entry shape: `## <AREA>: <one-line subject>` (area codes per [`kb-areas.md`](kb-
 
 **Don't re-attempt:** a change to what the direct path folds that the remote path cannot make too. A fold rule has to give the same answer from client values and from provider values; to defer ordering to the collation, the string-vs-string fold has to change with it. (#6277 review round 5, reverted before commit; recorded in the plan's `P10`.)
 
+**Recurred (#6713):** a decline keyed on whether enum values had to be reconciled kept the `CASE` on direct access, while a remote context, which sees only provider values, folded it; the direct-vs-remote check failed on 18 cases. Before adding a decline to `ProcessComparisonWithCase` or the comparison evaluator, check that its condition can be computed from provider values alone.
+
 ## BUILD: choosing the documented target framework for docfx metadata through `docfx.json`
 
 **Tried:** (1) `metadata[].properties.TargetFramework` alone; (2) a `DocfxTargetFramework` rule in `Directory.Build.targets`; (3) the same rule via `BeforeTargetFrameworkInferenceTargets`; (4) via `BeforeMicrosoftNETSdkTargets`; (5) `TreatAsLocalProperty="TargetFramework"` alone on the netstandard2.0 analyzer projects.
@@ -534,13 +536,19 @@ Measured on ACE OleDb / ODBC (#6203): under DISTINCT every NULL-aware key is rej
 
 **Failed because:** (1) misses the real defect. A build-time value the optimizer folds out of the SQL (`true AND p.ID = 2` → `p.ID = 2`) loses its compare, so a mutated array, a `static readonly` holder's field and a fresh placeholder-constant object all replay stale SQL whatever `EqualsToX` does. It also bypasses `NpgsqlPath.Equals` and any `object`-typed collection's own `Equals`. (2) is correct, but in a 509-test census 2,426 of 3,774 registrations were dropped and almost all are already compared by the key (bare scalar constants, `Default`, duplicates of a surviving accessor), so it compiles a needless delegate per cached query.
 
-**Don't re-attempt:** either. Restore a dropped compare unless the key provably covers it (`IsCoveredByCacheKey`, #5843).
+**Don't re-attempt:** either. Make the value a parameter when the key does not determine it (`IsImmutableVisitor` / `CanBeConstant`, #6185), so that a fold of it cannot go stale. `IsCoveredByCacheKey`, the earlier answer, is gone.
 
 **Also tried (#5843 A-2), on which constants a compare takes out of the key (`nonComparable`):** (3) keeping every constant of a restored compare in the key; (4) an `IsCoveredByCacheKey` guard that never skips a constant already in `nonComparable`.
 
 **Failed because:** (3) an array kept in the key is reference-compared, so `FoldedConstantArray*HitsOnEqualArray` / `FoldedConstantArrayLength` miss on an equal fresh array. (4) a Skip/Take literal becomes a parameter and its dropped bare registration is then compared by value, so `Skip(1)` / `Skip(2)` stop sharing a query (14 `TakeSkipTests` reds). Both measured.
 
 **Don't re-attempt:** either. Per compare, take out only the constants the key cannot compare by value (`PrepareComparedAccessor` / `IsComparedByValueInKey`); leave parameter entries as they are.
+
+**Also tried (#6185), for a hand-built `Constant(array)` that a parameter takes out of the key while something else read it at build time (`TrimStart(c) … && c[0] != …`):** (5) keeping the array in the key when it is used outside every compared accessor; (6) registering the array where an equal expression's translation is reused.
+
+**Failed because:** (5) loses the cache hit on an equal fresh array, and repairing that took a public `ITranslationContext` overload and tracking of merged conditions. After #6444, which compares `[SqlQueryDependent]` collections itself, no test needed it. (6) six sites answer from `_translationCache`, and the registration covered two: `TrimStart(c1).Length … TrimStart(c2).Length` is answered by `HandleMember`, one level above the registered call (critic, by reading; `TrimLengthsOverEqualArraysBesideElement` covers the shape).
+
+**Don't re-attempt:** either. Decide from the constant's positions in the query, not from who reads it: one that a parameter reads in part and that also occurs outside every parameter is compared by content at each position.
 
 ## LINQ: a compiled query reusing a context-read query-filter value without revalidation
 
@@ -573,6 +581,14 @@ Measured on ACE OleDb / ODBC (#6203): under DISTINCT every NULL-aware key is rej
 **Failed because:** the placeholder is in the input query's coordinates — `SelectQuery` is the input sub-query, `Sql` the expression *inside* it (`t98.ChildID`) — while the DISTINCT column's expression is the input query's own `SqlColumn` wrapping it (`t101[67].ChildID := t98.ChildID`). `UpdateNesting` against the same context changes nothing. Every `SubQueryContext` between the input and the DISTINCT (`OrderBy`, `Take`, a second `Select`, `AsSubQuery`, hints) adds one more `SqlColumn` layer.
 
 **Don't re-attempt:** either reference comparison. Walk the outer column's `SqlColumn` chain to the layer whose `Parent == placeholder.SelectQuery`, then compare that layer's `Expression` to `placeholder.Sql` (`DistinctBuilder.SelectsPlaceholder`). (#6170, `979a9f2ae`)
+
+## EXPR-TRANS: forcing a parameter into an object row of `Distinct()` with `Sql.Parameter`
+
+**Tried:** `db.Person.Select(r => new { Value = Sql.Parameter(value) }).Distinct()` in `AccessTests.TestParametersWrapping`, to keep a SQL parameter among the DISTINCT columns after #6581 stopped selecting captured values there.
+
+**Failed because:** an outer `Sql.Parameter` in an object row stays on the client, as the bare captured value does: both emit `SELECT 1 FROM (SELECT DISTINCT 1 as [c1] …)`, with and without `Distinct()` no parameter is sent, and the rows are right. Measured on Access ACE ODBC with the #6581 branch.
+
+**Don't re-attempt:** `Sql.Parameter` for a test that needs a parameter in the select list. Select a scalar: `Select(r => value).Distinct()` builds the value as its own DISTINCT column (`SELECT DISTINCT CVar(?)`). (#6581, `9ece32e19`)
 
 ## SQL-PROVIDER: rounding a double on Access with a midpoint test against a literal
 
@@ -693,6 +709,14 @@ Checks 1-2 made self-reading shapes linear, but cross-referencing columns stayed
 
 **Don't re-attempt:** gating stores by phase or by the answer. Version the state instead: `CteContext.RegisterField` bumps `ExpressionBuilder.DescriptorStateVersion`, and the version is part of `ProbeCacheKey` (`a3939e302`). Verify any change with a shadow that re-probes every hit and compares by reference, run over `CteTests` / `CteMaterializedTests` plus a fixture where a CTE join-key field meets another column. (#6584, 2026-12-05)
 
+## EXPR-TRANS: skipping or type-gating the operand pre-visit in `HandleBinaryComparison`
+
+**Tried:** (#6584 A-5) ending the per-level doubling of comparisons nested through conditionals (`(x > i ? 1 : <previous level> ? 2 : 0) == 0`) by (1) not pre-visiting the operands at all, and (2) pre-visiting them only for `==` / `!=` when the left operand's type can hold NULL.
+
+**Failed because:** (1) `HandleEquality` needs the translated operands to rewrite a collection or an entity compared with `null`; without them `AssociationTests.ManyAssociationEmptyCheck1` / `2` throw "could not be converted to SQL". (2) Nullable arms (`int?`) still doubled: 258.5 MB at depth 12, against 269.5 MB with no change.
+
+**Don't re-attempt:** either. Remember instead, per comparison node and visitor state (the descriptor probe's `ProbeCacheKey`), that both operands translated to SQL values, since `HandleEquality` never rewrites such a comparison (`04fc6ea31`, a snapshot dictionary of its own). Verify with a shadow that asks `HandleEquality` at every repeat key, plus a control with the node dropped from the key, which must diverge. (#6584, 2026-12-20)
+
 ## EXPR-TRANS: telling a reference to a grouping from a projection over it by type or by aggregation root
 
 **Tried:** `BuildAggregationRoot(ref)` resolving to the `GroupByContext`, plus `ref.Type == GroupByContext.ElementType` (`ReadGroupingDirectly`, `c315305ad`).
@@ -716,3 +740,11 @@ Checks 1-2 made self-reading shapes linear, but cross-referencing columns stayed
 **Failed because:** no shape reached the arm with such a column. `(from s in t where s.Id == r.d.Id select Sql.Row((int?)7, "fallback")).Single()` beside a `r.next.Field1` setter is flattened to the FROM-less row `(7, 'fallback')` and keeps it on the unmatched row. A row query that also reads the LEFT-joined table (`Sql.Row(r.next.Field2, "fallback")`, correlated or not) fails with `Cannot find target table for UPDATE statement` before the fold, on master too. Measured on Oracle 11, Firebird 5 and DB2 at `9473af85a`.
 
 **Don't re-attempt:** these shapes as a guard gap. A witness needs a row setter query that keeps its own FROM through optimization and reads no source but the first join and constants. (#6642, 2026-12-16.)
+
+## SQL-PROVIDER: moving the Informix alias keywords into `_reservedWords`
+
+**Tried:** (#6652 review) treating the 179 words of `Resources/ReservedWordsInformix.txt` like the other providers' lists: load them into `_reservedWords[Informix]` instead of the separate table-alias set, on the suspicion that they are reserved for every kind of name.
+
+**Failed because:** the words are rejected only as a table or derived-table alias. Measured on Informix 14 with the DB2 client, about 1,170 words, each unquoted and quoted: none of the 179 fails as a CTE name, CTE column, column alias, table name, qualified column, `INSERT` / `SET` / DDL column, or procedure, owner, database or server name. Seven also fail as a column read without a qualifier (`datetime`, `gethint`, `connect_by_root`, `encrypt_aes`, `encrypt_tdes`, `decrypt_binary`, `decrypt_char`), a form linq2db writes only for a bare-name SQL anchor. `_reservedWords` also quotes column and table names, and Informix stores an unquoted name in lower case: `t."Name"` fails with -217 on a column created as `Name`, and `"Document"` with -206 on a table created as `Document`.
+
+**Don't re-attempt:** quoting column or table names from that list. Keep `ReservedWords.IsReservedTableAlias`, used for `NameToQueryTableAlias` only. The generic words (`Date`, `Level`, …) already have this trap, so don't cite them as a precedent. (#6652, 2026-12-19.)

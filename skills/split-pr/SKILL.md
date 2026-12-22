@@ -73,6 +73,17 @@ against master first (`git diff origin/master <feature-branch> -- <path>`) and s
   hard to retype faithfully. Park the removed block in a scratch file under `.build/.agents/` if a later
   commit in the same PR re-adds it.
 
+**Splitting one branch into several, prove the split lossless before building.** Per file the original changes,
+3-way-merge the split branches' versions onto master (`git merge-file <acc> <master copy> <branch copy>`, the master
+copy taken with `git cat-file --filters` so its line endings match the worktrees) and compare with the original. A
+conflict marks two branches adding at the same spot; there, compare the multiset of non-blank lines instead. Every
+remaining difference must be something you chose to leave behind. Copy hunks with a hunk-selection patch
+(`git apply` of the chosen hunks) and cut mixed files by member, not by retyping, and re-check each cut file's
+`using` lines: a hunk shared by two functions carries both functions' usings. A branch with a work plan gets one plan
+per split branch, derived from the parent's blocks, each with its own critic round. (#6151 into #6722–#6725: the
+check showed 15 files identical, the rest differing only by analyzer-only lines or by scaffolding two branches both
+add. It also caught a `using` the Truncate branch had picked up from a Round hunk.)
+
 **Adapt the prose, not just the code.** A comment or commit message copied from the feature branch often
 justifies itself with that branch's premises ("jobs now bundle several providers", "under a full parallel
 run's contention"). On master those clauses are false. Rewrite them to the reason that holds without the

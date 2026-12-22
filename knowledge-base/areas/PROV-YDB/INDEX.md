@@ -3,8 +3,8 @@ area: PROV-YDB
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 15/15
 coverage_tier_2: 8/8
 ---
@@ -41,7 +41,7 @@ A table dropped between the directory listing and the describe call (`SchemeErro
 - `IsOrderByAggregateFunctionSupported = false` -- YQL rejects an aggregate function directly in `ORDER BY`; it must be projected as a column and referenced by alias, so the aggregate-projecting subquery is kept un-flattened (`YdbDataProvider.cs:36`).
 - `IsDistinctSetOperationsSupported = false`.
 - `DefaultNullsOrdering = NullsDefaultOrdering.Smallest` -- NULLS ordering is emulated (`IsNullsOrderingSupported` left unset); NULL sorts as the smallest value.
-- `RowConstructorSupport = RowFeature.Equality | Comparisons | Between | In | UpdateLiteral`.
+- `RowConstructorSupport = RowFeature.Equality | Comparisons | Between | In` (`YdbDataProvider.cs:44`; `UpdateLiteral` is no longer set).
 - `SupportsPredicatesComparison = true`, `IsDistinctFromSupported = true`.
 - `IsSupportsJoinWithoutCondition = false` -- YQL rejects a `JOIN ON` without a real input-dependent predicate ("each equality predicate argument must depend on exactly one JOIN input"), so the engine must not emit `JOIN ON 1=1` (`YdbDataProvider.cs:59`).
 - `IsUpdateOutputRowsSupported = true` and `IsAffectedRowsCountSupported = false` -- YDB returns rows via `RETURNING` but does not report affected-row counts (`YdbDataProvider.cs:34-35`).
@@ -108,7 +108,7 @@ Render-context API: `BuildSql` and `BuildInListPredicate` now take `ISqlBuilderR
 
 `YdbSqlOptimizer` (`Internal/DataProvider/Ydb/YdbSqlOptimizer.cs:11`) extends `BasicSqlOptimizer`.
 
-`TransformStatement` disables table aliases on DELETE and UPDATE (sets alias to `$`; the dollar-sign is YDB's anonymous scope marker). UPDATE is rewritten to alternative form via `GetAlternativeUpdate`. INSERT with a `SELECT` sub-query has column aliases injected from the insert items so that column names propagate correctly (`CorrectInsertStatement`).
+`TransformStatement` disables table aliases on DELETE and UPDATE (sets alias to `$`; the dollar-sign is YDB's anonymous scope marker). UPDATE is rewritten to alternative form via `GetAlternativeUpdate`. INSERT with a `SELECT` sub-query has column aliases injected from the insert items so that column names propagate correctly (`CorrectInsertStatement`, `YdbSqlOptimizer.cs:42`). The aliasing is done by `SetInsertAliases` (`YdbSqlOptimizer.cs:60`), which also sets `DoNotSetAliases`; it is applied to the root query and to every `SetOperators` branch, because YQL combines UNION branches by column name.
 
 `Finalize` promotes all scalar correlated sub-queries to CTEs via `MoveScalarSubQueriesToCte`. The transformation walks the AST and wraps any single-column, non-dependent `SelectQuery` found in a column, predicate, or set-expression position into a `CteClause`+`SqlCteTable` pair. After promotion it calls `FinalizeCte` to finalise names.
 
@@ -142,12 +142,17 @@ The rewrite itself now lives in a dedicated visitor, `YdbScalarSubQueryToCteVisi
 - `CanLowerIntervalShift => true` with a `LowerTemporalArithmetic(SqlTemporalArithmeticExpression)` override: the tick count (negated when `IsSubtract`) is divided to microseconds, wrapped in `DateTime::IntervalFromMicroseconds`, and added natively to the temporal. A `DateTime`-typed operand is first cast to `Timestamp` (`DataType.DateTime2`), or `Timestamp64` when `IsWide` / `IsWideDateType` detects `Date32`/`DateTime64`/`Timestamp64` (including a `DbType` string starting with those names, and chained shifts via recursion into the inner `SqlTemporalArithmeticExpression`). The sum is cast back to its own type because YQL's `+` result is optional; the builder unwraps that cast where the value cannot be null. This bypasses the `FinestDateUnit` path and the `DateTime::ShiftYears/ShiftMonths` member-translator route for these engine-lowered shifts.
 
 - **Default-date lowering (ConvertDefaultValue).** Override of ConvertDefaultValue(SqlDefaultValueExpression): a default date is lowered narrow (from 1970-01-01, via RaiseDefaultDate) for every mapped type except the wide Date32 and, for a DateTime/DateTimeOffset value only, DateTime64/Timestamp64 (these hold 0001-01-01) -- those fall through to ase.ConvertDefaultValue. For DataType.DateTz a resulting DateTimeOffset constant is re-typed to DateTime and emitted as its .DateTime, because the mapping schema writes a DateTimeOffset for DateTz through LocalDateTime, which would move with the time zone.
+- **Time-zone conversion lowering.** `CanLowerTimeZoneConversion` is true for every kind except `ConvertZone` (`YdbSqlExpressionConvertVisitor.cs:91`): a zoned value cannot be materialised. `LowerTimeZoneConversion` (`:103`) lowers `ToWallTime` to `DateTime::MakeTimestamp(DateTime::Update(DateTime::Split(AddTimezone(v, CAST(zone AS String))), "GMT" AS Timezone))` and `AttachZone` to `RemoveTimezone(DateTime::MakeTzTimestamp(DateTime::Update(DateTime::Split(v), CAST(zone AS String) AS Timezone)))`; an `AttachZone` whose zone is a `TimeSpan` (offset computed as an interval) is plain `value - interval`. The zone name is cast to `String` because a `Utf8` one fails with `Failed to convert type: Utf8 to Uint16`. A wide operand uses the `64` constructors and a `Timestamp64` result; each result is cast to its own type (YQL results are optional).
+- **Zone component reads.** `VisitSqlFunction` (`:132`) catches `DateTime::GetYear/GetMonth/GetDayOfMonth/GetWeekOfYearIso8601/GetDayOfWeek/GetHour/GetMinute/GetSecond/GetMillisecondOfSecond` applied to a `ToWallTime` conversion and reads the component straight off `AddTimezone(...)` (no round trip through a timestamp, which would be empty before 1970-01-01; day-of-year is excluded as YDB counts it wrong there). Over a non-nullable value and zone the `AddTimezone` is wrapped in `Unwrap(...)` so an unknown zone fails the query instead of yielding NULL.
+- **Wideness and `DateTime::MakeTimestamp`.** `IsWide` (`:173`) now also recurses through a `SqlTimeZoneConversionExpression` value, `+`/`-` binary operands, a `SqlColumn` expression, and (via `SplitValue`, `:199`) through the `DateTime::Split` / `StartOfDay` / `ShiftMonths` / `ShiftYears` / `MakeTimestamp` chain the member translator emits. `ConvertSqlFunction` rewrites `DateTime::MakeTimestamp` over a wide split to `DateTime::MakeTimestamp64` typed `Timestamp64` (`:401`).
 
 ### Member translator (`YdbMemberTranslator`)
 
 `YdbMemberTranslator` (`Internal/DataProvider/Ydb/Translation/YdbMemberTranslator.cs:15`) extends `ProviderMemberTranslatorDefault`.
 
-Date functions call the `DateTime::` module (e.g. `DateTime::GetYear`, `DateTime::GetDayOfMonth`, `DateTime::GetWeekOfYearIso8601`, `DateTime::ShiftYears`, `DateTime::ShiftMonths`, `DateTime::IntervalFromDays/Hours/Minutes/Seconds/Milliseconds`). `DateTimeOffset` date-part extraction delegates to the same `DateTime::` functions as `DateTime` (via `TranslateDateTimeOffsetDatePart` forwarding to `TranslateDateTimeDatePart`). `DateTimeOffset` truncation is not supported (throws `NotSupportedException`).
+Date functions call the `DateTime::` module (e.g. `DateTime::GetYear`, `DateTime::GetDayOfMonth`, `DateTime::GetWeekOfYearIso8601`, `DateTime::ShiftYears`, `DateTime::ShiftMonths`, `DateTime::IntervalFromDays/Hours/Minutes/Seconds/Milliseconds`). `DateTimeOffset` date-part extraction delegates to the same `DateTime::` functions as `DateTime`: the YDB override of `TranslateDateTimeOffsetDatePart` was removed, and `DateFunctionsTranslatorBase.TranslateDateTimeOffsetDatePart` (`DateFunctionsTranslatorBase.cs:2871`) now forwards to `TranslateDateTimeDatePart` by default over an operand already brought into the reading frame.
+
+`DateFunctionsTranslator` (`YdbMemberTranslator.cs:414`) also declares the `DateTimeOffset` storage model: `StoresInstant(DbDataType)` (`:422`) is true for a `DateTimeOffset` held as `DateTime`/`DateTime2`/`DateTime64`/`Timestamp64`/`DateTimeOffset` (written as its UTC instant by literal and parameter alike, read back at `+00:00`); `RoundTripsInUtc => true` (`:429`); `CanReadMixedStorage(forShift, outsideValue) => !outsideValue` (`:435`); and `FromNamedZoneFrame` (`:444`) re-attaches the source's offset as an interval (`zone wall time - UTC wall time`, two `ToWallTime` conversions) through an `AttachZone` conversion, leaving a `ConvertZone` operand as its inner instant. `TranslateDateTimeOffsetTruncationToDate` (`:692`) is overridden: the same `DateTime::Split` -> `StartOfDay` chain as the plain `DateTime` truncation (`:673`), but `DateTime::MakeTimestamp` is typed `DateTime` because the frame is the identity and a `DateTimeOffset`-typed result would be read back through local time. `DateTimeOffset` truncation to time has no YDB override (base default).
 
 Quarter date-add uses `DateTime::ShiftMonths` with `increment * 3` (`YdbMemberTranslator.cs:569-572`), then wraps via `DateTime::MakeDatetime`.
 
@@ -176,7 +181,7 @@ Math: `Max`/`Min` -- `MAX_OF`/`MIN_OF`; `Pow` -- `Math::Pow` (operands are cast 
 
 Guid-to-string -- `CAST AS Utf8`. `Guid.NewGuid()` is commented out (would generate the same UUID for all invocations in a single query).
 
-`SqlTypesTranslation.ConvertBit` throws `NotSupportedException`. `SqlTypesTranslation.ConvertDateOnly` (under `#if SUPPORTS_DATEONLY`) also throws `NotSupportedException("52")` (`YdbMemberTranslator.cs:423-428`).
+SQL type members (`Sql.Types.Bit`, `Sql.Types.DateOnly`, ...) have no YDB override: they go through the shared `SqlTypesTranslationDefault` (`ConvertBit` gives `DataType.Boolean`, `SqlTypesTranslationDefault.cs:57`; `ConvertDateOnly` keeps the member's own type, `SqlTypesTranslationDefault.cs:127`).
 
 **Window functions (`YdbWindowFunctionsMemberTranslator`):** a nested `WindowFunctionsMemberTranslator` override (`YdbMemberTranslator.cs:784-799`), wired via `CreateWindowFunctionsMemberTranslator()`. Validated against `ydbplatform/local-ydb`: only `ROWS` frames are accepted (`IsFrameRangeSupported`, `IsFrameGroupsSupported`, `IsFrameExclusionSupported` all `false`); `PERCENTILE_CONT`/`PERCENTILE_DISC` unsupported (`IsPercentileContSupported`/`IsPercentileDiscSupported` `false`); `IGNORE`/`RESPECT NULLS` works for `FIRST_VALUE`/`LAST_VALUE`/`NTH_VALUE` (`IsValueNullTreatmentSupported = true`) but not `LEAD`/`LAG`; `LEAD`/`LAG` accept only value+offset, no default-value argument (`IsLeadLagDefaultSupported = false`); there is no `NTH_VALUE ... FROM LAST`.
 
@@ -315,9 +320,7 @@ Float/Double infinity literals (BuildFloatLiteral/BuildDoubleLiteral) now test v
 - **`YdbStruct` not implemented.** A `TODO: YdbStruct` comment in `YdbProviderAdapter.cs` indicates struct support is absent.
 - **`Guid.NewGuid()` translation commented out.** `YdbMemberTranslator.cs` notes that `RandomUuid` generates the same UUID for all invocations in a single query.
 - **`String.Join` ORDER BY with string DESC is partially restricted.** The translator falls back to no-ORDER when the pattern is unsupported (e.g., string DESC on a non-first key).
-- **`DateTimeOffset` truncation methods throw.** `TranslateDateTimeOffsetTruncationToDate` and `TranslateDateTimeOffsetTruncationToTime` throw `NotSupportedException` (`YdbMemberTranslator.cs:438`, `:444`). Date-part extraction for `DateTimeOffset` is supported (delegates to `DateTime::` functions); truncation for plain `DateTime` is supported (`TranslateDateTimeTruncationToDate`/`ToTime`).
-- **`SqlTypesTranslation.ConvertBit` throws `NotSupportedException`. `SqlTypesTranslation.ConvertDateOnly` (under `#if SUPPORTS_DATEONLY`) also throws `NotSupportedException("52")` (`YdbMemberTranslator.cs:423-428`).** Mapping `SqlTypes.SqlBoolean` is not implemented.
-- **`SqlTypesTranslation.ConvertDateOnly` throws `NotSupportedException`.**  Under `#if SUPPORTS_DATEONLY`, `ConvertDateOnly` throws `NotSupportedException("52")` (`YdbMemberTranslator.cs:423-428`).
+- **`DateTimeOffset` truncation to time is not overridden.** `TranslateDateTimeOffsetTruncationToDate` is implemented (`YdbMemberTranslator.cs:692`); there is no YDB override for the `ToTime` variant and the old `NotSupportedException` throws are gone. Date-part extraction and `DateTime` truncation are supported.
 - **`modulo` operator commented out.** The `%` rewrite for decimal types in `YdbSqlExpressionConvertVisitor` is commented out; the comment suggests correctness concerns remain.
 - **`TrimStart`/`TrimEnd` with non-constant `trimChars` falls back to client-side eval.** `TranslateRegexTrim` returns `null` when `trimChars` is not a compile-time-constant `SqlValue<string>` -- the RE2 pattern must be a static literal for the YDB query planner.
 - **Window-frame support restricted to ROWS.** `YdbWindowFunctionsMemberTranslator` rejects RANGE/GROUPS frames and frame EXCLUDE, and `PERCENTILE_CONT`/`PERCENTILE_DISC`; `LEAD`/`LAG` has no default-value argument and there is no `NTH_VALUE ... FROM LAST`.
@@ -430,4 +433,11 @@ Float/Double infinity literals (BuildFloatLiteral/BuildDoubleLiteral) now test v
 **Read (this run -- delta sha 50e1a763f):**
 - `DataProvider/Ydb/IYdbSpecificQueryable.cs` -- cosmetic only: empty body block replaced by a semicolon-body declaration (`IYdbSpecificQueryable<out TSource> : IQueryable<TSource>;`). No API or behavioural change.
 - `DataProvider/Ydb/IYdbSpecificTable.cs` -- cosmetic only: empty body block replaced by a semicolon-body declaration (`... where TSource : notnull;`). No API or behavioural change.
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Internal/DataProvider/Ydb/Translation/YdbMemberTranslator.cs` (M) -- diff read in full; `TranslateDateTimeOffsetDatePart` override removed (base now forwards, `DateFunctionsTranslatorBase.cs:2871`, read); added `StoresInstant`, `RoundTripsInUtc`, `CanReadMixedStorage`, `FromNamedZoneFrame`, `TranslateDateTimeOffsetTruncationToDate`.
+- `Internal/DataProvider/Ydb/YdbDataProvider.cs` (M) -- diff read; `RowFeature.UpdateLiteral` dropped from `RowConstructorSupport`.
+- `Internal/DataProvider/Ydb/YdbSqlExpressionConvertVisitor.cs` (M) -- diff read; time-zone conversion lowering, zone component reads in `VisitSqlFunction`, wider `IsWide` + `SplitValue`, `MakeTimestamp64` rewrite.
+- `Internal/DataProvider/Ydb/YdbSqlOptimizer.cs` (M) -- diff read; `SetInsertAliases` extracted and applied to set-operator branches.
+
 </details>

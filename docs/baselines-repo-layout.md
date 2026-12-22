@@ -4,23 +4,23 @@ External repository: <https://github.com/linq2db/linq2db.baselines>. Expected lo
 
 ### Two kinds of baselines
 
-**SQL baselines** — one folder per test-provider configuration at the repo root:
+**SQL baselines** — one folder per test-provider configuration at the repo root (baselines `master`, 2026-12-19; the EF suffixes change with the supported EF Core versions):
 
 ```
-Access.Ace.Odbc/      Access.Ace.OleDb/       Access.Jet.Odbc/    Access.Jet.OleDb/
-ClickHouse.Driver/    ClickHouse.MySql/       ClickHouse.Octonica/
-DB2/                  Informix.DB2/           DuckDB/
+Access.{Ace,Jet}.{Odbc,OleDb}/          Access.LibRed.{Accdb,Mdb}/
+ClickHouse.{Driver,MySql,Octonica}/
+DB2/                  Informix.DB2/           DuckDB/             YDB/
 Firebird.2.5/         Firebird.3/             Firebird.4/         Firebird.5/
-MariaDB.11/           MariaDB.11.EF8/         MariaDB.11.EF9/
-MySql.5.7/            MySql.8.0/              MySqlConnector.5.7[.EF8|.EF9]/     MySqlConnector.8.0[.EF8|.EF9]/
+MariaDB.11[.EF10|.EF11]/
+MySql.{5.7,8.0}/      MySqlConnector.{5.7,8.0}[.EF10|.EF11]/
 Northwind.SQLite/     Northwind.SQLite.MS/
 Oracle.{11,12,18,19,21,23}.Managed/
-PostgreSQL.{13,14,15,16,17,18}[.EF8|.EF9|.EF10]/
-SQLite.Classic[.MPM|.MPU]/  SQLite.MS[.EF8|.EF9|.EF10|.EF31]/
-SapHana.Odbc/         SqlCe/
-SqlServer.{2005,2008,2012,2014,2016,2017,2019,2022,2025}[.MS][.EFn]/
-SqlServer.{CS,Contained,Northwind}[.MS][.EFn]/
-SqlServer.SA[.MS][.EFn]/       (sequential-access config before #4658; now carried by SqlServer.CS)
+PostgreSQL.{9.2,9.3,9.5,10,11,12}/      PostgreSQL.{13,14,15,16,17,18,19}[.EF10|.EF11]/
+SQLite.Classic[.MPM|.MPU]/  SQLite.MS[.EF10|.EF11|.EF31]/
+SapHana.{Native,Odbc}/      SqlCe/
+SqlServer.{2005,2008,2012,2014}[.MS]/
+SqlServer.{2016,2017,2019,2022,2025,CS,Contained}[.MS[.EF10|.EF11|.EF31]]/
+SqlServer.Northwind[.MS]/
 Sybase.Managed/
 ```
 
@@ -36,7 +36,7 @@ First line of every SQL baseline is the comment: `-- <Provider> <ConfigurationNa
 
 A special `a_CreateData/a_CreateData.CreateDatabase(<Provider>).sql` per provider seeds DB state.
 
-**Metrics baselines** — one folder per TFM at the repo root: `NET100/`, `NET90/`, `NET80/`, `NETFX/`. Files are named `<Provider>.<OS>.Metrics.txt`, e.g. `SqlServer.2022.MS.Unix.Metrics.txt`, `SqlServer.2022.MS.Win32NT.Metrics.txt`. These are plain-text performance-metric captures. Review them as their own group — the cross-provider SQL-distinctions logic does not apply.
+**Metrics baselines** — a local run writes one `<OS>.Metrics.txt` (`Unix`, `Win32NT`) into a folder named after the test configuration (`BaselinesWriter.WriteMetrics`). Baselines `master` holds none (2026-12-19). These are plain-text performance-metric captures. Review them as their own group — the cross-provider SQL-distinctions logic does not apply.
 
 **Never run a repo-wide `git status` or `git diff` in the baselines clone.** One `.sql` per test per provider makes the unscoped output tens of megabytes, which has to be persisted to a tool-result file before it can be read at all. Scope it — `git -C ../linq2db.baselines status --short --untracked-files=no -- "*<TestClass>*"` — and when the question is only "did this run write baselines", check one expected file's mtime instead. (2026-08-26: 31.8 MB from an unscoped `status --short`.)
 
@@ -170,6 +170,16 @@ foreach ($p in $paths) {
 ```
 
 Anything in `$diff` is the real delta and is what the Baselines section should describe. (Surfaced on #5704: the baselines pass headlined 166 modified files as *"deterministic across every provider… argues against ordinary hash-seed noise and toward a genuine, reproducible change… I am not waving this through"*, and offered branch-lag only as an alternative it could not distinguish. All 166 hashed identical to master — the branch was cut before another PR's baselines PR merged — and the count refuted the headline in one command where the prose rule above had already failed to.)
+
+**To see quickly which PR caused one changed baseline, compare its blob across the other PRs' branches.** Branches whose last run was on current master act as controls: when they all hold master's blob and only `pr_<n>` differs, the change is this PR's. When several unrelated branches share the new blob, it came from master.
+
+```powershell
+$f = '<Provider>/…/<Test>(<Provider>).sql'
+git -C ../linq2db.baselines for-each-ref --format='%(refname:short)' --sort=-committerdate refs/remotes/origin/baselines refs/remotes/origin/master |
+  Select-Object -First 15 | ForEach-Object { "$_  $(git -C ../linq2db.baselines rev-parse --verify --quiet "${_}:$f")" }
+```
+
+A branch counts only if its run covered that provider after the suspected master commit; an unchanged file leaves no commit, so check the PR's run. (#6647: a test added by #6644 changed on 11 PostgreSQL versions, right after #6615 had changed eager loading on master. Eleven other branches still held master's blob, so it was #6647's own change, and it led to a regression.)
 
 **Baselines `master` can also be *behind* master's own test code — the drift runs both ways.** The rule above guards against master having moved *forward* past the branch. The inverse happens too, and it reads identically in the diff while pointing at the opposite culprit: a baselines PR merged from a source branch that predates a **test** change rewrites master's baselines back to the older SQL. Master's code and master's baselines then disagree, and the next PR whose branch *does* contain the test change produces the correct current output — which diffs against the regressed master as a large "modified" set that looks like its own churn.
 

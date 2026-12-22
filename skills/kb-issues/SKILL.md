@@ -83,6 +83,11 @@ Resolve the selection per the grammar to a list of IDs.
 
 ### 5. Action prompt
 
+**Check an item that looks like a real defect before recommending what to do with it.** Read the current code, then:
+
+1. Look for an open PR that already fixes it, by changed file, and read its hunk: [`acting-on-findings.md`](../../docs/acting-on-findings.md) → *Before offering a fix for a defect outside the PR*. (DI-1228: the fix was recommended for PR #6151, which already contained it.)
+2. Reproduce it, with a short probe when that is cheap. The item's text comes from reading code and can understate the defect. (DI-0960 said precision loss; the probe showed that bulk copy fails as well.)
+
 For the selected items, present the action menu (per [`../../docs/kb-selection-grammar.md`](../../docs/kb-selection-grammar.md)):
 
 ```
@@ -92,6 +97,21 @@ Action: [d]etail / [g]h-issue / [f]ix / [w]ontfix / [u]plicate / [x] dismiss / [
 If > 5 items selected for a write action, ask `Apply <action> to <N> items? [y/N]`.
 
 ### 6. Execute action
+
+**Every status change goes through [`kb-triage.ps1`](../../scripts/kb-triage.ps1)**, for one item or a hundred. It checks all entries first, then updates the index, the item files and the audit log. Item files keep the status in one of two places, the front matter (`status: open`) or the `**Status**: open` line; the script handles both. Write a manifest under `.build/.agents/` and run:
+
+```powershell
+pwsh -NoProfile -File .claude/scripts/kb-triage.ps1 -ManifestFile .build/.agents/kb-triage.json -DryRun
+pwsh -NoProfile -File .claude/scripts/kb-triage.ps1 -ManifestFile .build/.agents/kb-triage.json
+```
+
+```json
+{ "entries": [
+  { "ids": ["DI-0042", "DI-0043"], "status": "dismissed", "reason": "..." },
+  { "ids": ["DI-0099"], "status": "accepted", "ghIssue": 5512, "reason": "..." },
+  { "ids": ["DI-0100"], "status": "duplicate-of", "canonical": "gh#5512" }
+] }
+```
 
 #### `d` — Detail
 
@@ -106,13 +126,7 @@ For each selected item:
    - **Title**: the issue's `title` field, prefixed with the area code: `[<area>] <title>`.
    - **Body**: the item's `## Pattern matched`, `## Why it matters`, `## Suggested fix`, `## Excerpt` sections, plus a footer `_Generated from KB detected-issue [DI-NNNN](.claude/knowledge-base/detected-issues/items/DI-NNNN.md)_`.
 3. Delegate to `/create-issue` (the user-facing skill). Wait for completion — `/create-issue` will return the new issue number.
-4. After success, update the KB:
-   ```bash
-   pwsh -NoProfile -File .claude/scripts/kb-state.ps1 <<'EOF'
-   {"op":"apply-fences","agentOutput":"=== KB-INDEXER OUTPUT v1 ===\n=== INDEX-PATCH: detected-issues/index.json ===\n{\"op\":\"update\",\"id\":\"<DI-id>\",\"patch\":{\"status\":\"accepted\",\"gh_issue\":<N>}}\n=== END INDEX-PATCH ===\n=== END KB-INDEXER OUTPUT ===","currentSha":"<sha>"}
-   EOF
-   ```
-5. Also `Edit` the item's MD file: change the `**Status**: open` line to `**Status**: accepted (#<N>)`.
+4. After success, run `kb-triage.ps1` with `status: accepted` and `ghIssue`.
 
 #### `f` — Drive /fix-issue
 
@@ -128,10 +142,7 @@ For each selected item, prompt:
 Reason for wontfix on DI-NNNN (one line, required):
 ```
 
-Reject empty reason. Then:
-
-1. Update index: `update` patch setting `status: "wontfix"`.
-2. `Edit` the item's MD: change `**Status**: open` → `**Status**: wontfix`. Append a `## Resolution` section with the reason.
+Reject empty reason. Then run `kb-triage.ps1` with `status: wontfix`.
 
 #### `u` — Mark duplicate
 
@@ -143,13 +154,11 @@ Canonical (DI-NNNN or gh#NNNN) for DI-NNNN:
 
 Validate: if `DI-NNNN`, look up in index — must exist. If `gh#NNNN`, run `gh issue view <n> --repo linq2db/linq2db --json number,title,state` to confirm it's a real issue.
 
-Then:
-1. Update index: `status: "duplicate-of:<canonical>"`.
-2. `Edit` MD: status line + append `## Resolution` with `Duplicate of <canonical>`.
+Then run `kb-triage.ps1` with `status: duplicate-of` and `canonical`.
 
 #### `x` — Dismiss
 
-Same as wontfix but `status: "dismissed"`.
+Same as wontfix but `status: dismissed`.
 
 #### `r` — Re-triage
 
@@ -173,16 +182,7 @@ For any write action affecting > 5 items, the confirmation prompt is mandatory. 
 
 ## Audit log
 
-Every status change made via this skill appends to `state/audit-log.md`:
-
-```bash
-pwsh -NoProfile -File .claude/scripts/kb-state.ps1 <<'EOF'
-{"op": "append-audit", "event": "kb-issues triage", "lines": [
-  "DI-0042 → wontfix (reason: ...)",
-  "DI-0099 → accepted (#5512)"
-]}
-EOF
-```
+`kb-triage.ps1` appends every status change to `state/audit-log.md`, one line per group of entries with the same status and reason.
 
 ## Do not
 
@@ -190,4 +190,4 @@ EOF
 - Edit anything outside `detected-issues/` and `state/audit-log.md`.
 - Re-detect issues. Detection is the indexer's job — `/kb-issues` only triages.
 - Print issue MD bodies for every item in a long list. Use `d` for detail; for browsing, the table is enough.
-- Modify `index.json` by hand-editing JSON — always go through `kb-state.ps1 apply-fences` to keep validation centralized.
+- Modify `index.json` by hand-editing JSON — always go through `kb-triage.ps1` to keep validation centralized.

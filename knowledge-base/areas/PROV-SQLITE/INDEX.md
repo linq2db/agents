@@ -3,8 +3,8 @@ area: PROV-SQLITE
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 11/11
 coverage_tier_2: 10/10
 ---
@@ -67,6 +67,7 @@ Key overrides:
 - `RequiresCastingParametersForSetOperations = false` (`SQLiteSqlOptimizer.cs:15`).
 - `TransformStatement` rewrites `DELETE` via `GetAlternativeDelete` (correlated subquery form), and `UPDATE` via `GetAlternativeUpdatePostgreSqlite` when `IsUpdateFromSupported`, else `GetAlternativeUpdate` (`SQLiteSqlOptimizer.cs:28-46`).
 - `CreateConvertVisitor` returns `SQLiteSqlExpressionConvertVisitor`.
+- `IsParameterDependedElement` override (`SQLiteSqlOptimizer.cs:22`): after the base answer, a `SqlPredicate.Between` that `SQLiteSqlExpressionConvertVisitor.LowersBetween` will rewrite is asked again as its two comparisons (`QueryHelper.ConvertBetweenToComparisons`). Parameter dependence is decided on the BETWEEN before the convert visitor lowers it, so without this one of two client values would be folded only where parameter values are at hand.
 
 ### Expression convert visitor
 
@@ -78,6 +79,7 @@ Key overrides:
 - **DateTime comparisons**: wraps operands in `strftime('%Y-%m-%d %H:%M:%f', expr)` casts when either side is a date/datetime type (`SQLiteSqlExpressionConvertVisitor.cs:132-168`).
 - **Date vs timestamp comparison** (delta f90c5bcfb): in `ConvertExprExprPredicate`, when one side is a `Date`-typed expression and the other a timestamp (DateTime, not `DataType.Time`), the timestamp type now wins as `dateType` regardless of side, so the time part is not dropped. A side that is already a `Date(...)` function or cast (not re-cast by `MakeMandatoryCast`) is brought to timestamp text via the new `ToTimestamp` helper (`strftime('%Y-%m-%d %H:%M:%f', expr)`, `DoNotOptimize = true`) guarded by `IsDateComparedAsTimestamp`.
 - **IN-list date normalisation** (delta f90c5bcfb): new `VisitInListPredicate` override. When `Expr1` is a `Date`-typed computed (non-stored-column) DateTime expression, `Expr1` and every non-parameter `Date`-typed list value are wrapped with `ToTimestamp` so SQLite's text comparison lines up. Parameters and captured collections stay parameters (already bound as timestamp text).
+- **BETWEEN over dates** : new `VisitBetweenPredicate` override (`SQLiteSqlExpressionConvertVisitor.cs:314`). After the base visit, a `Between` for which `LowersBetween` (`:327`) is true is replaced by `QueryHelper.ConvertBetweenToComparisons` (two comparisons), re-optimised and re-visited, so `ConvertExprExprPredicate` brings both sides to one form (SQLite compares dates as text, so a BETWEEN would compare a date with a timestamp as written). `LowersBetween` is `internal static`, shared with the optimizer: true when any of `Expr1`/`Expr2`/`Expr3` has a date or timestamp type, except `DataType.Time` -- a time of day stays a BETWEEN of its text, because the comparison cast to Time keeps only the hour (#6410).
 - **CAST of Guid**: strips the `CAST` entirely -- SQLite has no GUID affinity, so casting would infer the wrong affinity (`SQLiteSqlExpressionConvertVisitor.cs:189-192`).
 - **DateTime/DateOnly conversions**: routes through `Date(expr)` for date-only or `strftime('%Y-%m-%d %H:%M:%f', expr)` for datetime, wrapped in `DoNotOptimize = true` guards to prevent double-wrapping (`SQLiteSqlExpressionConvertVisitor.cs:173-196`).
 - **Interval lowering** (delta 05150894e): `CanLowerIntervalDifference => true`, `IntervalResolution => SqlIntervalUnit.Millisecond` (`SQLiteSqlExpressionConvertVisitor.cs:20`, `:27`). `julianday` returns a double (spacing near 47 microseconds at present-day dates), so millisecond is the finest exact quantum -- also the resolution `strftime('%f')` date arithmetic already had. `ElapsedTicks` (`:43`) emits `Cast(Round((JulianDay(End) - JulianDay(Start)) * ms_per_day) AS long) * TicksPerMillisecond`; rounded, not truncated.
@@ -153,19 +155,21 @@ Key behaviours:
 - **`DateFunctionsTranslator`**: translates `Sql.DateParts` via `strftime()` format codes (`%Y`, `%m`, `%d`, etc.). Quarter is computed as `((month - 1) / 3) + 1`; Millisecond as `CAST(strftime('%f', d) * 1000 AS int) % 1000`. Date arithmetic via `strftime(format, date, 'N unit')` modifiers. `MakeDateTime` constructs via zero-padded string concatenation then `strftime`.
 
   **`now` translation** (updated in PR #5467): four separate overrides produce distinct SQL:
-  - `TranslateNow` / `TranslateServerNow` -> `DATETIME('now', 'localtime')` -- local wall-clock time (`SQLiteMemberTranslator.cs:226-231`). `TranslateServerNow` delegates to `TranslateNow` (`SQLiteMemberTranslator.cs:221-224`).
-  - `TranslateUtcNow` -> `CURRENT_TIMESTAMP` -- UTC epoch reference (`SQLiteMemberTranslator.cs:233-238`).
-  - `TranslateZonedNow` -> `DATETIME('now', 'localtime')` (`SQLiteMemberTranslator.cs:240-244`).
-  - `TranslateZonedUtcNow` -> `CURRENT_TIMESTAMP` (`SQLiteMemberTranslator.cs:246-250`).
+  - `TranslateNow` / `TranslateServerNow` -> `DATETIME('now', 'localtime')` -- local wall-clock time (`SQLiteMemberTranslator.cs:244`). `TranslateServerNow` delegates to `TranslateNow` (`SQLiteMemberTranslator.cs:239`).
+  - `TranslateUtcNow` -> `CURRENT_TIMESTAMP` -- UTC epoch reference (`SQLiteMemberTranslator.cs:251`).
+  - `TranslateZonedNow` -> `DATETIME('now', 'localtime')` (`SQLiteMemberTranslator.cs:258`).
+  - `TranslateZonedUtcNow` -> `CURRENT_TIMESTAMP` (`SQLiteMemberTranslator.cs:264`).
 
-  **`DateTime.Date` truncation** (PR #5517): `TranslateDateTimeTruncationToDate` emits `Date(expr)` preserving the column's `DbDataType` from the input expression -- avoids the prior bug where the result type was incorrectly recast (`SQLiteMemberTranslator.cs:202-209`).
+  **`DateTime.Date` truncation** (PR #5517): `TranslateDateTimeTruncationToDate` emits `Date(expr)` preserving the column's `DbDataType` from the input expression -- avoids the prior bug where the result type was incorrectly recast (`SQLiteMemberTranslator.cs:196`).
 
-  **Time truncation**: `TranslateDateTimeTruncationToTime` emits `strftime('%H:%M:%f', expr)` (`SQLiteMemberTranslator.cs:212-218`).
+  **Time truncation**: `TranslateDateTimeTruncationToTime` emits `strftime('%H:%M:%f', expr)` (`SQLiteMemberTranslator.cs:206`).
 
-- **`StringMemberTranslator`** (updated PR #5504 / #5515): `LPad` emulated with `ZEROBLOB` + `HEX` + `REPLACE` + `SUBSTR`; `String.Join` uses `GROUP_CONCAT(value, separator)` with filter support. `TranslateStringJoin` now accepts a `withoutSeparator` parameter (`SQLiteMemberTranslator.cs:283`): when `true`, delegates to `ConfigureConcat(builder, wrapByCoalesce: true)` -- emitting a `||`-joined concat without any separator argument; when `false`, uses `ConfigureConcatWsEmulation` with the `GROUP_CONCAT` + `SUBSTR` post-processing path. `TrimStart` / `TrimEnd` translation is inherited from `StringMemberTranslatorBase` (no SQLite-specific override in this file).
+  **`DateTimeOffset` members**: the translator no longer overrides `TranslateDateTimeOffsetDatePart`; the base `DateFunctionsTranslatorBase` default delegates to `TranslateDateTimeDatePart` (`Internal/DataProvider/Translation/DateFunctionsTranslatorBase.cs:2871`), which is the same body the override had. `TranslateDateTimeOffsetTruncationToDate` / `...ToTime` are overridden (`SQLiteMemberTranslator.cs:218`, `:226`, #1855): when `CarriesAnOffset` (`:234`, the expression's CLR type is `DateTimeOffset`) they return `null`, leaving `dto.Date` / `dto.TimeOfDay` to .NET, because SQLite's date functions read a stored offset as a shift to UTC and the two SQLite providers cannot be told apart; otherwise (a frame already reduced to a wall clock) they call the base, which delegates to the plain `DateTime` truncation (base `:2910`, `:2932`).
+
+- **`StringMemberTranslator`** (updated PR #5504 / #5515): `LPad` emulated with `ZEROBLOB` + `HEX` + `REPLACE` + `SUBSTR`; `String.Join` uses `GROUP_CONCAT(value, separator)` with filter support. `TranslateStringJoin` now accepts a `withoutSeparator` parameter (`SQLiteMemberTranslator.cs:301`): when `true`, delegates to `ConfigureConcat(builder, wrapByCoalesce: true)` -- emitting a `||`-joined concat without any separator argument; when `false`, uses `ConfigureConcatWsEmulation` with the `GROUP_CONCAT` + `SUBSTR` post-processing path. `TrimStart` / `TrimEnd` translation is inherited from `StringMemberTranslatorBase` (no SQLite-specific override in this file).
 - **`GuidMemberTranslator`**: `Guid.ToString()` emulated by reassembling `hex(blob)` substrings into UUID format with `lower()`.
 - **`SqlTypesTranslation`**: delegates to `SqlTypesTranslationDefault` (no SQLite-specific overrides).
-- **`SQLiteWindowFunctionsMemberTranslator`**: `CreateWindowFunctionsMemberTranslator` override returns this class, which overrides `IsPercentileContSupported` and `IsPercentileDiscSupported` to `false` -- SQLite has no ordered-set `PERCENTILE_CONT`/`PERCENTILE_DISC` window functions (`SQLiteMemberTranslator.cs:394-403`). Base class `WindowFunctionsMemberTranslator` defaults both to `true` (`Linq/Translation/WindowFunctionsMemberTranslator.cs:27-28`); with the override, `Sql.Window.PercentileCont`/`PercentileDisc` and the `IEnumerable`/`IQueryable` `PercentileCont`/`PercentileDisc` extension forms translate to an error expression via `ErrorHelper.Error_WindowFunction_PercentileCont` / `_PercentileDisc` (`WindowFunctionsMemberTranslator.cs:1019-1034`, `:1148-1163`) instead of emitting invalid SQL.
+- **`SQLiteWindowFunctionsMemberTranslator`**: `CreateWindowFunctionsMemberTranslator` override returns this class, which overrides `IsPercentileContSupported` and `IsPercentileDiscSupported` to `false` -- SQLite has no ordered-set `PERCENTILE_CONT`/`PERCENTILE_DISC` window functions (`SQLiteMemberTranslator.cs:412-421`). Base class `WindowFunctionsMemberTranslator` defaults both to `true` (`Linq/Translation/WindowFunctionsMemberTranslator.cs:27-28`); with the override, `Sql.Window.PercentileCont`/`PercentileDisc` and the `IEnumerable`/`IQueryable` `PercentileCont`/`PercentileDisc` extension forms translate to an error expression via `ErrorHelper.Error_WindowFunction_PercentileCont` / `_PercentileDisc` (`WindowFunctionsMemberTranslator.cs:1019-1034`, `:1148-1163`) instead of emitting invalid SQL.
 
 ### Hints
 
@@ -298,7 +302,7 @@ Delta 05150894e: the FTS3/FTS5 admin `*Async` methods were changed from `async T
 - `GetDataType` in `SQLiteSchemaProvider` throws `NotSupportedException` -- it is expected not to be called because type inference bypasses the base infrastructure entirely (`SQLiteSchemaProvider.cs:258-261`).
 - FTS return types (e.g. `FTS5Delete` column list construction, `SQLiteExtensions.cs:630-635`) use `DataParameter.VarChar` hardcoded for all columns -- FTS tables are always TEXT-typed but the code bypasses any provider-specific parameter binding.
 - `// TODO: V7: update applicable methods to return affected rows count instead of void/Task` (`SQLiteExtensions.cs:1`) -- bulk FTS command methods return `void`/`Task` rather than affected-row counts.
-- SQLite has no ordered-set aggregate/window functions: `SQLiteWindowFunctionsMemberTranslator` disables `IsPercentileContSupported` / `IsPercentileDiscSupported` (`SQLiteMemberTranslator.cs:394-397`), so `PercentileCont`/`PercentileDisc` calls fail at translation time with a descriptive error rather than emitting invalid SQL.
+- SQLite has no ordered-set aggregate/window functions: `SQLiteWindowFunctionsMemberTranslator` disables `IsPercentileContSupported` / `IsPercentileDiscSupported` (`SQLiteMemberTranslator.cs:412-414`), so `PercentileCont`/`PercentileDisc` calls fail at translation time with a descriptive error rather than emitting invalid SQL.
 
 ## See also
 
@@ -350,5 +354,10 @@ Read (this run -- delta sha f90c5bcfb):
 Read (this run -- delta sha 50e1a763f):
 - `ISQLiteExtensions.cs` -- Syntax-only: empty-body interface converted to semicolon-bodied declaration (`public interface ISQLiteExtensions;`). No behavioural or API change.
 - `ISQLiteSpecificTable.cs` -- Syntax-only: empty-body interface converted to semicolon-bodied declaration (`ISQLiteSpecificTable<out TSource> : ITable<TSource> where TSource : notnull;`). No behavioural or API change.
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Source/LinqToDB/Internal/DataProvider/SQLite/SQLiteSqlExpressionConvertVisitor.cs` (M) -- new `VisitBetweenPredicate` override and `LowersBetween` helper: date/timestamp BETWEEN lowered to two comparisons (Time excluded, #6410).
+- `Source/LinqToDB/Internal/DataProvider/SQLite/SQLiteSqlOptimizer.cs` (M) -- new `IsParameterDependedElement` override asks the lowered comparisons of a date BETWEEN.
+- `Source/LinqToDB/Internal/DataProvider/SQLite/Translation/SQLiteMemberTranslator.cs` (M) -- removed `TranslateDateTimeOffsetDatePart` override (base now delegates identically; base read), added `DateTimeOffset` truncation overrides returning null when an offset is carried (#1855); line citations refreshed.
 
 </details>

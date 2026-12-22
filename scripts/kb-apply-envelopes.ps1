@@ -20,9 +20,14 @@
        - a `DEFERRED-COVERAGE-CLEAR` body written as plain path lines -> `{"paths":[...]}`;
        - an `ARTIFACT` / `INDEX-PATCH` path prefixed `.claude/knowledge-base/` -> KB-relative;
        - a `COVERAGE-SUMMARY` wrapped inside an `ARTIFACT` fence -> a bare
-         `COVERAGE-SUMMARY` fence (otherwise it writes a stray file into the KB).
+         `COVERAGE-SUMMARY` fence (otherwise it writes a stray file into the KB);
+       - an `INDEX-PATCH` block holding several one-line patches -> one block per patch.
     2. Runs `kb-state.ps1 apply-fences` on it.
-    3. Collects a per-file result line { file, ok, artifacts, patches, gate }.
+    3. Compares the artifacts and patches applied with the blocks in the file: a mismatch is ok=false.
+    4. Collects a per-file result line { file, ok, artifacts, patches, gate }.
+
+  With "requireComplete" a file without its opening or closing marker is reported as `incomplete` and left alone
+  instead of repaired: its agent is probably still writing it.
 
   Applies SEQUENTIALLY by design: issues/prs/discussions INDEX-PATCH envelopes all
   target one shared `github/*-index.json`, and concurrent apply races/loses patches.
@@ -36,6 +41,9 @@
 .INPUT (JSON manifest via -ManifestFile or stdin)
   { "glob": ".build/.agents/kb-refresh-arch-*.txt" }   # required
   { "glob": "...", "deleteApplied": true }              # optional: rm each file after ok apply
+  { "glob": "...", "requireComplete": true }            # optional: skip a file that is still being written
+  { "glob": "...", "moveTo": ".build/.agents/applied" } # optional: move each file away after ok apply, so no later
+                                                        #   glob re-applies it; input of kb-verify-applied.ps1
 
 .OUTPUT (JSON)
   { "ok": <all applied cleanly>, "count": N, "results": [ {file, ok, artifacts, patches, gate, gateFailures?}, ... ] }
@@ -64,6 +72,12 @@ function Repair-Envelope([string]$t) {
     if ($t -notmatch '(?m)^=== END KB-INDEXER OUTPUT ===') { $t = $t.TrimEnd() + "`n=== END KB-INDEXER OUTPUT ===`n" }
 
     $t = [regex]::Replace($t, '(?m)^(=== (?:ARTIFACT|INDEX-PATCH|INDEX-WRITE): )\.claude/knowledge-base/', '$1')
+    $t = [regex]::Replace($t, '(?ms)^(?<open>=== INDEX-PATCH: [^\r\n]+ ===)\r?\n(?<body>.*?)^=== END INDEX-PATCH ===', {
+        param($p)
+        $rows = @($p.Groups['body'].Value -split '\r?\n' | Where-Object { $_.Trim() })
+        if ($rows.Count -lt 2 -or @($rows | Where-Object { $_ -notmatch '^\{"op":.*\}\s*$' }).Count) { return $p.Value }
+        (@($rows | ForEach-Object { "$($p.Groups['open'].Value)`n$_`n=== END INDEX-PATCH ===" }) -join "`n")
+    })
     $t = [regex]::Replace($t, '(?ms)^=== ARTIFACT: [^\r\n]+ ===\r?\n(=== COVERAGE-SUMMARY ===\r?\n.*?)\r?\n=== END ARTIFACT ===', {
         param($c) $c.Groups[1].Value.TrimEnd() + "`n=== END COVERAGE-SUMMARY ==="
     })
@@ -104,7 +118,13 @@ $allOk = $true
 foreach ($f in $files) {
     # 1. normalize envelope drift in place
     $content = [System.IO.File]::ReadAllText($f.FullName, [System.Text.UTF8Encoding]::new($false))
+    if ($m.requireComplete -and ($content -notmatch '(?m)^=== KB-INDEXER OUTPUT( v\d+)? ===' -or $content -notmatch '(?m)^=== END KB-INDEXER OUTPUT( v\d+)? ===')) {
+        $results += [pscustomobject][ordered]@{ file = $f.Name; ok = $false; incomplete = $true }
+        $allOk = $false
+        continue
+    }
     $normalized = Repair-Envelope $content
+    $expected = [regex]::Matches($normalized, '(?m)^=== (?:ARTIFACT|INDEX-PATCH): ').Count
     if ($normalized -ne $content) {
         [System.IO.File]::WriteAllText($f.FullName, $normalized, [System.Text.UTF8Encoding]::new($false))
     }
@@ -120,8 +140,13 @@ foreach ($f in $files) {
         $pat = if ($r.indexPatches) { @($r.indexPatches).Count } else { 0 }
         $entry = [ordered]@{ file = $f.Name; ok = [bool]$r.ok; artifacts = $arts; patches = $pat; gate = $gate }
         if ($gate -gt 0) { $entry.gateFailures = @($r.gateFailures) }
-        if (-not $r.ok) { $allOk = $false }
-        if ($r.ok -and $m.deleteApplied) { Remove-Item $f.FullName -Force }
+        if ($r.ok -and ($arts + $pat) -ne $expected) { $entry.ok = $false; $entry.error = "file has $expected artifact / patch blocks, $($arts + $pat) applied" }
+        if (-not $entry.ok) { $allOk = $false }
+        elseif ($m.moveTo) {
+            [void](New-Item -ItemType Directory -Force -Path $m.moveTo)
+            Move-Item -LiteralPath $f.FullName -Destination $m.moveTo -Force
+        }
+        elseif ($m.deleteApplied) { Remove-Item $f.FullName -Force }
     } catch {
         $entry = [ordered]@{ file = $f.Name; ok = $false; error = "parse failed: $($out.Substring(0, [Math]::Min(300, $out.Length)))" }
         $allOk = $false

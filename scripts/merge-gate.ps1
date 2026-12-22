@@ -20,6 +20,8 @@ Contract
 --------
   -Pr     <int>     linq2db/linq2db PR number
   -NoCi             don't judge CI (pre-merge only)
+  -BodyFile <path>  the commit message the merge will pass with `gh pr merge --body-file <path>`; checked for
+                    closing keywords instead of the branch's commit messages (pre-merge only)
   -Post             the PR must be merged; checks milestone and baselines only
   -Audit            the PR must be merged; checks every rule with the reviews and dismissals made
                     before the merge, and the milestone of the version master had then
@@ -40,7 +42,10 @@ Output: one JSON object on stdout.
     "missing": [ { "code": "milestone", "message": "..." } ],
     "recommendations": [ "..." ] }
 
-`missing[].code`: draft | milestone | ci | changes-requested | approval | approval-engine | baselines | not-merged.
+`missing[].code`: draft | milestone | closing-keyword | ci | changes-requested | approval | approval-engine | baselines |
+not-merged.
+`closing-keyword`: a squash merge copies the branch's commit messages to master, so a `Fixes #<n>` left in one closes
+the issue although the PR body doesn't. Only open issues count. (#5901 closed #5787 this way.)
 An approval counts when it was made on a commit whose own shipped-code patch (measured from its
 merge base with master, comment-only and blank lines ignored) equals the head's: a sync from master
 or a test/doc change keeps it, also after GitHub dismissed it on the push.
@@ -52,6 +57,7 @@ param(
     [switch] $NoCi,
     [switch] $Post,
     [switch] $Audit,
+    [string] $BodyFile,
     [string] $Repo
 )
 
@@ -60,6 +66,8 @@ $global:ScriptBaseName = 'merge-gate'
 . "$PSScriptRoot/_shared.ps1"
 
 if ($Post -and $Audit) { Exit-WithError 'pass -Post or -Audit, not both' -Code 2 }
+if ($BodyFile -and ($Post -or $Audit)) { Exit-WithError '-BodyFile is for the check before the merge' -Code 2 }
+if ($BodyFile -and -not (Test-Path -LiteralPath $BodyFile -PathType Leaf)) { Exit-WithError "-BodyFile not found: $BodyFile" -Code 2 }
 
 $Owner       = 'linq2db'
 $Name        = 'linq2db'
@@ -108,6 +116,7 @@ query($owner: String!, $name: String!, $n: Int!) {
     pullRequest(number: $n) {
       number title url state isDraft mergedAt headRefOid baseRefName
       author { login } mergedBy { login } milestone { title } mergeCommit { oid }
+      closingIssuesReferences(first: 50) { nodes { number repository { nameWithOwner } } }
       reviews(first: 100) { nodes { id state submittedAt author { login } commit { oid } } }
       timelineItems(first: 100, itemTypes: [REVIEW_DISMISSED_EVENT]) {
         nodes { ... on ReviewDismissedEvent { createdAt previousReviewState review { id } } }
@@ -149,6 +158,38 @@ $milestone = if ($view.milestone) { [string]$view.milestone.title } else { $null
 if ($milestone -ne $nextMilestone) {
     $now = if ($milestone) { "is on '$milestone'" } else { 'has no milestone' }
     Add-Missing 'milestone' "PR $now; a merge belongs to the next release '$nextMilestone'"
+}
+
+#endregion
+
+#region closing keywords
+
+if ($mode -eq 'pre') {
+    # closingIssuesReferences holds what the PR body closes (or a manual link), never a commit message's keyword.
+    $closedByPr = @($view.closingIssuesReferences.nodes | Where-Object { $_.repository.nameWithOwner -eq $MainRepo } | ForEach-Object { [long]$_.number })
+    $messages = if ($BodyFile) {
+        [pscustomobject]@{ source = '-BodyFile'; text = [string](Get-Content -LiteralPath $BodyFile -Raw) }
+    } else {
+        # GitHub leaves merge commits out of the squash message.
+        (Read-Gh @('api', "repos/$MainRepo/pulls/$Pr/commits?per_page=100", '--paginate', '--jq',
+            '.[] | select((.parents | length) < 2) | {source: .sha[0:9], text: .commit.message} | tojson')) -split "`r?`n" |
+            Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }
+    }
+    $closingRegex = '(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:linq2db/linq2db#|https://github\.com/linq2db/linq2db/issues/|GH-|#)(\d+)\b'
+    $leftovers = @(foreach ($m in @($messages)) {
+        foreach ($k in [regex]::Matches($m.text, $closingRegex)) { [pscustomobject]@{ issue = [long]$k.Groups[1].Value; source = $m.source; keyword = $k.Value } }
+    })
+    foreach ($g in @($leftovers | Where-Object { $_.issue -notin $closedByPr } | Group-Object issue)) {
+        $i = Invoke-GhRead -Json -ArgumentList @('api', "repos/$MainRepo/issues/$($g.Name)")
+        if (-not $i.ok) {
+            if ($i.error -match 'HTTP 404') { continue }
+            Exit-WithError "reading issue #$($g.Name) failed: $($i.error)" -Code 2
+        }
+        if ($i.data.state -ne 'open' -or $i.data.pull_request) { continue }
+        $where = @($g.Group | ForEach-Object { "'$($_.keyword)' in $($_.source)" } | Select-Object -Unique) -join ', '
+        Add-Missing 'closing-keyword' ("the merge would close #$($g.Name), which the PR body doesn't close: $where. Merge with a message " +
+            "without that keyword (gh pr merge --body-file <path>, checked here with -BodyFile <path>), or add the keyword to the PR body")
+    }
 }
 
 #endregion

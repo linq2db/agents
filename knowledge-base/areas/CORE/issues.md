@@ -3,8 +3,8 @@ area: CORE
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: medium
-last_verified: 2026-12-07
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # CORE -- GitHub themes
@@ -53,18 +53,15 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 ## Singletons (below theme threshold)
 
 - #6487 (build TPH descriptor graphs without ambient state, plus an explicit hierarchy-type resolver for descriptor callbacks, open). #6489 (recursive CTE nullability walk is ~N^M when columns reference each other across many recursive branches, open). #6549 (a predicate `[Sql.Extension]` over an aggregate is placed inside the GROUP BY subquery, open). #6571 (`dotnet pack` on Linux fails because Directory.Build.props references `Nuget/icon.png` while the folder is `NuGet`, open; the only earlier packaging change in the index is SourceLink, #1256, merged 2018-08-05).
-- #6299 (explicit query batch API over QueryBatch: CreateQueryBatch, AddRequest, AddStreamRequest; open draft, part of #1404 and stacked on #6111 per its summary).
+- #6299 (explicit query batch API over QueryBatch: CreateQueryBatch, AddRequest, AddStreamRequest; merged 2026-12-15, part of #1404 per its summary, which closed 2026-12-15). It builds on #6111 (QueryBatch: several reads as one command, merged 2026-12-07).
 
 ## Stats
-
-Index-derived for area CORE (CORE tag in `github/issues-index.json` and `github/prs-index.json`, as of this run):
-
-- Open issues: 11 (#6340, #6352, #6353, #6387, #6395, #6414, #6416, #6487, #6489, #6549, #6571)
-- Closed issues: 3 (#1432, #1555, #3644)
-- Open PRs: 2 (#3798, #6299)
-- Total PRs: 78 (65 merged, 11 closed unmerged, 2 open)
+- Open issues: 11 (index-derived: area CORE tag)
+- Closed issues: 3
+- Open PRs: 1 (#3798 draft)
+- Total PRs: 78 (66 merged, 11 closed unmerged, 1 open)
 - Discussions: 0
-- Last fetched: 2026-12-06
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
@@ -73,4 +70,6 @@ Index-derived for area CORE (CORE tag in `github/issues-index.json` and `github/
 - Fetched items reviewed for CORE membership: the 74 entries of `.build/.agents/r1207-newly-tagged-CORE.txt`. 43 are cited in themes, #5493 was already cited, and 30 routine fixes are counted in Stats only.
 - Discussions were not re-read in this run; the count of 0 is carried from the previous file.
 - Themes extracted: 17 (6 open, 11 resolved), plus one singleton group.
+- Refresh 2026-12-18 (window from 2026-12-06): Corrected #6299 (merged 2026-12-15), #1404 (closed 2026-12-15), #6111 (merged 2026-12-07). Stats open PR count not touched, helper computes it.
+
 </details>

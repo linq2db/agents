@@ -3,8 +3,8 @@ area: EXAMPLES
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: medium
-last_verified: 2026-11-11
-last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # EXAMPLES -- GitHub themes
@@ -27,12 +27,12 @@ last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
 - [Relation between different types of mapping](https://github.com/linq2db/linq2db/discussions/5554) -- [Q&A] SetConverter versus MappingSchema conversions, adjacent to the UtcDateTime mapping sample (open)
 
 ## Stats
-- Open issues: 3
-- Closed issues: 11
-- Open PRs: 2
-- Total PRs: 14
-- Discussions: 4
-- Last fetched: 2026-11-11
+- Open issues: 0 (index-derived: area EXAMPLES tag)
+- Closed issues: 1
+- Open PRs: 0
+- Total PRs: 6 (5 merged, 1 closed unmerged, 0 open)
+- Discussions: 0
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
@@ -42,4 +42,6 @@ last_verified_sha: f90c5bcfb86d88db436a6494f0640c4c43dd691f
 - Themes extracted: 9 (2 open, 7 resolved)
 - Excluded as other-area: #5966, #6055, #5169 (remote-library defects, REMOTE-CLIENT / PROV-CLICKHOUSE / GLOBAL); #6010, #5603 (remote test infra); #6178 (TESTS-WASM); #6295 kept only as a note above
 - Excluded as generic keyword hits: #201 (2015 wiki demo code), #5797 (DateTimeOffset, not the DateTime sample), #6059 (SqlQueryDependent cache), and doc or Q&A items whose only match is "example" or "sample" (e.g. #43, #1836, #2263)
+- Refresh 2026-12-18 (window from 2026-12-06): No new items in themein; no stated state in the file body changed. #5169 (cited in the Coverage block as an excluded other-area item) is now closed 2026-12-07 per themeref; it is not in any theme, so no theme moved.
+
 </details>

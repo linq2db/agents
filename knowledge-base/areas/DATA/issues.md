@@ -3,8 +3,8 @@ area: DATA
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: medium
-last_verified: 2026-12-07
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # DATA -- GitHub themes
@@ -13,6 +13,7 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 
 - **BulkCopy timeout and options configuration** -- Where BulkCopy settings are configured and whether they take effect. Live items: #4660 (open, BulkCopyOptions cannot be set once for the whole context) and #6001 (open, BulkCopy timeout falls back to the driver default instead of the documented infinite timeout). Closed items with the same shape: #4341 (closed, UseBulkCopyTimeout helpers do not touch options), #418 (closed 2020-07-30, BulkCopy should honour the connection CommandTimeout, fixed by PR #2383 merged 2020-07-30), #5829 (closed 2026-09-02, MaxParametersForBatch can only lower the limit), and CommandTimeout property changes: PR #1356 (merged 2018-10-25, synchronizes CommandTimeout properties, fixes #1354) and PR #1670 (merged 2019-04-13, changes the behaviour of CommandTimeout properties, fixes #1668). The theme stays open while #4660 and #6001 are open.
 - **Concurrent use and thread safety of DataConnection** -- Races and misuse of one DataConnection or DataContext across threads or overlapping calls. Live item: PR #4420 (open, draft) adds a concurrency check that throws when a DataConnection is used on multiple threads or in overlapping calls. Resolved neighbours: #1398 (concurrent Merge gives incorrect data, closed 2018-11-17), PR #2945 (merged 2021-04-17, improves thread-safety by publishing references atomically), PR #4426 (merged 2024-02-17, rare NRE in tracing caused by race conditions). Open because PR #4420 is open.
+- **Single open PRs (no theme yet)** -- #6625 (open, fixes #6569) moves the RetryPolicyBase per-execution state into each execution: today a policy instance passed to UseRetryPolicy is shared by every connection made from those options, so executions on other connections reset a retry loop in progress. #6624 (open, fixes #6570) reads DefaultConfiguration, DefaultDataProvider and the DataProviders list from DefaultSettings in the DataConnection static constructor, which runs before a settings object assigned later in code is visible on .NET, so only its connection strings were registered.
 
 ## Resolved themes
 
@@ -40,17 +41,18 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - [Still necessary to have two SetConverter](https://github.com/linq2db/linq2db/discussions/5165) -- [Q&A] C# type vs DataParameter converter redundancy.
 
 ## Stats
-
-- Open issues: 2 (#4660, #6001) -- index-derived
-- Closed issues: 75 -- index-derived
-- Open PRs: 3 (#3354 COALESCE to ISNULL optimization, draft; #4420 concurrency check, draft; #6556 charset-aware generated identifiers, draft) -- index-derived
-- Total PRs: 163 (143 merged, 17 closed unmerged, 3 open) -- index-derived
-- Discussions: 9 (1 open: #4421) -- DATA-tagged count re-checked against the discussions index; open/closed split carried from the previous run
-- Last fetched: 2026-12-06
+- Open issues: 2 (index-derived: area DATA tag)
+- Closed issues: 75
+- Open PRs: 5 (#3354 draft, #4420 draft, #6556 draft, #6624, #6625)
+- Total PRs: 165 (143 merged, 17 closed unmerged, 5 open)
+- Discussions: 9
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
 - Index entries scanned: 249 (77 issues + 163 PRs + 9 discussions), all DATA-tagged
 - Themes extracted: 13 (2 open, 11 resolved)
 - Newly tagged PRs cited: 47 of 80 (the remaining 33 are counted in Stats only)
+- Refresh 2026-12-18 (window from 2026-12-06): Added open delta items #6624 (default settings read timing) and #6625 (retry state per execution) as single open PRs under Open themes; no state changes to existing citations.
+
 </details>

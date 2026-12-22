@@ -3,8 +3,8 @@ area: PROV-MYSQL
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 11/11
 coverage_tier_2: 22/22
 ---
@@ -78,7 +78,7 @@ SqlProviderFlags per version (MySqlDataProvider.cs:36--72):
 
 Optimizer selection (delta 05150894e, MySqlDataProvider.cs:74--76): the constructor now assigns `_sqlOptimizer` as MariaDBSqlOptimizer when version == MySqlVersion.MariaDB10, otherwise MySqlSqlOptimizer (previously always MySqlSqlOptimizer). See SQL optimizer subsystem.
 
-Multi-statement flags (delta f90c5bcfb, MySqlDataProvider.cs:68--71): IsMultiStatementBatchSupported = true, IsMultipleResultSetsSupported = true, MaxCombinedCommandLength = 1_000_000. CreateDmlService returns MySqlDmlService (see DML service subsystem).
+Multi-statement flags (MySqlDataProvider.cs:66--73): IsMultiStatementBatchSupported = true, IsMultiStatementBatchConnectionDependent = (provider == MySqlProvider.MySqlData) (MySqlDataProvider.cs:70), IsMultipleResultSetsSupported = true, MaxCombinedCommandLength = 1_000_000. The connection-dependent flag is true only for MySql.Data: it combines only with the UseCombinedCommands option, and that remedy cannot reach a QueryBatch, which combines without it; MySqlConnector runs combined commands as a DbBatch (flag declared at SqlProviderFlags.cs:815). CreateDmlService returns MySqlDmlService (see DML service subsystem).
 
 CreateSqlBuilder dispatches on Version:
 ```
@@ -119,6 +119,7 @@ BasicSqlBuilder<MySqlOptions>
 ```
 
 All three share MySqlSqlBuilder (Source/LinqToDB/Internal/DataProvider/MySql/MySqlSqlBuilder.cs). Key behaviors in the base:
+- BuildInsertQuery (MySqlSqlBuilder.cs:262): for INSERT ... SELECT the select-part steps now end with BuildSetOperators(statement, Indent, AliasMode) (MySqlSqlBuilder.cs:281), so UNION / INTERSECT / EXCEPT branches of the source query are emitted instead of dropped.
 
 **ConcatStyle**: set to ConcatBuildStyle.Function (MySqlSqlBuilder.cs:33). This routes string.Concat expressions through the SqlConcatExpression function path introduced in PR #5504, rather than the older binary-+ flattening.
 
@@ -237,7 +238,9 @@ MySqlMemberTranslator (Source/LinqToDB/Internal/DataProvider/MySql/Translation/M
   - TranslateUtcNow -- emits UTC_TIMESTAMP() returning DateTime (MySqlMemberTranslator.cs:235--240). Maps DateTime.UtcNow.
   - TranslateZonedUtcNow -- emits UTC_TIMESTAMP() returning the caller-supplied dbDataType (MySqlMemberTranslator.cs:242--246). Maps DateTimeOffset.UtcNow.
 
-  **DateTime.Date truncation** (PR #5517): TranslateDateTimeTruncationToDate emits Date(expr), preserving the column original DbDataType (MySqlMemberTranslator.cs:216--221). This fixes incorrect truncation-cast behavior where the column DbType was erroneously carried into the cast result.
+  **DateTime.Date truncation** (PR #5517): TranslateDateTimeTruncationToDate emits Date(expr), preserving the column original DbDataType (MySqlMemberTranslator.cs:211--216). This fixes incorrect truncation-cast behavior where the column DbType was erroneously carried into the cast result.
+
+  **DateTimeOffset members**: the TranslateDateTimeOffsetDatePart override is removed -- DateFunctionsTranslatorBase now delegates it to TranslateDateTimeDatePart (DateFunctionsTranslatorBase.cs:2871), the same translation MySQL had overridden it with. TranslateDateTimeOffsetTruncationToDate is now overridden (MySqlMemberTranslator.cs:228): the same Date(expr) function typed as DateTime, because the frame is the identity on MySQL so the operand is still a DateTimeOffset and a result typed that way would be read back through local time. CanReadMixedStorage(forShift, outsideValue) returns !outsideValue (MySqlMemberTranslator.cs:222): no MySQL type keeps an offset so a column of either kind reads the same, but a value sent to the server loses its offset and its components would not match .NET.
 
 - MySqlStringMemberTranslator: String.Join -> GROUP_CONCAT(value SEPARATOR sep ORDER BY ... ) with ORDER BY, DISTINCT, and null/empty string handling (PR #5504: withoutSeparator path corrected -- uses HasSequenceIndex(0) and supplies factory.Value(valueType, string.Empty) as separator; SEPARATOR clause built via factory.Fragment). **NULLS ordering emulation in ORDER BY**: since MySQL/MariaDB sort NULL as smallest, GROUP_CONCAT ... ORDER BY uses sentinel boolean sort keys to emulate NULLS LAST / NULLS FIRST when the requested position does not match the natural order: (expr IS NULL) for NULLS LAST (null=1 sorts last), (expr IS NOT NULL) for NULLS FIRST (null=0 sorts first). Uses QueryHelper.MatchesNaturalNullsPosition to skip the sentinel when the natural order already satisfies the request (MySqlMemberTranslator.cs:322--328); the natural-order check now reads translationContext.ProviderFlags.DefaultNullsOrdering directly (delta -- was previously the hardcoded literal NullsDefaultOrdering.Smallest, same value today but no longer duplicated). TranslateTrimStart/TranslateTrimEnd return null when trimChars != null -- MySQL 5.7 has no regex replace and TRIM(LEADING ... FROM ...) is substring-not-charset semantics (PR #5515); MySql80MemberTranslator (below) overrides this via REGEXP_REPLACE.
 - GuidMemberTranslator: Guid.ToString() -> LOWER(CAST(guid AS CHAR(36))).
@@ -469,5 +472,10 @@ Read (this run -- delta):
 - DataProvider/MySql/IMySqlSpecificQueryable.cs (M): `IMySqlSpecificQueryable<out TSource> : IQueryable<TSource>` now body-less. No API change.
 - DataProvider/MySql/IMySqlSpecificTable.cs (M): `IMySqlSpecificTable<out TSource> : ITable<TSource> where TSource : notnull` now body-less. No API change.
 - Internal/DataProvider/MySql/MySqlSqlOptimizer.cs (M): comment-only change in CorrectMySqlUpdate -- the referenced regression test name changed from UpdateIssue319Regression to UpdateWithCountSubqueryAndLazyValue. No logic change.
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Source/LinqToDB/Internal/DataProvider/MySql/MySqlDataProvider.cs` (M) -- read diff in full: IsMultiStatementBatchConnectionDependent set for MySql.Data only
+- `Source/LinqToDB/Internal/DataProvider/MySql/MySqlSqlBuilder.cs` (M) -- read diff in full: BuildInsertQuery calls BuildSetOperators after query extensions
+- `Source/LinqToDB/Internal/DataProvider/MySql/Translation/MySqlMemberTranslator.cs` (M) -- read diff in full: removed TranslateDateTimeOffsetDatePart override (base delegates); added CanReadMixedStorage and TranslateDateTimeOffsetTruncationToDate
 
 </details>

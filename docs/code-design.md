@@ -28,6 +28,10 @@ This applies most strongly to APIs that have been public since v1.0 / older majo
 
 **…nor does it unfreeze dispatch.** A `public virtual` member kept `[Obsolete]` for compatibility must still be called on every path it governed in the shipped version, or be removed outright. Keeping the signature while a new path bypasses it turns the compile error an override would have hit into a silent behaviour change: an override that validated or authorized now applies to some callers only. This is about members user code calls or overrides. A remote-transport wire member (a hub method, a service-contract operation) is not kept `[Obsolete]` at all: its only caller is a same-version peer, so it is removed (see **Remote client and server are always the same version**). (#6014: the `LinqToDBHub.*Async` virtuals were first restored as `[Obsolete]` and then removed for that reason.)
 
+### Generated SQL changes only when it gets better
+
+A refactoring or a performance fix that leaves a query's rows alone may change its SQL text only when the new text is better: shorter, simpler or faster. Fix a longer or merely different form back to the old text instead of accepting it with a new pin, and compare old and new text for every changed shape. A longer form that avoids repeated work counts as better. (#6343: Access computes `MIN(x)` once in a subquery instead of twice.)
+
 ### Shipped packages don't pin vulnerable transitive dependencies
 
 A package that *declares* its dependencies gets no direct `PackageReference` added only to lift a vulnerable transitive one — that becomes a new dependency of the package, and consumers who need the fix pin it themselves. Pin where the dependency ships *inside* the artifact (`linq2db.cli`, the T4 packages, the `.lpx`) — the consumer cannot pin there — and freely in test and example projects. An advisory whose patched version is not on nuget.org yet gets a `NuGetAuditSuppress` in `Directory.Packages.props`. The older `Newtonsoft.Json` / `System.Text.Json` "transitive vulnerable packages" pins in `Source/LinqToDB.Remote.*` predate this rule. (#6043.)
@@ -187,6 +191,10 @@ When a provider cannot honour an API's documented contract, make the API **throw
 
 Prefer the **broad** throw over the narrow one: on #5643 `UpdateOptimisticWithRefresh`, a no-rowcount `SELECT` fallback mutated the entity yet returned the documented `0`-means-concurrency-failure sentinel, and the verify-by-written-columns fallback was itself unreliable (async ClickHouse mutations read pre-apply). The resolution was to throw `LinqToDBException` — *before* executing any `UPDATE` — whenever the provider supports neither `OUTPUT`/`RETURNING` nor a reliable affected-rows count, deleting the whole best-effort path. Maintainer: *"such databases too broken to use concurrency api — we shouldn't try to do best-effort when it is not guaranteed."*
 
+### Refuse a query whose rows can't be guaranteed
+
+When the engine can't guarantee a query's result, throw instead of returning wrong or duplicate rows, also in a minor release and also when the query happened to work before. *Behavior is part of the public-API contract* protects correct results, not rows the engine can't vouch for. Shapes that are provably correct must keep working: list them, measure them on master, and exempt them. (#6581: `Distinct()` over a value computed on the client is refused, except when the row already holds every column the value reads, or when a nested `Distinct()` ends in a list.)
+
 ### A CLR type in a user-facing message is spelled as C# writes it
 
 Format a `Type` in an exception message with `type.DisplayName(fullName: false)` (`Internal/Extensions/SharedTypeExtensions.cs`), which gives `DateTime?`, `decimal?` and `List<int>`. `Type.ToString()` and a `{0}` placeholder over a `Type` give `` System.Nullable`1[System.DateTime] ``, and `Type.Name` gives `` Nullable`1 `` / `` Row`1 ``: none is what the caller wrote (#5708 round 6: `Error_NoDynamicColumnsStore` used `Type.Name`). Test the message with a nullable or generic type, since a plain class (`Uri`) hides the difference. (#5708 round 5: `Error_PivotCellType` over `Get<DateTime?>`.)
@@ -285,6 +293,12 @@ Then rebuild the parent node. Reviewer consequence: flag any assignment to a `Sq
 ### Convert-visitor overrides run per node — no allocation on the no-op path
 
 A `Convert*` / `Visit*` override in a provider's `SqlExpressionConvertVisitor` runs for every node of its type in every query, and almost every call is a no-op. Decide whether the rewrite applies with an allocation-free pass over the node's existing children. Allocate arrays or lists, or rebuild the node, only once the rewrite is known to apply. Collecting the children into a fresh array before deciding is a per-node cost on every query. (#5978: `ConvertSqlCaseExpression` copied every CASE's results into an array before checking for the one shape it rewrites.)
+
+### The BCL visitor rejects an operand whose type changed
+
+`ExpressionVisitor.VisitUnary` and `VisitBinary` validate the node they rebuild. When the visited operand has another type, they can throw `InvalidOperationException`: *"Rewriting child expression from type … is not allowed"* or *"Rewritten expression calls operator method …"*. `node.Update(...)` has no such check and resolves the conversion again, so an override that retypes an operand on purpose returns `node.Update(visitedOperand)` instead of calling `base`. `Expression.Lambda`, `New` and `Bind` validate types as well.
+
+So a query whose rewritten operand has another type may never have worked. Run it on master before calling it a regression. (#6268: a critic and the session both read `(int)Sql.Property<object>(x, "Usd")` over a `decimal` member as a plain numeric cast on master. It threw there.)
 
 ### A rewrite the projection finalizer can re-enter must recognise its own output
 

@@ -245,7 +245,7 @@ Patterns are wildcard-friendly (`Internal.*`, `*.Internal.*`, `Foo.Bar.IBaz`). T
 ## FSharp.Core
 
 - **Release notes URL:** https://github.com/dotnet/fsharp/releases
-- **Update rule:** Same cleanup pattern as `Microsoft.AspNetCore.OData` — historical TFM split (net462 / net8+) is dead post-TFM-migration. Collapse to a single unconditional entry. Pinned at the latest 10.x line for net8+. If a downstream project actually requires the older line, the build will fail and the conditional entry can be re-added with documentation explaining why.
+- **Update rule:** Two rows split by TFM, don't collapse them: net11.0 takes the 11.x line because it cannot go below `linq2db.FSharp`'s net11 floor (`$(FSharpCoreForNuget)`), everything else takes the latest 10.x. `FSharp.Compiler.Service` pins FSharp.Core exactly, so each of its rows moves together with the FSharp.Core row of the same condition: [`release-deps`](../../skills/release-deps/SKILL.md).
 - **Last verified:** 2026-05-15 on release 6.3.0
 
 ## NodaTime

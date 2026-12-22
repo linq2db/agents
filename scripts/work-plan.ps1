@@ -709,7 +709,8 @@ function Invoke-Validate {
         $sweepRecs = @($sweepRecs | Where-Object { $_ -match 'test-diff-sweep' })
         if ($sweepCats.Count -gt 0 -and $sweepRecs.Count -gt 0) {
             $last    = $sweepRecs[$sweepRecs.Count - 1]
-            $p11Text = (@((Get-Block -Blocks $blocks -Id 'P11').lines) -join "`n")
+            $p11Dated = Get-Block -Blocks $blocks -Id 'P11'
+            $p11Text = if ($null -ne $p11Dated) { @($p11Dated.lines) -join "`n" } else { '' }
             # "- A-7 …" and "- (A-7) …" both label a record (#5922 round 3: the parenthesised form never matched)
             $aDate   = if ($last -match '^\s*-\s+\(?(A-\d+)\b' -and $p11Text -match "(?m)^-\s+(?:\*\*)?$($Matches[1])\s*\((\d{4}-\d{2}-\d{2})") { $Matches[1] } else { $null }
             if ($null -ne $aDate -and $aDate -ge '2026-11-16') {
@@ -852,6 +853,18 @@ function Invoke-Validate {
             if (-not $trigger) { continue }
 
             $missing = @()
+            # Naming P7 is not re-walking it: #6145's A-6 named it and added no row, and four regressions sat in the
+            # consumers nobody listed. A row the entry brought in carries its "(A-n)" tag.
+            $namesP7 = @([regex]::Matches($e.text, '(?i)re-derives:[^\n]*') | Where-Object { $_.Value -match '\bP7\b' }).Count -gt 0
+            if ($namesP7 -and $e.text -notmatch '(?i)\bP7\s*:\s*(none|searched|no row)\b') {
+                $p7Block = Get-Block -Blocks $blocks -Id 'P7'
+                $p7Own   = @(if ($null -ne $p7Block) { $p7Block.lines | Where-Object { $_ -match "\($([regex]::Escape($e.id))\b" } })
+                if ($p7Own.Count -eq 0) {
+                    $msg = "P11 : $($e.id) names P7 on its re-derives: line but P7 has no row tagged ($($e.id)) -- add the rows, or write 'P7: none - <searched>' in the entry"
+                    if (& $isError $e $trigger '2026-12-21') { $errors += $msg } else { $warnings += $msg }
+                }
+            }
+
             # any occurrence counts: prose in the entry may mention the token before the real line (#6162 A-5)
             $reDerives = [regex]::Matches($e.text, '(?i)re-derives:[^\n]*') | Where-Object { $_.Value -match '\b(P4|P7|U-\d+|R-\d+)\b' }
             if (-not $reDerives) { $missing += 'a P4/P7 row in its re-derives: line' }
@@ -1234,7 +1247,7 @@ function Invoke-Validate {
                 }
             })
             if ($unrecorded.Count -gt 0) {
-                $msg = "P11 : $($unrecorded.Count) merge commit(s) on the branch are named in no amendment ($($unrecorded -join ', ')) -- record each in an A-n: re-read what the merge changed in files P7 names, and re-check the state of every [ActiveIssue] issue the branch gates on"
+                $msg = "P11 : $($unrecorded.Count) merge commit(s) on the branch are named in no amendment ($($unrecorded -join ', ')) -- record each in an A-n: re-read what the merge changed in files P7 names, re-check the state of every [ActiveIssue] issue the branch gates on, and drop the [ActiveIssue] gates the merge added for defects the branch fixes"
                 if ($Done) { $errors += $msg } else { $warnings += $msg }
             }
         }
@@ -1605,8 +1618,9 @@ function Invoke-GapReport {
         # `CAST(x AS NVarChar(Max))`, #6194); a row the pattern still misses is reported, not dropped (#6061: two such
         # rows vanished from the aggregate without a word).
         if ($t -notmatch '^-\s+\*\*([A-Za-z0-9_-]+)\*\*(?:\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?\s*[-—]+\s*(.+)$') {
-            # Looser than the ID class above, so an ID shape it rejects is reported, not dropped (#5942: `NOTE-EF_MYSQL`).
-            if ($lines[$i] -match '^-\s+\*\*[^*\s]+\*\*') { $unparsed += $t }
+            # Looser than the ID class above, so an ID shape it rejects is reported, not dropped (#5942: `NOTE-EF_MYSQL`;
+            # #6277 round 6: IDs with a space, `**igor-tkachev MIN004**`, slipped past a no-space fallback too).
+            if ($lines[$i] -match '^-\s+\*\*[^*]+\*\*') { $unparsed += $t }
             continue
         }
         $id   = $Matches[1]
@@ -1793,3 +1807,6 @@ switch ($Action) {
     'gap-report' { Invoke-GapReport  -PlanKey $planKey }
     'section'    { Invoke-Section    -PlanKey $planKey }
 }
+
+# without it a caller's $LASTEXITCODE keeps its previous value, or stays $null, after a success
+exit 0

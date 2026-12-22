@@ -164,6 +164,10 @@ Review comments: lead with `**<Severity> · <ID>**`, state the finding, state th
 
 A comment, review, run or job id in a link (`#issuecomment-<id>`, `/actions/runs/<id>`, `/job/<id>`) must come from a fetch made in this session — e.g. `gh api repos/linq2db/linq2db/issues/<n>/comments --jq '.[] | [.user.login, .html_url] | @tsv'`. An invented id renders as a working link that lands on the issue top or a 404, and nothing in the drafting flow flags it. (#6026: the first body draft linked `#issuecomment-2367346010` for SicJG's #4718 comment; the real id, fetched before posting, was `3026932862`.)
 
+### Link a failed Actions run by its attempt
+
+Cite a failure as `/actions/runs/<id>/attempts/<n>`. A plain `/actions/runs/<id>` link shows the latest attempt, so after a successful re-run it opens a green run and contradicts the text around it. Take `<n>` from `gh api repos/linq2db/linq2db/actions/runs/<id> --jq .run_attempt` and check that the failure is in that attempt. (#6708: the body cited a HANA failure from attempt 1, and the link opened the green attempt 2.)
+
 ### Code references in GitHub content are commit-pinned permalinks
 
 A type, member or file named in an issue / PR / review comment links to `https://github.com/<owner>/<repo>/blob/<full-sha>/<path>#L<a>-L<b>`. Never use a bare name, a branch URL or a local path, because a branch link drifts. Take the sha from a fetch: `gh pr view <n> --json headRefOid` for a PR's files; for a local checkout, a commit that `git merge-base --is-ancestor <sha> origin/master` confirms is pushed. Take line numbers from that sha's content: a raw fetch (`gh api -H "Accept: application/vnd.github.raw" "repos/<o>/<r>/contents/<path>?ref=<sha>"`) or a new file's hunk offsets, never from another ref's working tree. (dotnet/efcore#39437 review draft, 2026-11-03: *"type/code references being links to corresponding files (use commit hash links to avoid drift)"*.)

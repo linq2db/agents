@@ -152,8 +152,11 @@ Contract
   -Base  <ref>     default 'origin/master'; diffed as `<Base>...` (merge base), committed changes only
   -Ref   <ref>     sweep `<Base>...<Ref>` instead of the checkout's HEAD (a PR head, a pushed branch)
   -Path  <path>    default 'Tests/'
-  -IncludeWorkingTree  also sweep uncommitted changes (`git diff <Base>` instead of `<Base>...`) and untracked
-                       files under -Path, every line counted as added; not with -Ref
+  -IncludeWorkingTree  also sweep uncommitted changes (`git diff <merge base of Base and HEAD>`) and untracked
+                       files under -Path, every line counted as added; not with -Ref, and refused while a merge is
+                       uncommitted (commit it, then -Ref HEAD). Without it (and without -Ref) the
+                       uncommitted files that were left out are listed in `uncommittedNotSwept`: an empty result then says
+                       nothing about them
   -OutFile <path>  write the JSON there and print one line { ok, outFile, bytes }, as style-sweep.ps1 does
   -Summary         print one line of hit counts instead, every category with zeros included: `chains 0, nestedChains 1, ...`.
                    Paste it into a work plan amendment's `conventions:` line, which needs them all; not with -OutFile
@@ -172,7 +175,7 @@ A fluent chain rooted at a lambda's own parameter goes to `chains`, at any depth
 a `Sql.Ext` / `Sql.Window` / options builder. Chain-split leaves it on the call's line, so split it by hand.
 (#6512 NIT001; #6527 NIT001, where four such options chains were filed as `nestedChains` and never read.)
 
-Output: one JSON document — { base, path, chains: [{file, line, text}], nestedChains: [...],
+Output: one JSON document — { base, path, uncommittedNotSwept: [file] (not a category), chains: [{file, line, text}], nestedChains: [...],
 narrowedSets: [{file, line, attribute, lineAbove, hasReason}], narrowedWithoutReason: [the narrowedSets entries whose
 lineAbove is not a comment; a single-provider translator test is exempt, so read them], issueCitedExclusions: [the narrowedSets
 entries whose reason cites an issue number: an excluded provider that returns a wrong result is gated with
@@ -214,7 +217,25 @@ if ($Summary -and $OutFile) {
 	Exit-WithError '-Summary and -OutFile are exclusive' -NextAction 'drop one: -Summary prints the hit counts, -OutFile saves the hits'
 }
 
-$range = if ($Ref) { "$Base...$Ref" } elseif ($IncludeWorkingTree) { $Base } else { "$Base..." }
+$range = if ($Ref) { "$Base...$Ref" } else { "$Base..." }
+
+# a diff against the tip of $Base would report what $Base gained since the branch point (#6711)
+if ($IncludeWorkingTree) {
+	# HEAD is still the pre-merge commit during a merge, so the merge base is the old branch point and every line
+	# the merge brings in would be reported as the branch's own (#6151)
+	$null = git -C $Repo rev-parse -q --verify MERGE_HEAD
+
+	if ($LASTEXITCODE -eq 0) {
+		Exit-WithError "a merge is in progress in $Repo, so -IncludeWorkingTree would report the merged branch's lines as this branch's" -NextAction 'commit the merge, then sweep with -Ref HEAD'
+	}
+
+	$range = git -C $Repo merge-base $Base HEAD
+
+	if ($LASTEXITCODE -ne 0) {
+		Exit-WithError "git merge-base $Base HEAD failed in $Repo" -NextAction "fetch $Base, or pass -Base <ref> that exists in the repo"
+	}
+}
+
 $diff  = git -C $Repo diff --histogram -U3 $range -- $Path
 
 if ($LASTEXITCODE -ne 0) {
@@ -940,11 +961,18 @@ $issueFixtures = @($issueFixtures | Where-Object { $_ -match '(^|/)Issue\d+\w*Te
 # check 24: report a TestBase-less fixture only when the same file's added lines build their own connection
 $dbLessFixtures = @($fixtureNoBase.Values | Where-Object { $buildsConn.ContainsKey($_.file) } | Sort-Object file)
 
+# a clean result over committed changes only reads as a pass for tests that are not committed yet
+$notSwept = @()
+if (-not $Ref -and -not $IncludeWorkingTree) {
+	$notSwept = @(@(git -C $Repo diff --name-only HEAD -- $Path) + @(git -C $Repo ls-files --others --exclude-standard -- $Path) | Where-Object { $_ -match '\.(cs|vb|fs)$' } | Sort-Object -Unique)
+}
+
 # work-plan.ps1 reads the category list by regex from the ordered hashtable below and the ConvertTo-Json that
 # closes it: keep that shape, and don't quote the shape in a comment above it.
 $json = [ordered]@{
 	base                 = $range
 	path                 = $Path
+	uncommittedNotSwept  = $notSwept
 	chains               = @($chains)
 	nestedChains         = @($nested)
 	narrowedSets         = @($sets)
@@ -976,8 +1004,10 @@ $json = [ordered]@{
 } | ConvertTo-Json -Depth 4
 
 if ($Summary) {
-	$categories = ($json | ConvertFrom-Json).PSObject.Properties | Where-Object { $_.Name -notin 'base', 'path' }
-	($categories | ForEach-Object { "$($_.Name) $(@($_.Value).Count)" }) -join ', '
+	$categories = ($json | ConvertFrom-Json).PSObject.Properties | Where-Object { $_.Name -notin 'base', 'path', 'uncommittedNotSwept' }
+	$line = ($categories | ForEach-Object { "$($_.Name) $(@($_.Value).Count)" }) -join ', '
+	if ($notSwept.Count -gt 0) { $line += "; NOT SWEPT: $($notSwept.Count) uncommitted file(s), pass -IncludeWorkingTree" }
+	$line
 	return
 }
 

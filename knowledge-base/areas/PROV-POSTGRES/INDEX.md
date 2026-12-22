@@ -3,8 +3,8 @@ area: PROV-POSTGRES
 kind: area-index
 sources: [code]
 confidence: medium
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 11/11
 coverage_tier_2: 20/20
 ---
@@ -34,6 +34,7 @@ Nine concrete sealed subclasses of `PostgreSQLDataProvider` are defined in `Post
 `PostgreSQLDataProvider` constructor sets `SqlProviderFlags` version-conditionally: `IsApplyJoinSupported` is false only for v92; `IsInsertOrUpdateSupported` is false for v92 and v93; `OutputDeleteUseSpecialTable` and siblings require v18+; `IsUpsertWithMergeLoweringSupported` requires v15+ (below v15, Upsert configurations that need MERGE lowering fail with `Error_Upsert_MergeLowering_NotSupported`). `Source/LinqToDB/Internal/DataProvider/PostgreSQL/PostgreSQLDataProvider.cs:47--70`. `PostgreSQLVersion` gained `v11` and `v12` entries (`PostgreSQLVersion.cs:24--31`), so the enum is now AutoDetect, v92, v93, v95, v11, v12, v13, v15, v18, v19.
 
 All versions also set `SqlProviderFlags.IsMultiStatementBatchSupported = true` and `IsMultipleResultSetsSupported = true` (`PostgreSQLDataProvider.cs:64--65`): Npgsql runs a `;`-separated multi-statement command and returns each result set in order, so the combined multi-result-set engine can run eager loads (and other combinable groups) in one round-trip.
+`SqlProviderFlags.IsInsertOutputQuerySupported = true` is set for all versions (`PostgreSQLDataProvider.cs:72`). `RowFeature.Update` (row-constructor `UPDATE ... SET (a, b) = (...)`) is no longer in the unconditional `RowConstructorSupport` set (`:78-82`); it is added only for `version >= PostgreSQLVersion.v95` (`:83-84`).
 
 ### SQL builder hierarchy
 
@@ -145,6 +146,7 @@ The per-batch writer recycle in provider-specific COPY now goes through `BeginWr
 - `WrapColumnExpression`: `uint`/`long`/`ulong`/`float`/`double`/`decimal` literal values and non-query parameters get mandatory cast to prevent Npgsql type inference failures.
 - Interval lowering (PR #5987, date differences and shifts; `PostgreSQLSqlExpressionConvertVisitor.cs:20--235`): `CanLowerIntervalDifference` and `CanLowerIntervalShift` are `true`. `LowerIntervalDifference` returns the native `interval` `end - start` (`Elapsed`, built with `Precedence.Unknown` so the builder always parenthesises it; `date` operands are widened to `timestamp` by `AsTimestamp` because `date - date` yields an integer). `LowerTemporalArithmetic` adds/subtracts an interval directly, converting non-difference tick counts via `IntervalFromTicks` (`ticks / 10 * Interval '1 microsecond'`). `LowerIntervalPart` reads `day`/`hour`/`minute`/`second` straight from the interval with `Extract(part From interval)` plus `Trunc`, and totals via `EXTRACT(EPOCH ...)` scaled by whole-number factors; `Tick` totals and sub-second units are delegated to the base implementation through `ElapsedTicks` (sum of `day`/`hour`/`minute` whole fields plus rounded `second` ticks), because dividing by a tick-sized double literal is inexact beyond about 63 years.
 - `ConvertSqlBinaryExpression` `%` case now passes `element.Precedence` into the rebuilt `SqlBinaryExpression` (before it defaulted to `Unknown`, so `a % b + c` could lose the original brackets). The mandatory cast wrapping the rebuilt remainder now targets `QueryHelper.GetDbDataType(element, MappingSchema)` -- the original expression's own db type -- instead of the `toType` local (`PostgreSQLSqlExpressionConvertVisitor.cs:271`).
+- **Time-zone lowering** (`PostgreSQLSqlExpressionConvertVisitor.cs:133-156`) -- `CanLowerTimeZoneConversion` is `false` only for `ConvertZone` (`timestamptz` stores the instant, not an offset, so a value bearing a target zone's offset cannot be produced). `LowerTimeZoneConversion` (`:136`): `AttachZone` with a `TimeSpan` zone -> `((value - zone) AT TIME ZONE 'UTC')` (AT TIME ZONE over an interval does not answer the denoted instant); other `AttachZone` -> `(value AT TIME ZONE zone)` typed `DateTimeOffset`; `ToWallTime` -> the same operator typed `DateTime2`; `ConvertZone` -> `null`. The node's type must be the RESULT type, or a later pass can elide a cast that carries the difference.
 
 ### Member translators
 
@@ -167,8 +169,10 @@ Selected via `CreateMemberTranslator` in `PostgreSQLDataProvider` (`PostgreSQLDa
 - `TranslateNow` -- returns `null`; `LOCALTIMESTAMP` is not safe to use because Npgsql sessions do not set a session timezone by default.
 - `TranslateUtcNow` -- emits `timezone('UTC', now())`. The inner `now()` call carries `DataType.DateTimeOffset` (i.e. `timestamptz`); wrapping with `timezone('UTC', ...)` converts to `timestamp without time zone`. Prior to PR #5467 the outer result type was incorrectly set to `DataType.DateTime2`; it is now plain `DateTime` dbType.
 - `TranslateZonedUtcNow` -- emits `now()` directly, typed to the caller's requested `dbDataType`. Rationale: PostgreSQL does not store the original timezone; `Now` and `UtcNow` represent the same instant regardless of session offset.
-- `TranslateDateTimeTruncationToDate` -- emits `Date_Trunc('day', dateExpression)`, returning the same dbType as the input (`PostgreSQLMemberTranslator.cs:144--153`).
-- `TranslateDateTimeOffsetTruncationToDate` -- emits `Date_Trunc('day', dateExpression AT TIME ZONE 'UTC')::date` (`PostgreSQLMemberTranslator.cs:155--167`). The `AT TIME ZONE 'UTC'` step normalizes the `timestamptz` to UTC before truncation; the final `::date` cast (using `DataType.Date`) prevents the result from retaining timezone metadata. This addresses PR #5517 where the truncation returned a `timestamptz` with a preserved (incorrect) `DbType`.
+- `TranslateDateTimeTruncationToDate` -- emits `Date_Trunc('day', dateExpression)`, returning the same dbType as the input (`PostgreSQLMemberTranslator.cs:210`).
+- `TranslateDateTimeOffsetTruncationToDate` / `TranslateDateTimeOffsetDatePart` -- both PostgreSQL overrides were removed. The base (`DateFunctionsTranslatorBase.cs:2910`, `:2871`) now delegates to the plain `DateTime` translation over an operand already in the reading frame (`FramedOperand`, `:2158`), so `dto.Date` is `Date_Trunc('day', <UTC wall time>)` with no `::date` cast. The earlier PR #5517 `AT TIME ZONE 'UTC'` + `::date` form is superseded by the frame below.
+- **UTC reading frame** (`PostgreSQLMemberTranslator.cs:151-208`) -- `RoundTripsInUtc => true` (`:151`): Npgsql returns a `DateTimeOffset` at `+00:00` and `timestamptz` keeps no offset, so components are the UTC ones (`EXTRACT` over bare `timestamptz` would render in the session zone, issue #5751). `ToDateTimeOffsetFrame` (`:153`) wraps the operand in `SqlTimeZoneConversionExpression(value, 'UTC', ToWallTime, DateTime2)`. `FromDateTimeOffsetFrame` (`:173`) is the inverse (`AttachZone` 'UTC' back to the result type), so `DateAdd` / `AddX` results stay offset-carrying. `FromNamedZoneFrame` (`:191`) re-attaches the zone's offset as a fixed interval computed as `(wall in zone) - (wall in UTC)`, via `AttachZone`; a `ConvertZone` source uses its operand (the instant). The visitor lowers these nodes (see Expression convert visitor).
+- `PostgreSQLOptions.NormalizeTimestampData` doc comment (`PostgreSQLOptions.cs:26-29`) now states that the conversion keeps the instant but discards the offset (`12:00 +05:45` reads back `06:15 +00:00`) and that `false` hands the value to Npgsql unchanged, which rejects a non-zero offset.
 
 #### String member translation (updated PR #5504, PR #5515)
 
@@ -416,5 +420,11 @@ Changed files verified against current SHA `50e1a763fdf3a4d90d0a3226c225a12e4ed3
 - `Source/LinqToDB/DataProvider/PostgreSQL/IPostgreSQLExtensions.cs`, `IPostgreSQLSpecificQueryable.cs`, `IPostgreSQLSpecificTable.cs` -- 3 files, cosmetic: empty-body interfaces rewritten with C# 12 style semicolon bodies, no behavior change.
 
 Tier count change: Tier 1 unchanged at 11/11. Tier 2 21/21 -> 20/20 because the deleted `PostgreSQLSql15Builder.cs` left both numerator and denominator.
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Source/LinqToDB/DataProvider/PostgreSQL/PostgreSQLOptions.cs` (M, read in full diff) -- doc comment on `NormalizeTimestampData` only.
+- `Source/LinqToDB/Internal/DataProvider/PostgreSQL/PostgreSQLDataProvider.cs` (M, read diff) -- `IsInsertOutputQuerySupported`, `RowFeature.Update` gated to v95+.
+- `Source/LinqToDB/Internal/DataProvider/PostgreSQL/PostgreSQLSqlExpressionConvertVisitor.cs` (M, read diff) -- time-zone conversion lowering.
+- `Source/LinqToDB/Internal/DataProvider/PostgreSQL/Translation/PostgreSQLMemberTranslator.cs` (M, read diff) -- UTC reading frame hooks; DateTimeOffset date-part and truncation overrides removed (base `DateFunctionsTranslatorBase.cs:2871`, `:2910` read).
 
 </details>

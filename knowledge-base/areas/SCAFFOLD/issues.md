@@ -3,15 +3,15 @@ area: SCAFFOLD
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: medium
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # SCAFFOLD -- GitHub themes
 
 ## Open themes
 
-- **Naming and identifier control** -- Requests to shape generated names: aliased table and class names (#3739, open), dropping the leading `t` prefix from table classes (#3786, open), and removing the schema segment from generated names (#4211, open). A related defect, all-lowercase entity class names raising CS8981 under the SDK's default warning level (#6486, open), sits in the same family. Closed precedents: #3578 and #3583 (drop database name from schema by default; closed 2022-05-27), #3673 (DefaultSchema option; closed 2022-08-29), #6346 (culture-invariant ModelGenerator name normalization, PR merged 2026-11-29).
+- **Naming and identifier control** -- Requests to shape generated names: aliased table and class names (#3739, open), dropping the leading `t` prefix from table classes (#3786, open), and removing the schema segment from generated names (#4211, open). A related defect, all-lowercase entity class names raising CS8981 under the SDK's default warning level (#6486, open; open PR #6627 suppresses CS8981 on the generated declaration), sits in the same family. Closed precedents: #3578 and #3583 (drop database name from schema by default; closed 2022-05-27), #3673 (DefaultSchema option; closed 2022-08-29), #6346 (culture-invariant ModelGenerator name normalization, PR merged 2026-11-29). Open PR #6693 (fixes #4831) fixes generated attributes such as `Mapping.Table` for a view named `Table`, which failed with CS0246, by emitting `global::` qualification.
 
 - **Member and type shape customization** -- Requests to override generated member shapes: declarative column type overrides (#3603, open), generic return types for functions (#4282, open), `required` modifier on generated properties (#4901, open), and inheritance-friendly output (#4583, open). All sit in the code-generator epic cluster. Nullability of generated associations is a related pair: #6462 (open) reports that a composite foreign key with a nullable column makes the association required, and open PR #6600 makes the association optional when any composite foreign key column is nullable.
 
@@ -28,6 +28,8 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - **SQLite and PostgreSQL metadata gaps** -- SQLite primary key metadata for without-rowid tables (#5014, closed 2025-09-06, status has-pr), foreign keys without referenced columns (#5116, closed 2025-09-06, needs-tests still tagged), and PostgreSQL duplicate identity with nextval defaults (#5628, closed 2026-06-27).
 - **Generated-code test coverage** -- Generated code was checked only against committed golden baselines that CI does not regenerate. Issue #6021 (labels area: tests, area: scaffold) asked for a harness that feeds a predefined schema through the generator, compiles the generated C# and F# and executes it, for SQLite, SQL Server and PostgreSQL profiles. Closed by PR #6037, merged 2026-11-30 (head feature/6021-scaffold-codegen-harness, base master); issue #6021 closed 2026-11-30. The index tags #6037 as FSHARP, so the SCAFFOLD tag is lossy for this theme.
 - **F# code generation** -- Long-standing request for F# output from the scaffolder: #1553 (opened 2019, closed 2026-11-28; labels area: T4, area: fsharp, area: scaffold) asked whether F# records can be generated. PR #5707 (merged 2026-11-28, head branch feature/1553-fsharp-codegen) adds F# data-model generation to the CLI scaffolder (`--target-language f#`, AST and code-generation path only; the T4 template mode stays C#-only). The index tags #5707 as FSHARP, so the SCAFFOLD tag is lossy for this theme.
+- **Scaffold type-parser cache** -- PR #6651 (merged 2026-12-14) makes the static cache of parsed CLR types a `ConcurrentDictionary`. It was a plain dictionary, so concurrent initialization of the C# and F# providers could corrupt it and fail every later scaffold call with `TypeInitializationException`.
+- **Regression tests for open bugs** -- PR #6587 (merged 2026-12-17, was open) adds a regression test for each open Bug issue that had none, 218 in total. 208 are pinned with `[ActiveIssue]`. Tests only, no product code. The index tags it SCAFFOLD, but the title and summary name no scaffold-specific content.
 
 ## Active discussions
 
@@ -37,17 +39,18 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - [Version 6 migration Q&A](https://github.com/linq2db/linq2db/discussions/5023) -- [General] Central thread for v6 migration questions (linq2db.AspNet renamed to linq2db.Extensions; some T4 nugets renamed or discontinued).
 
 ## Stats
-
-- Open issues: 15 (index-derived: state open, area SCAFFOLD; #3603, #3682, #3739, #3749, #3786, #4096, #4211, #4282, #4384, #4583, #4713, #4901, #5620, #6462, #6486)
-- Closed issues: 78 (index-derived: state closed, area SCAFFOLD)
-- Open PRs: 1 (index-derived: #6600, area SCAFFOLD)
-- Total PRs: 55 (index-derived: area SCAFFOLD; 52 merged, 2 closed unmerged, 1 open)
-- Discussions: 14 (4 open) (index-derived: area SCAFFOLD in discussions index)
-- Last fetched: 2026-12-06 (carried from prior run, not re-derived)
+- Open issues: 15 (index-derived: area SCAFFOLD tag)
+- Closed issues: 78
+- Open PRs: 4 (#5772, #6600, #6627, #6693)
+- Total PRs: 66 (60 merged, 2 closed unmerged, 4 open)
+- Discussions: 14
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
 - Index entries scanned: 162 (93 issues + 55 PRs + 14 discussions, all tagged SCAFFOLD) plus cross-tagged items cited (#1553 T4-TEMPLATES, #4718 PROV-FIREBIRD, #5707 and #6037 FSHARP)
 - Themes extracted: 10 (5 open + 5 resolved)
 - Window 2026-11-11 to 2026-12-06: new issues #6462 and #6486; new PRs #6346 (merged) and #6600 (open); #6021 closed; #6036 and #6037 merged; #1553 closed and #5707 merged 2026-11-28
+- Refresh 2026-12-18 (window from 2026-12-06): Placed PR #6587 and PR #6651 as resolved singletons, added PR #6627 to the CS8981 line of the naming theme, and added PR #6693 (names #4831) to the naming theme; no stated states changed.
+
 </details>

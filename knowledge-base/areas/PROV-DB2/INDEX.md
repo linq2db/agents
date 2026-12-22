@@ -3,8 +3,8 @@ area: PROV-DB2
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 11/11
 coverage_tier_2: 12/12
 ---
@@ -178,10 +178,11 @@ DB2 ignores parameter type information in SELECT column positions. `DB2SqlOptimi
 - `string.TrimStart` / `string.TrimEnd` -- handled by `StringMemberTranslatorBase` (PR #5515); no DB2-specific override required.
 - `Math.Max`/`Math.Min` -> `GREATEST`/`LEAST`
 - `Guid.ToString()` -> hex/substr assembly (same logic as SQLite)
-- LUW `DateTime.Now`: not translated -- `TranslateNow` returns null. `Source/LinqToDB/Internal/DataProvider/DB2/Translation/DB2MemberTranslator.cs:269`
-- LUW/z/OS `DateTime.UtcNow`: `CURRENT TIMESTAMP - CURRENT TIMEZONE`. `Source/LinqToDB/Internal/DataProvider/DB2/Translation/DB2MemberTranslator.cs:274`
+- LUW `DateTime.Now`: not translated -- `TranslateNow` returns null. `Source/LinqToDB/Internal/DataProvider/DB2/Translation/DB2MemberTranslator.cs:265`
+- LUW/z/OS `DateTime.UtcNow`: `CURRENT TIMESTAMP - CURRENT TIMEZONE`. `Source/LinqToDB/Internal/DataProvider/DB2/Translation/DB2MemberTranslator.cs:270`
 - z/OS server now (`DateTimeOffset.Now` / `TranslateServerNow`): `CURRENT TIMESTAMP WITH TIME ZONE` via `DB2zOSMemberTranslator.ZOsDateFunctionsTranslator`. `Source/LinqToDB/Internal/DataProvider/DB2/Translation/DB2zOSMemberTranslator.cs:18`
 - `DB2DataProvider.CreateMemberTranslator()` dispatches `DB2zOSMemberTranslator` for z/OS, `DB2MemberTranslator` for LUW. `Source/LinqToDB/Internal/DataProvider/DB2/DB2DataProvider.cs:128`
+- `DateTimeOffset` date parts: `DB2MemberTranslator.DateFunctionsTranslator` (`DB2MemberTranslator.cs:88`) no longer overrides `TranslateDateTimeOffsetDatePart`; the `DateFunctionsTranslatorBase` default (`DateFunctionsTranslatorBase.cs:2871`) delegates to `TranslateDateTimeDatePart` on the already frame-adjusted operand, which is what the removed override did.
 
 ### Window functions
 `DB2SqlBuilderBase.GetWindowNullsPlacement` differentiates null-treatment placement per function: `FIRST_VALUE`/`LAST_VALUE`/`LAG`/`LEAD` take it as a quoted string argument (`FUNC(.., 'IGNORE NULLS')`); `NTH_VALUE` uses the standard after-close keyword (`NTH_VALUE(e, n) IGNORE NULLS`). `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs:30`
@@ -360,5 +361,8 @@ Read (this run -- delta):
 Read (this run -- delta, SHA 50e1a763, previous cursor 1732302e):
 - Source/LinqToDB/DataProvider/DB2/DB2IdentifierQuoteMode.cs -- doc comment only: `Auto` mode list now includes "identifier starts with a digit"
 - Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlBuilderBase.cs -- `Convert` identifier branch gains `value.Length > 0 && char.IsDigit(value[0])` so `Auto` quoting also quotes names starting with a digit (new Identifier quoting subsection); one-line insertion at :236 shifted later citations by +1 (IDENTITY :261 -> :262, MERGE :246 -> :247, temp tables :348/:408/:422 -> :349/:409/:423, DROP/CREATE :333/:385 -> :334/:386, parameter hooks :439 -> :440)
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Source/LinqToDB/Internal/DataProvider/DB2/Translation/DB2MemberTranslator.cs` (M) -- removed the `TranslateDateTimeOffsetDatePart` override (identical to base default); later citations shifted by 4-5 lines and were corrected.
 
 </details>

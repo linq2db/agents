@@ -3,8 +3,8 @@ area: PROV-ORACLE
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 12/12
 coverage_tier_2: 21/21
 ---
@@ -133,6 +133,8 @@ SqlExpressionConvertVisitor
 - **Cached-statement safety** -- `ConvertCoalesce` no longer writes `FixCharset` results into `element.Expressions`; it builds a new `SqlCoalesceExpression` when any operand was replaced. `VisitSqlValuesTable` first collects columns with inconsistent charsets, then branches on `GetVisitMode(element)`: `ReadOnly` -> no rewrite; `Modify` -> in-place `FixCharset` on the rows; otherwise builds a new `SqlValuesTable` (copied fields, new rows) and returns it via `NotifyReplaced`. Reason: on a Transform pass the element belongs to the query's cached statement and a write corrupts later renders and the remote path.
 - **`ConcatRequiresExplicitStringCast`** -- returns `false`; Oracle's `||` auto-coerces non-string operands so explicit `CAST` wraps are not needed (`OracleSqlExpressionConvertVisitor.cs:183`). Added by PR #5504.
 - **`ConvertConcat(SqlConcatExpression)`** -- overrides base to skip the `Coalesce(x, '')` wrap that the base emits when `PreserveNull=false`. Rationale: on Oracle `''` IS NULL, so `Coalesce(x,'')` is a no-op AND causes ORA-12704 character-set mismatches when wrapping NVARCHAR operands. Single-expression concat returns the sole expression directly; multi-expression returns `element` unchanged for `||` emission via `ConcatStyle.Pipes` (`OracleSqlExpressionConvertVisitor.cs:185-201`). Added by PR #5504.
+- **Time-zone lowering** (`OracleSqlExpressionConvertVisitor.cs:175-221`) -- `CanLowerTimeZoneConversion` is `true` for every `SqlTimeZoneConversionKind` (Oracle has a real `TIMESTAMP WITH TIME ZONE`); `RequiresConstantTimeZone => true` (`:181`) because a bind in the zone position raises ORA-02000. `LowerTimeZoneConversion` (`:183`) casts the operand to `TIMESTAMP(7)` (mandatory cast; `FROM_TZ` rejects `DATE` with ORA-00932), then: `AttachZone` -> `From_Tz(ts, zone)`; `ConvertZone` -> `(value AT TIME ZONE zone)`; `ToWallTime` -> the same `AT TIME ZONE` wrapped in a mandatory cast back to `TIMESTAMP(7)` (otherwise it would stay offset-carrying and silently mean `ConvertZone`). A fixed `TimeSpan` offset (`TryGetZoneOffset`) is passed as text in the zone position of both forms.
+- **`AsTimestamp`** (`OracleSqlExpressionConvertVisitor.cs:162`) -- an operand whose type is `DataType.DateTimeOffset` now goes through `Sys_Extract_Utc(value)` instead of a cast to `timestamp`: the cast keeps local fields and drops the zone, so one instant in two zones subtracted to a non-zero interval (issue 5797). Used by the interval-difference lowering above.
 
 **`Oracle12SqlExpressionConvertVisitor`** (`Oracle12SqlExpressionConvertVisitor.cs`) adds:
 - `PseudoFunctions.TRY_CONVERT` -> `CAST(x AS t DEFAULT NULL ON CONVERSION ERROR)` (12c+).
@@ -205,15 +207,20 @@ On runtimes supporting `SUPPORTS_COMPOSITE_FORMAT` (net8+), format strings for D
 
 **`DateFunctionsTranslator`** -- extends `DateFunctionsTranslatorBase`:
 - `TranslateDateTimeDatePart` -- `YEAR`/`MONTH`/`DAY`/`HOUR`/`MINUTE`/`SECOND` via `EXTRACT(part FROM {0})`; `Quarter` via `TO_NUMBER(TO_CHAR(dt,Q))`; `DayOfYear` via `TO_NUMBER(TO_CHAR(dt,DDD))`; `Week` via `TO_NUMBER(TO_CHAR(dt,WW))`; `Millisecond` via `TO_NUMBER(TO_CHAR(dt,FF)) / 1000`; `WeekDay` via `TRUNC`/`IW` arithmetic (`OracleMemberTranslator.cs:60-118`).
-- `TranslateDateTimeOffsetDatePart` -- delegates to `TranslateDateTimeDatePart` (`OracleMemberTranslator.cs:121-124`).
-- `TranslateDateTimeDateAdd` -- uses `INTERVAL 1 YEAR|MONTH|DAY|HOUR|MINUTE|SECOND` multiplication (`OracleMemberTranslator.cs:126-153`).
+- `TranslateDateTimeOffsetDatePart` -- override removed; the base `DateFunctionsTranslatorBase.TranslateDateTimeOffsetDatePart` (`DateFunctionsTranslatorBase.cs:2871`) now delegates to `TranslateDateTimeDatePart` by default, after the operand has been brought into the reading frame (`FramedOperand`, `:2158`). The Oracle-specific part is the frame hooks:
+  - `ToDateTimeOffsetFrame` (`OracleMemberTranslator.cs:147`) -- casts the operand to `TIMESTAMP(7)` (`TimestampType`, `:156`, built fresh so an operand `DbType` such as `date` is not kept). Needed because `EXTRACT` over a `TIMESTAMP WITH TIME ZONE` answers in UTC (12:15 +05:10 gives hour 7), while `TO_CHAR` reads the stored offset; this also removes the `.Day` vs `.DayOfYear` disagreement on one row.
+  - `FromDateTimeOffsetFrame` (`:168`) -- the way back: `From_Tz(CAST(framed AS TIMESTAMP(7)), To_Char(original, 'TZH:TZM'))`, re-attaching the operand's own stored offset. Oracle does `TIMESTAMP WITH TIME ZONE` arithmetic in UTC, so adding a month to `2020-02-01 00:20 +00:40` (31 Jan in UTC) would otherwise land on 31 Feb (ORA-01839).
+  - `FromNamedZoneFrame` (`:185`) -- delegates to `FromDateTimeOffsetFrame` with the zoned value as operand (the offset it has in its zone is the one it carries).
+  - `TranslateDateTimeOffsetOffsetMinutes` (`:64`) -- `EXTRACT(TIMEZONE_HOUR FROM v) * 60 + EXTRACT(TIMEZONE_MINUTE FROM v)`; both parts are signed, so they add.
+- `TranslateDateTimeDateAdd` (`OracleMemberTranslator.cs:190`) -- `Day`/`Week`/`Hour`/`Minute`/`Second`/... still use `INTERVAL '1' <unit>` multiplication. `Year`/`Quarter`/`Month` no longer do (`INTERVAL '1' MONTH` raises ORA-01839 when the target month lacks the day): they use `Add_Months(value, n * monthsPerUnit)`, which answers a `DATE`. Two corrections are layered on it: (1) `ADD_MONTHS` also clamps to month end when the *source* is a month's last day (.NET keeps the day number), so `GreatEst(Day(shifted) - Day(source), 0)` is subtracted; (2) the result is cast back to the operand type with a mandatory cast (so `FROM_TZ` still sees a `TIMESTAMP`), and for a non-`DATE` operand the sub-second remainder (`Mod(EXTRACT(SECOND FROM CAST(v AS TIMESTAMP(7))), 1)` through `NumToDsInterval(.., 'SECOND')`) is added back. The operand is repeated in the SQL; accepted rather than hoisted.
 - `TranslateMakeDateTime` -- builds `TO_TIMESTAMP(concat_expr, YYYY-MM-DD HH24:MI:SS.FF3)` via `LPad`-padded string parts (`OracleMemberTranslator.cs:155-209`).
-- `TranslateDateTimeTruncationToTime` -- `TO_CHAR(dt, HH24:MI:SS)` (`OracleMemberTranslator.cs:212-221`).
+- `TranslateDateTimeTruncationToTime` -- `TO_CHAR(dt, HH24:MI:SS)` (`OracleMemberTranslator.cs:346`).
+- `TranslateDateTimeOffsetTruncationToTime` (`OracleMemberTranslator.cs:360`) -- `TO_CHAR(CAST(v AS TIMESTAMP(7)), 'HH24:MI:SS.FF7')`, keeping the fraction; the cast is needed because a `DATE` rejects `FF` (ORA-01821) and a date column read as `DateTimeOffset` or through `Sql.AtTimeZone` arrives unframed.
 - `TranslateDateTimeTruncationToDate` -- `TRUNC(dt)` (no format mask; truncates to day boundary) (`OracleMemberTranslator.cs:224-231`). This is the fix from PR #5517: the prior `ConvertConversion` path used `Trunc(x,DD)` with an explicit format; the translator now uses bare `TRUNC` without a format argument. Note: `ConvertConversion` in `OracleSqlExpressionConvertVisitor.cs:282-283` still emits `Trunc(x,DD)` for explicit cast-to-date paths (i.e. `CAST(datetime AS date)`) -- the two paths are distinct.
 - `TranslateNow` -- emits `LOCALTIMESTAMP` (session time zone, `DateTime` typed) (`OracleMemberTranslator.cs:240-245`).
 - `TranslateUtcNow` -- emits `SYS_EXTRACT_UTC(SYSTIMESTAMP)` (`DateTime` typed) (`OracleMemberTranslator.cs:233-238`). Note: `SYSTIMESTAMP` is passed as a fragment, not a function call.
 - `TranslateZonedNow` -- emits `CURRENT_TIMESTAMP` (`DateTimeOffset` typed) (`OracleMemberTranslator.cs:247-250`).
-- `TranslateZonedUtcNow` -- emits `SYSTIMESTAMP AT TIME ZONE UTC` (`DateTimeOffset` typed) (`OracleMemberTranslator.cs:252-255`).
+- `TranslateZonedUtcNow` -- emits `SYSTIMESTAMP AT TIME ZONE 'UTC'` (`DateTimeOffset` typed) with `Precedence.Unary` (`OracleMemberTranslator.cs:398`), so a zone conversion over it parenthesises it (Oracle rejects two `AT TIME ZONE` in a row, ORA-00907).
 
 **`OracleMathMemberTranslator`** -- extends `MathMemberTranslatorBase`:
 - `Math.Max` -> `GREATEST(x, y)` (`OracleMemberTranslator.cs:260-267`).
@@ -479,4 +486,9 @@ Read (this run -- delta):
 Read (this run -- delta, sha 50e1a763f):
 - `Source/LinqToDB/DataProvider/Oracle/IOracleSpecificQueryable.cs` (M) -- cosmetic: empty body `{ }` replaced by a semicolon-terminated declaration (`interface IOracleSpecificQueryable<out TSource> : IQueryable<TSource>;`); no API change.
 - `Source/LinqToDB/DataProvider/Oracle/IOracleSpecificTable.cs` (M) -- cosmetic: same empty-body-to-semicolon change, `where TSource : notnull;`; no API change.
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Source/LinqToDB/Internal/DataProvider/Oracle/OracleSqlExpressionConvertVisitor.cs` (M, read diff in full) -- `AsTimestamp` uses `Sys_Extract_Utc` for offset operands; time-zone lowering (`CanLowerTimeZoneConversion`, `RequiresConstantTimeZone`, `LowerTimeZoneConversion`).
+- `Source/LinqToDB/Internal/DataProvider/Oracle/Translation/OracleMemberTranslator.cs` (M, read diff in full) -- DateTimeOffset frame hooks, offset minutes, `Add_Months` shifts with clamp correction, offset time truncation, `TranslateDateTimeOffsetDatePart` override removed (base `DateFunctionsTranslatorBase.cs:2871` read), `TranslateZonedUtcNow` precedence.
+
 </details>

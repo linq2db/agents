@@ -78,7 +78,7 @@ Ask in a single turn, with the survey table already shown:
 1. **Merge authorization** for the PRs that pass the gate. State that syncing dismisses their approvals, so
    the run needs `gh pr merge --squash --admin`; the gate still counts an approval whose shipped code
    didn't change, so `--admin` here bypasses only `strict` + dismissal, never a missing approval.
-2. **Gate depth.** The six GH legs (~15 min/PR) vs also `/azp run test-all` per PR (hours/PR) vs
+2. **Gate depth.** The GH legs `wait-pr-checks.ps1` gates on (~15 min/PR) vs also `/azp run test-all` per PR (hours/PR) vs
    test-all only for engine-touching PRs. Give the per-PR cost of each so the choice is real.
 
 Do **not** ask per PR afterwards. One authorization covers the run; a *new* question only arises if the
@@ -126,8 +126,8 @@ On non-green, read the failure before touching anything:
 
 **c. Merge.** Once the checks are green, run `.claude/scripts/merge-gate.ps1 -Pr <n>` on the synced head; a
 failure skips the PR (report it, move on). On a pass,
-`gh pr merge <n> --repo linq2db/linq2db --squash --admin --match-head-commit <gated head>`, then confirm it
-actually landed (`gh pr view <n> --json state,mergeCommit`) — the merge command is often silent on success.
+`gh pr merge <n> --repo linq2db/linq2db --squash --match-head-commit <gated head>`, plus `--admin` only when
+`mergeStateStatus` is `BLOCKED`, then confirm it actually landed (`gh pr view <n> --json state,mergeCommit`) — the merge command is often silent on success.
 
 **A PR in a GitHub stack refuses `gh pr merge`** with *"This pull request is part of a stack and must be merged
 using the asynchronous merge REST API"*. Check before merging: `gh api repos/linq2db/linq2db/pulls/<n> --jq .stack`
