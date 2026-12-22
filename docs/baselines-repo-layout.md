@@ -4,23 +4,23 @@ External repository: <https://github.com/linq2db/linq2db.baselines>. Expected lo
 
 ### Two kinds of baselines
 
-**SQL baselines** — one folder per test-provider configuration at the repo root:
+**SQL baselines** — one folder per test-provider configuration at the repo root (baselines `master`, 2026-12-19; the EF suffixes change with the supported EF Core versions):
 
 ```
-Access.Ace.Odbc/      Access.Ace.OleDb/       Access.Jet.Odbc/    Access.Jet.OleDb/
-ClickHouse.Driver/    ClickHouse.MySql/       ClickHouse.Octonica/
-DB2/                  Informix.DB2/           DuckDB/
+Access.{Ace,Jet}.{Odbc,OleDb}/          Access.LibRed.{Accdb,Mdb}/
+ClickHouse.{Driver,MySql,Octonica}/
+DB2/                  Informix.DB2/           DuckDB/             YDB/
 Firebird.2.5/         Firebird.3/             Firebird.4/         Firebird.5/
-MariaDB.11/           MariaDB.11.EF8/         MariaDB.11.EF9/
-MySql.5.7/            MySql.8.0/              MySqlConnector.5.7[.EF8|.EF9]/     MySqlConnector.8.0[.EF8|.EF9]/
+MariaDB.11[.EF10|.EF11]/
+MySql.{5.7,8.0}/      MySqlConnector.{5.7,8.0}[.EF10|.EF11]/
 Northwind.SQLite/     Northwind.SQLite.MS/
 Oracle.{11,12,18,19,21,23}.Managed/
-PostgreSQL.{13,14,15,16,17,18}[.EF8|.EF9|.EF10]/
-SQLite.Classic[.MPM|.MPU]/  SQLite.MS[.EF8|.EF9|.EF10|.EF31]/
-SapHana.Odbc/         SqlCe/
-SqlServer.{2005,2008,2012,2014,2016,2017,2019,2022,2025}[.MS][.EFn]/
-SqlServer.{CS,Contained,Northwind}[.MS][.EFn]/
-SqlServer.SA[.MS][.EFn]/       (sequential-access config before #4658; now carried by SqlServer.CS)
+PostgreSQL.{9.2,9.3,9.5,10,11,12}/      PostgreSQL.{13,14,15,16,17,18,19}[.EF10|.EF11]/
+SQLite.Classic[.MPM|.MPU]/  SQLite.MS[.EF10|.EF11|.EF31]/
+SapHana.{Native,Odbc}/      SqlCe/
+SqlServer.{2005,2008,2012,2014}[.MS]/
+SqlServer.{2016,2017,2019,2022,2025,CS,Contained}[.MS[.EF10|.EF11|.EF31]]/
+SqlServer.Northwind[.MS]/
 Sybase.Managed/
 ```
 
@@ -36,7 +36,7 @@ First line of every SQL baseline is the comment: `-- <Provider> <ConfigurationNa
 
 A special `a_CreateData/a_CreateData.CreateDatabase(<Provider>).sql` per provider seeds DB state.
 
-**Metrics baselines** — one folder per TFM at the repo root: `NET100/`, `NET90/`, `NET80/`, `NETFX/`. Files are named `<Provider>.<OS>.Metrics.txt`, e.g. `SqlServer.2022.MS.Unix.Metrics.txt`, `SqlServer.2022.MS.Win32NT.Metrics.txt`. These are plain-text performance-metric captures. Review them as their own group — the cross-provider SQL-distinctions logic does not apply.
+**Metrics baselines** — a local run writes one `<OS>.Metrics.txt` (`Unix`, `Win32NT`) into a folder named after the test configuration (`BaselinesWriter.WriteMetrics`). Baselines `master` holds none (2026-12-19). These are plain-text performance-metric captures. Review them as their own group — the cross-provider SQL-distinctions logic does not apply.
 
 **Never run a repo-wide `git status` or `git diff` in the baselines clone.** One `.sql` per test per provider makes the unscoped output tens of megabytes, which has to be persisted to a tool-result file before it can be read at all. Scope it — `git -C ../linq2db.baselines status --short --untracked-files=no -- "*<TestClass>*"` — and when the question is only "did this run write baselines", check one expected file's mtime instead. (2026-08-26: 31.8 MB from an unscoped `status --short`.)
 
@@ -149,6 +149,8 @@ On #5750 that reduced a 68-provider baseline change to the seven commits of one 
 
 Two consequences when reading a baselines PR. **A stale entry looks exactly like a live one**, so before treating an entry as the PR's current output, date it: `git log --format="%h %ad %s" --date=short <branch> -- "<path>"` against the source commit that should have changed it — a last touch predating that commit means the entry is a leftover. And the counterpart entry for a test the PR *adds* is always live, because a file master does not have can never be an empty delta — which is why the two can disagree about the same behaviour on the same branch. (Surfaced on #5725: `GroupByTests.Max11/Max12` for two ClickHouse providers still showed a `CASE`-folded `MAX` three full-suite legs after the fold was removed, while `AggregationTests.MinMaxOverBooleanExpression` — added by that PR, same construct — was corrected on the first run after the fix.)
 
+**Date a leg's write by the author date (`%ad` / `%aI`), never the committer date (`%cd` / `%cI`).** Since #6291 each `test-all` rebases the run branch onto baselines master (`Invoke-BaselinesRebase`), which rewrites the committer date of every earlier commit to the rebase time. A leg that last wrote days ago then shows today's committer date, and its leftover files read as fresh. To clear such leftovers, run `close-stale-baselines.ps1 -Pr <n>` so the next run regenerates the branch ([`pr-and-push.md`](pr-and-push.md) → *After test renames / moves / deletes*). (#6615, 2026-12-17: 100 SQL Server 2005–2016 files still held an alias regression fixed that day; their commits showed `%cI` 2026-12-17 but `%aI` 12-14 / 12-16, before the fix.)
+
 **An earlier run's files outlive the branch in its closed tracking PR.** When CI recreates `baselines/pr_<n>` for a new tracking PR (the old one closed as empty or stale), the earlier run's commits drop off the branch but stay listed on the closed PR: `gh pr list --repo linq2db/linq2db.baselines --state all --json number,state,headRefName,createdAt --jq '.[] | select(.headRefName == "baselines/pr_<n>")'` finds both PRs, `gh api repos/linq2db/linq2db.baselines/pulls/<old>/commits --jq '.[] | [.sha, .commit.author.date, .commit.message] | @tsv'` lists the old run, and `git -C ../linq2db.baselines fetch origin <tip-sha>` makes it diffable. `git diff --stat <tip-sha> origin/baselines/pr_<n> -- "<glob>"` then answers whether a test's baselines are stable across runs. That is the only measurement for a site no single run can judge, such as a `[DataSources(false)]` test with no direct/remote pair. (#6061: the Access and DB2 sites were byte-identical between the 10-16 and 10-28 runs, #2178 → #2233.)
 
 **Diff the branch against both its merge-base and baselines `master`.** `git merge-base origin/master <branch>` then diff the branch against each. Baselines `master` advances as other PRs' baselines merge, so a change that landed there after the branch forked would otherwise be misread as this PR's. Identical output from both diffs proves no such drift is in play; divergent output tells you which files to exclude before attributing anything.
@@ -169,6 +171,16 @@ foreach ($p in $paths) {
 
 Anything in `$diff` is the real delta and is what the Baselines section should describe. (Surfaced on #5704: the baselines pass headlined 166 modified files as *"deterministic across every provider… argues against ordinary hash-seed noise and toward a genuine, reproducible change… I am not waving this through"*, and offered branch-lag only as an alternative it could not distinguish. All 166 hashed identical to master — the branch was cut before another PR's baselines PR merged — and the count refuted the headline in one command where the prose rule above had already failed to.)
 
+**To see quickly which PR caused one changed baseline, compare its blob across the other PRs' branches.** Branches whose last run was on current master act as controls: when they all hold master's blob and only `pr_<n>` differs, the change is this PR's. When several unrelated branches share the new blob, it came from master.
+
+```powershell
+$f = '<Provider>/…/<Test>(<Provider>).sql'
+git -C ../linq2db.baselines for-each-ref --format='%(refname:short)' --sort=-committerdate refs/remotes/origin/baselines refs/remotes/origin/master |
+  Select-Object -First 15 | ForEach-Object { "$_  $(git -C ../linq2db.baselines rev-parse --verify --quiet "${_}:$f")" }
+```
+
+A branch counts only if its run covered that provider after the suspected master commit; an unchanged file leaves no commit, so check the PR's run. (#6647: a test added by #6644 changed on 11 PostgreSQL versions, right after #6615 had changed eager loading on master. Eleven other branches still held master's blob, so it was #6647's own change, and it led to a regression.)
+
 **Baselines `master` can also be *behind* master's own test code — the drift runs both ways.** The rule above guards against master having moved *forward* past the branch. The inverse happens too, and it reads identically in the diff while pointing at the opposite culprit: a baselines PR merged from a source branch that predates a **test** change rewrites master's baselines back to the older SQL. Master's code and master's baselines then disagree, and the next PR whose branch *does* contain the test change produces the correct current output — which diffs against the regressed master as a large "modified" set that looks like its own churn.
 
 The tell is a modified cluster in test groups the PR has no connection to, where the *PR side* looks more correct than the master side. Confirm by dating the master-side baseline rather than the branch: `git -C ../linq2db.baselines log -1 --format="%h %cI %s" origin/master -- "<path>"` names the baselines PR that last wrote it, and `git merge-base --is-ancestor <test-change-sha> <that PR's source branch>` settles whether that PR could have contained the test change. Report it as master-side drift, and note that merging this PR's baselines PR *corrects* it — do not write it up as a finding on the PR under review. (Surfaced on #5831: 53 of 65 changed files were `TestDataTypes` losing `ORDER BY ID` plus the DB2 `BulkCopy*` cleanup shape, because the baselines PRs for #5764 and #5766 were merged from branches predating #5784. #5831 contains #5784, so its run was right and master's baselines were wrong.)
@@ -180,7 +192,7 @@ The tell is a modified cluster in test groups the PR has no connection to, where
 Second implication: **the branch's tip has no relationship to the PR's tip.** Because commits land only when a CI run completes, the branch reflects whatever source the last *finished* run built — so a push after that run leaves the branch describing SQL the current code no longer emits, with no marker on the branch saying so. Before reading a baselines diff as the PR's output, date it:
 
 ```
-git -C ../linq2db.baselines log -1 --format="%cI" origin/baselines/pr_<n>     # branch tip
+git -C ../linq2db.baselines log -1 --format="%aI" origin/baselines/pr_<n>     # branch tip (author date: a rebase rewrites %cI)
 ```
 
 and compare against the PR's HEAD commit date. If HEAD is newer and any intervening commit touches SQL generation, the diff is **superseded** — findings drawn from it can be ones those commits already fixed. Defer the pass until the in-flight run finishes rather than reviewing it. Combined with the append-only property above (files are never pruned across runs, so an early run's captures persist forever), this is why a baselines diff needs two independent staleness checks: *is the branch older than HEAD* (this one) and *were these particular files written by a superseded run* (the per-file `log -1` dating in `/review-pr` step 8 rule 4).

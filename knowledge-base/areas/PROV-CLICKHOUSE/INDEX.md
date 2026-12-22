@@ -3,8 +3,8 @@ area: PROV-CLICKHOUSE
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 10/10
 coverage_tier_2: 14/14
 ---
@@ -151,6 +151,7 @@ Key rewrites:
 - **TRIM for FixedString->String** -- wraps in `TRIM(TRAILING '\x00' FROM ...)`.
 - **Interval nulls** -- skip the CAST wrapping for `NULL` literals of interval types (ClickHouse does not support `NULL` literals in interval contexts) (`ClickHouseSqlExpressionConvertVisitor.cs:462`).
 - **Default date values** -- `ConvertDefaultValue(SqlDefaultValueExpression)` override delegates to the base `RaiseDefaultDate(expression, LeastDate(dataType))` and falls back to `base.ConvertDefaultValue` when it returns `null`. The private static `LeastDate(DataType)` returns 1970-01-01 for `Date`/`DateTime` (the ClickHouse minimum for those types) and 1900-01-01 for everything else, because the mapping schema writes a date mapped to any other type as `Date32` / `DateTime64` (from 1900-01-01) or refuses it (`ClickHouseSqlExpressionConvertVisitor.cs:334-344`).
+- **Time-zone conversion lowering** -- `CanLowerTimeZoneConversion` is true for every kind except `ConvertZone` (a `DateTime64` holds the instant and no reader returns it as an offset); `RequiresConstantTimeZone` is `true` because `toTimeZone` takes a constant zone (a column fails with `Code 44`) (`ClickHouseSqlExpressionConvertVisitor.cs:104`, `:110`). `LowerTimeZoneConversion` (`:117`) goes through the wall clock's text: `ToWallTime` -> `toDateTime64(toString(toTimeZone(v, zone)), 7, 'UTC')`; `AttachZone` with a `TimeSpan` zone -> `toTimeZone(toDateTime64(toString(v), 7, 'UTC') - offset, 'UTC')`; other `AttachZone` -> `toTimeZone(toDateTime64(toString(v), 7, zone), 'UTC')`; any other kind -> `null`.
 
 ### Mapping schema (`ClickHouseMappingSchema`)
 
@@ -171,6 +172,8 @@ Default scalar mappings of note:
 Literal generators produce typed function-call syntax: `toUInt8(n)`, `toDecimal128('n', scale)`, `toDate32('yyyy-MM-dd')`, `toIPv4('a.b.c.d')`, etc. String literals use single-quote with backslash-escape for `'` and `\`.
 
 `DEFAULT_DATETIME64_PRECISION = 7`, `DEFAULT_DECIMAL_SCALE = 10`, `DEFAULT_FIXED_STRING_LENGTH = 100` are the provider-wide defaults (`ClickHouseMappingSchema.cs:23`).
+
+`DateTimeOffset` literals name UTC: the `DataType.DateTime` case calls `BuildDateTimeLiteral(sb, value.UtcDateTime, utc: true)` and the `Undefined`/`DateTime2`/`DateTime64`/`SmallDateTime`/`DateTimeOffset` case calls `BuildDateTime64Literal(..., utc: true)` (`ClickHouseMappingSchema.cs:560`, `:565`). The UTC formats add `, 'UTC'` to the plain ones (`DATETIME_UTC_FORMAT` `:702`, `DATETIME64_UTC_FORMATS` `:726`, both derived by `Insert` from the plain formats). A bare literal is a wall clock the server reads in its own zone, so on a non-UTC server the instant stored would otherwise differ from the one written. Plain `DateTime` values keep the bare form.
 
 ### Bulk copy (`ClickHouseBulkCopy`)
 
@@ -197,8 +200,9 @@ Extends `ProviderMemberTranslatorDefault` with:
 
 - **Date functions** -- `toYear`, `toQuarter`, `toMonth`, `toDayOfYear`, `toDayOfMonth`, `toISOWeek`, `toHour`, `toMinute`, `toSecond`, `toDayOfWeek` (+1 for ISO weekday). `Week` now passes `factory.AsDateTime64(dateTimeExpression)` to `toISOWeek` (previously an inline `toDateTime64(x, 1)` call). `Millisecond` is `((toUnixTimestamp64Milli(x) % 1000) + 1000) % 1000`, with the operand coerced by `ToUnixTimestamp64Milli`: the epoch is negative before 1970 and `%` truncates toward zero, so the remainder is brought back into range (`toMillisecond` would do it in one call but needs ClickHouse 24.6). Date arithmetic via `addYears/Months/Quarters/Weeks/Days/Hours/Minutes/Seconds`; millisecond `addDays` converts through `toUnixTimestamp64Nano` (via `Factory.ToUnixTimestamp64Nano`) / `fromUnixTimestamp64Nano` (`ClickHouseMemberTranslator.cs:110`).
 - **`MakeDateTime`** -- maps to `makeDateTime(y,m,d,H,M,S)` or `makeDateTime64(...)` with milliseconds; the no-millisecond form is typed `ClickHouseExpressionExtensions.DateTimeType(dateType)` (plain `DateTime`, no precision).
-- **Truncation to date** -- `TranslateDateTimeTruncationToDate` and `TranslateDateTimeOffsetTruncationToDate` both return `factory.AsDate32(...)`, i.e. a mandatory cast to `DataType.Date32` (`ClickHouseMemberTranslator.cs:170-179`). The `DateTimeOffset` override is a separate method but produces an identical `Date32` cast (PR #5517 was the context for this path).
+- **Truncation to date** -- only `TranslateDateTimeTruncationToDate` is overridden; it returns `factory.AsDate32(...)`, a mandatory cast to `DataType.Date32` (`ClickHouseMemberTranslator.cs:237-240`). The former `TranslateDateTimeOffsetTruncationToDate` and `TranslateDateTimeOffsetDatePart` overrides are gone: `DateFunctionsTranslatorBase` now delegates both to the plain `DateTime` translation (`DateFunctionsTranslatorBase.cs:2871`, `:2910`), on an operand already brought into the reading frame, so the result is the same `Date32` cast and the same date-part functions.
 - **Truncation to time** -- `toInt64((toUnixTimestamp64Nano(t) - toUnixTimestamp64Nano(toDate32(t))) / 100)` yielding TimeSpan ticks; both nano calls go through `ToUnixTimestamp64Nano`, which applies the `DateTime64` coercion (the former explicit `toDateTime64(t, 7)` wrappers were dropped) (`ClickHouseMemberTranslator.cs:183`). Both `TranslateDateTimeTruncationToTime` and `TranslateDateTimeOffsetTruncationToTime` delegate to the shared `CommonTruncationToTime` static helper (`ClickHouseMemberTranslator.cs:209-217`).
+- **DateTimeOffset frame hooks** (`DateFunctionsTranslator`, `ClickHouseMemberTranslator.cs:83-130`) -- `StoresInstant` is true for a `DateTimeOffset` typed `DateTime`/`DateTime2`/`DateTime64`/`SmallDateTime`/`DateTimeOffset` (written as the UTC instant, read back at `+00:00`; `Date`/`Date32` keep the date only). `WallClockType` is `DateTime64(7)` because ClickHouse has no `DateTime2`. `RoundTripsInUtc` is `true`. `CanReadMixedStorage(forShift, outsideValue)` is `!outsideValue` (a value sent to the server loses its offset, so components of it would not match .NET). `FromNamedZoneFrame` re-attaches the source offset as an interval, `toIntervalSecond(timeZoneOffset(toTimeZone({0}, {1})))`, wrapped in an `AttachZone` `SqlTimeZoneConversionExpression`; a `ConvertZone` source is unwrapped to its operand first.
 - **`now()` translation** (PR #5467), now all routed through `Factory.Now(type, utc)`:
   - `TranslateNow` -- emits `now()` with no arguments and `ParametersNullabilityType.NotNullable` (`ClickHouseMemberTranslator.cs:227`). Used for `Sql.GetDate()` / `DateTime.Now`.
   - `TranslateServerNow` -- delegates directly to `TranslateNow` (i.e. emits `now()`), with an inline comment explaining that `CURRENT_TIMESTAMP` is a ClickHouse alias for `now()` but triggers parser bugs in some CH versions (`ClickHouseMemberTranslator.cs:219`). This avoids the base class default of emitting `CURRENT_TIMESTAMP`.
@@ -389,5 +393,10 @@ Read (this run -- delta, sha f90c5bcfb):
 Read (this run -- delta, sha 50e1a763f):
 - `Source/LinqToDB/DataProvider/ClickHouse/IClickHouseSpecificQueryable.cs` -- style-only: empty body replaced by a semicolon-terminated interface declaration (`IClickHouseSpecificQueryable<out TSource> : IQueryable<TSource>;`); no API change
 - `Source/LinqToDB/DataProvider/ClickHouse/IClickHouseSpecificTable.cs` -- style-only: empty body replaced by a semicolon-terminated interface declaration (`IClickHouseSpecificTable<out TSource> : ITable<TSource> where TSource : notnull;`); no API change
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Source/LinqToDB/Internal/DataProvider/ClickHouse/ClickHouseMappingSchema.cs` (M) -- read diff in full: DateTimeOffset literals now carry `'UTC'` (`utc` flag on `BuildDateTimeLiteral` / `BuildDateTime64Literal`, new UTC format arrays)
+- `Source/LinqToDB/Internal/DataProvider/ClickHouse/ClickHouseSqlExpressionConvertVisitor.cs` (M) -- read diff in full: `CanLowerTimeZoneConversion`, `RequiresConstantTimeZone`, `LowerTimeZoneConversion` added
+- `Source/LinqToDB/Internal/DataProvider/ClickHouse/Translation/ClickHouseMemberTranslator.cs` (M) -- read diff in full: added `StoresInstant`, `WallClockType`, `RoundTripsInUtc`, `CanReadMixedStorage`, `FromNamedZoneFrame`; removed the `TranslateDateTimeOffsetDatePart` and `TranslateDateTimeOffsetTruncationToDate` overrides (base now delegates; checked in `DateFunctionsTranslatorBase.cs`)
 
 </details>

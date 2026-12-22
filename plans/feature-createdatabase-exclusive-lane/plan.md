@@ -58,7 +58,7 @@ Measured 2026-12-08 on master `4fa370ea3`, net11.0 Testing, SQLite.MS: a 10 s sl
 - `Tests/Linq/Infrastructure/ParallelExecutionTests.cs:119` — `CreateDatabaseTestIsClassifiedUngated` is the second ungated test (searched `CreateDatabaseSources`); it lives among the ordinary fixtures, so exclusive items also wait for its cases — covered by E-1
 - `Tests/Linq/Infrastructure/ReferenceDataTests.cs` — its `[NonParallelizable]` test avoids the overlap by reading a getter first (plan feature-static-test-data-cache E-5); still correct, now redundant — out-of-scope
 - `ResourceLaneDispatcher.CancelRun` / `Shutdown` — must not leave the exclusive lane waiting — covered by E-1 (TO-6)
-- `.claude/docs/testing.md:564` — says the ungated lane overlaps `[NonParallelizable]` tests and names the cause as `DefaultValue<int>`, not reproduced — deferred: corpus edit after the merge
+- `.claude/docs/testing.md:564` — says the ungated lane overlaps `[NonParallelizable]` tests and names the cause as `DefaultValue<int>`, not reproduced — deferred: landed 2026-12-12 (fb6a6e6); was corpus edit after the merge
 - Open PRs touching these files — searched `gh pr list` files for `Tests/Base/Parallelization|TestsInitialization|ParallelExecutionTests|DefaultValueTests|DatabaseLaneStrategy`: none — out-of-scope
 
 ## P8 Test obligations (M/L)

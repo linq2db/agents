@@ -3,8 +3,8 @@ area: CLI
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: medium
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # CLI -- GitHub themes
@@ -25,12 +25,12 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - [Is there an option to generate Context in a separate folder from generated entities?](https://github.com/linq2db/linq2db/discussions/5374) -- [Q&A] Layout of the scaffolded context versus entities; last activity 2026-03-19.
 
 ## Stats
-- Open issues: 22
-- Closed issues: 3
-- Open PRs: 0
-- Total PRs: 15
-- Discussions: 2
-- Last fetched: 2026-12-06
+- Open issues: 6 (index-derived: area CLI tag)
+- Closed issues: 1
+- Open PRs: 1 (#6589)
+- Total PRs: 17 (15 merged, 1 closed unmerged, 1 open)
+- Discussions: 0
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
@@ -39,4 +39,6 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - Themes extracted: 7 (3 open, 4 resolved)
 - Not clustered: #5376 (PR, closed with no merged_at in the index; Agent Skill shipped in the NuGet package and installed by `linq2db-cli skill install`; single item, no theme yet). Provider-specific scaffold reports (#1864, #3501, #4695, #4707, #4708, #3313, #2365, #4195, #4447, #4606) stay with their PROV areas. #3739, #3786 and #4211 are single questions with no recurring pattern.
 - Dropped: #5621 and #5648 carry area CLI but are not CLI work (test executable options, Sql.NewGuid7). Discussions #4432, #4703, #5148 are provider or TypeScript scaffold questions and not CLI work.
+- Refresh 2026-12-18 (window from 2026-12-06): No new items in themein; no stated state in the file body changed. #4708 (cited in the Coverage block, Provider-specific scaffold reports) is now closed 2026-12-17 per themeref; that report stays with its PROV area, so no theme moved.
+
 </details>

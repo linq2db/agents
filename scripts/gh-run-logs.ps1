@@ -62,13 +62,17 @@ Output: one JSON object on stdout. Logs persist under WriteDir for Read / Grep.
     "jobsMatched": 6,
     "jobsFetched": 6,
     "jobs": [ { "id": 104551977299, "name": "tests / Win g_SqlCE",
-                "conclusion": "failure", "path": "...", "bytes": 4499584 } ],
+                "conclusion": "failure", "path": "...", "bytes": 4499584, "reused": false } ],
     "failed": [ { "id": ..., "name": ..., "error": "..." } ]
   }
 
 `runStatus` / `runConclusion` are the run's own (latest attempt); `conclusionFilter` echoes
 -Conclusion. `jobsMatched: 0` with `runConclusion: success` means there is nothing to triage,
 not a failed fetch.
+
+Logs are fetched five at a time. A log already in WriteDir for the same job id is reused
+(`reused: true`); the id is kept beside it in `<leg>.log.id`. When a re-run replaces a leg's log,
+the earlier one is kept as `<leg>.log.<old job id>`, which the `*.log` readers skip.
 
 A job whose log GitHub has already expired (they age out) lands in `failed` with
 the API error rather than aborting the run - a partial fetch is still useful.
@@ -133,39 +137,63 @@ else {
     }
 }
 
-$fetched    = [System.Collections.Generic.List[object]]::new()
-$failed     = [System.Collections.Generic.List[object]]::new()
-$escapeFlag = @('--allow-escape-sequences')
+$shared = "$PSScriptRoot/_shared.ps1"
 
-foreach ($job in $jobs) {
+$results = @($jobs | ForEach-Object -ThrottleLimit 5 -Parallel {
+    $job = $_
+    . $using:shared
+
     # The job name carries '/' and spaces ("tests / Lin p_MySQL"); collapse to a filename that
-    # survives both filesystems and stays recognisable in a Grep result.
-    $safe = (($job.name -replace '[^A-Za-z0-9_-]', '-') -replace '-+', '-').Trim('-')
-    $path = Join-Path $WriteDir "$safe.log"
+    # survives both filesystems and stays recognisable in a Grep result. The readers take the leg
+    # name from it, so the job id goes into a side file instead.
+    $safe   = (($job.name -replace '[^A-Za-z0-9_-]', '-') -replace '-+', '-').Trim('-')
+    $path   = Join-Path $using:WriteDir "$safe.log"
+    $idFile = "$path.id"
 
-    $log = Invoke-Gh -ArgumentList (@('api', "repos/$Repo/actions/jobs/$($job.id)/logs") + $escapeFlag)
+    try {
+        $savedId = if ((Test-Path -LiteralPath $path) -and (Test-Path -LiteralPath $idFile)) { [System.IO.File]::ReadAllText($idFile).Trim() }
+        $reused  = $savedId -eq "$($job.id)"
 
-    # A gh that predates the flag rejects it - and passes the escapes through without it (gh 2.89.0).
-    if (-not $log.ok -and $escapeFlag.Count -gt 0 -and $log.error -match 'unknown flag: --allow-escape-sequences') {
-        $escapeFlag = @()
-        $log        = Invoke-Gh -ArgumentList @('api', "repos/$Repo/actions/jobs/$($job.id)/logs")
+        if (-not $reused) {
+            $endpoint = "repos/$($using:Repo)/actions/jobs/$($job.id)/logs"
+            $log      = Invoke-Gh -ArgumentList @('api', $endpoint, '--allow-escape-sequences')
+
+            # A gh that predates the flag rejects it - and passes the escapes through without it (gh 2.89.0).
+            if (-not $log.ok -and $log.error -match 'unknown flag: --allow-escape-sequences') {
+                $log = Invoke-Gh -ArgumentList @('api', $endpoint)
+            }
+
+            if (-not $log.ok) { throw $log.error }
+
+            # Moved into place whole: another session may be reading this folder.
+            $temp = "$path.tmp-$PID-$($job.id)"
+            [System.IO.File]::WriteAllText($temp, $log.stdout, [System.Text.UTF8Encoding]::new($false))
+
+            if ($savedId) { Move-Item -LiteralPath $path -Destination "$path.$savedId" -Force -ErrorAction Stop }
+            if (Test-Path -LiteralPath $idFile) { Remove-Item -LiteralPath $idFile -Force -ErrorAction Stop }
+            Move-Item -LiteralPath $temp -Destination $path -Force -ErrorAction Stop
+
+            # Only a finished job's log is final.
+            if ($job.conclusion) { [System.IO.File]::WriteAllText($idFile, "$($job.id)") }
+        }
+
+        [pscustomobject]@{
+            ok         = $true
+            id         = $job.id
+            name       = $job.name
+            conclusion = $job.conclusion
+            path       = $path
+            bytes      = (Get-Item -LiteralPath $path).Length
+            reused     = $reused
+        }
     }
-
-    if (-not $log.ok) {
-        $failed.Add([pscustomobject]@{ id = $job.id; name = $job.name; error = $log.error })
-        continue
+    catch {
+        [pscustomobject]@{ ok = $false; id = $job.id; name = $job.name; error = "$_" }
     }
+})
 
-    [System.IO.File]::WriteAllText($path, $log.stdout, [System.Text.UTF8Encoding]::new($false))
-
-    $fetched.Add([pscustomobject]@{
-        id         = $job.id
-        name       = $job.name
-        conclusion = $job.conclusion
-        path       = $path
-        bytes      = (Get-Item $path).Length
-    })
-}
+$fetched = @($results | Where-Object ok      | Sort-Object id | Select-Object id, name, conclusion, path, bytes, reused)
+$failed  = @($results | Where-Object { -not $_.ok } | Sort-Object id | Select-Object id, name, error)
 
 Write-JsonOutput ([ordered]@{
     runId            = $RunId

@@ -37,6 +37,8 @@ nothing alone: in PR #6587, 4 of 15 such tests (#6078, #6549, #5838, #4606) did 
 report at all (see `agents/test-writer.md` → *Reproducing a reported issue*). This is the endpoint guard
 above, applied to every candidate.
 
+The whole sweep, of which this is one phase: `/regression-sweep`.
+
 To find the release, test the releases rather than the commits, and all candidates in one pass:
 
 1. Detached worktree at a release tag. Port every candidate test into **one** untracked file there (one

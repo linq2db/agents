@@ -160,7 +160,7 @@ Following `AccessTests.cs:671-736`, each method is a `TestCaseSource` over (mode
 ## P7 Impact map (M/L)
 
 - `.github/workflows/build.yml` — searched `needs:` / `if:` / `paths`: six independent jobs, no aggregate, no path filter (`:21-24`, only `if: always()` at `:273`), so a new job runs on every PR and push to master/release — covered by E-5
-- Required checks — searched `wait-pr-checks.ps1`, `github-actions.md`: only Azure `build` is required (`.claude/scripts/wait-pr-checks.ps1:17-21`, `.claude/docs/github-actions.md:35`); the de-facto GitHub gate list is `wait-pr-checks.ps1:47-54` and `github-actions.md:13-20,27-28` — deferred: corpus edit after merge, adding "WASM runtime tests" to both lists
+- Required checks — searched `wait-pr-checks.ps1`, `github-actions.md`: only Azure `build` is required (`.claude/scripts/wait-pr-checks.ps1:17-21`, `.claude/docs/github-actions.md:35`); the de-facto GitHub gate list is `wait-pr-checks.ps1:47-54` and `github-actions.md:13-20,27-28` — deferred: landed 2026-12-19 (14ea04c, f4af4b4); was corpus edit after merge, adding "WASM runtime tests" to both lists
 - Action pin policy — searched `uses:` and the policy comments: SHA-pinned GitHub-owned actions only (`build.yml:17-18`, `publish-mcp.yml:11-12`, `github-actions.md:139-145`); no existing `setup-node` — covered by E-5
 - Upload of results — searched `upload-artifact`: pin `043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1` (`build.yml:142,151,272`); dotfile trap `github-actions.md:112-123` — covered by E-5 (trx path has no dotfile)
 - Standalone-project precedents — searched `Tests/*/*.csproj` headers: `Tests.Analyzers.csproj:7-8,41`, `Tests.SingleFile.csproj:6-7,33`, `Tests.FpuJit.csproj:4-6` — covered by E-1, E-2
@@ -181,7 +181,7 @@ Following `AccessTests.cs:671-736`, each method is a `TestCaseSource` over (mode
 - FPU JIT sweep input list — searched `ExpectedAssemblies`: applies to shipped `Source/` projects only (`testing.md:199`) — out-of-scope
 - Repo-root probe (A-3) — searched `FindRepoRoot|linq2db\.slnx` across `Tests/`: one caller, `TestProgressReporter.cs:210` (the heartbeat file path), plus the harness's own copy `WasmBundleRunner.cs:130` — covered by E-6, E-7, E-2
 - `TrimFull` vs `TrimPartial` bundle identity — searched the D-6 table in `publish-wasm-bundles.ps1:38-39` and G-10x's tuples: both modes are `linked/` present + reflection JSON on, so the per-publish check cannot tell them apart; today the #6168 `DeserializeNoConstructor` gate catches a `TrimFull` bundle published as partial (TO-5b), after #6168's fix nothing does — deferred: comment on #6168 (review round 2, posted with the A-6 push), its fix adds a `TrimMode` discriminator with the gate removal
-- Corpus test docs — searched `testing.md` for the standalone-project sections (`:145-200`): no section for the new host — deferred: corpus doc after merge ("Running the WASM runtime tests": the script, the Node requirement, the bundle path)
+- Corpus test docs — searched `testing.md` for the standalone-project sections (`:145-200`): no section for the new host — deferred: landed 2026-12-19 (14ea04c, f4af4b4); was corpus doc after merge ("Running the WASM runtime tests": the script, the Node requirement, the bundle path)
 
 ## P8 Test obligations (M/L)
 

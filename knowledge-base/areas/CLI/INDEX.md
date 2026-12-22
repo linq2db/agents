@@ -3,10 +3,10 @@ area: CLI
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 14/14
-coverage_tier_2: 135/137
+coverage_tier_2: 136/137
 ---
 
 # CLI
@@ -113,6 +113,8 @@ Files moved to `Commands/Scaffold/` (namespace `LinqToDB.CommandLine.Commands.Sc
 
 `Tests/LinqToDB.CLI` (`Tests.LinqToDB.CLI.csproj`, assembly `linq2db.CLI.Tests`, `OutputType=Exe`, NUnit MTP runner via `EnableNUnitRunner`, Shouldly, TrxReport/HangDump/Retry extensions) is a standalone test project: `ProjectReference` to `Source/LinqToDB.CLI/LinqToDB.CLI.csproj`, `Source/Shared/*.cs` removed from compilation, TFMs `net8.0;net9.0;net10.0` (`net10.0` only under `-c Testing`). It does not use the shared `Tests/Linq` infrastructure, needs no provider containers, and uses SQLite files only. Namespace `Tests.LinqToDB.CLI`. Tests reach internals because the CLI exposes `ICliEnvironment`, `ReadOnlySqlGuard`, `WindowsImpersonation`, `SecretConsoleReader`, `ExternalProviderLoader` as `public`.
 
+`QueryCommandTests` also holds the comment-terminator guard cases for `ReadOnlySqlGuard` against a SQLite provider (`QueryCommandTests.cs:431`, `:449`): `GenericGuardRefusesAmbiguousCommentTerminators` expects both `ReadOnlySqlGuard.Validate` and `ValidateSingleStatement` to refuse SQL where a lone `\r` ends a `--` comment or a nested `/* /* */ */` hides a statement ([#6367](https://github.com/linq2db/linq2db/issues/6367)) ; it is currently `[ActiveIssue(6367)]` (guard and provider disagree on comment terminators, expected `ShouldAssertException`). `GenericGuardAcceptsUnambiguousComments` pins that plain `--` (LF, CRLF, no trailing newline) and `/* */` comments stay allowed. The file now imports `Tests.Scaffold.Harness` for `ActiveIssue`.
+
 ### Harness (three styles)
 
 - **In-process** -- `new LinqToDBCliController().Execute(args, TestCliEnvironment)`. `TestCliEnvironment` (`TestCliEnvironment.cs:11`) is a fake `ICliEnvironment`: in-memory `Files`/`Directories`/`OwnerOnlyFiles`, `EnvironmentVariables`, queued `Secrets` and `InputLines`, fixed `BufferWidth = 120`, optional `WriteAllTextException` (atomic-write failure injection), and a `TestCredentialStore` (`TestCredentialStore.cs:9`, in-memory `linq2db/<profile>` map, `UnreadableTargets` simulates undecodable entries). Used by config-init, credentials, skill, query fixtures.
@@ -130,6 +132,7 @@ Files moved to `Commands/Scaffold/` (namespace `LinqToDB.CommandLine.Commands.Sc
 | `CredentialsCommandTests` | in-process | `credentials set` (secret prompts, mismatch rejection, `linq2db/<profile>` target), `list` (only linq2db profiles, continues after unreadable entry), `remove`, `clear` (confirmation, `--force`, removes unreadable) via `TestCredentialStore` |
 | `SecretConsoleReaderTests` | in-process | `SecretConsoleReader` masked entry: one `*` per char, paste, Backspace, Esc and Ctrl+U clear with reprompt, ignored control keys, mask disabled |
 | `WindowsImpersonationTests` | pure | `SplitUserName` (DOMAIN\user parsing) and `GetLogonOptions` (modes 2/3/8/9 -> logon type/provider, unknown mode falls back to 8), no Windows APIs called |
+| `WindowsImpersonationSessionTests` (detail) | Windows only (`[Platform(Include = "Win")]`) | runs the real `WindowsImpersonationSession` on duplicates of the current user's token (`DuplicateToken`, no password); each duplicate has its own token id, read back with `GetTokenInformation`. Pins: identity flows across awaits and async disposal, is restored after an exception and after cancellation, two overlapping sessions each keep their own identity, `Dispose` closes the token handle (`WindowsImpersonationSessionTests.cs:33`, `:63`, `:86`, `:102`, `:152`) |
 | `SkillCommandTests` | in-process | `skill` prints embedded `SKILL.md` (header and section checks), rejects arguments |
 | `McpSkillToolTests` | MCP | `linq2db_skill` returns the skill markdown, leaks no connection-string secrets, works with a non-existent database, empty stderr |
 | `McpCommandLineTests` | process | `help mcp` boundary (no `--sql`/`--output-file`/csv), invalid `--max-response-bytes`, query-only options rejected, csv startup output rejected |
@@ -262,6 +265,7 @@ Also (this delta): the test project gained a `ProjectReference` to `Tests/Tests.
 **Tier 1 -- 14/14 read** (this delta: `CommandLine/Commands/Scaffold/ScaffoldCommand.{cs,Execute,Interceptors,Options}.cs`, `CommandLine/Options/CliOption.cs` and `LinqToDB.CLI.csproj` re-read via diff).
 **Tier 2 -- 125/137 read** (this delta added 41 new Tier-2 files, 96 -> 137; 30 of them were read or scanned, 11 are counted but unread and listed under DEFERRED-COVERAGE. Prior-run lines below are unchanged.)
 **Tier 2 -- 135/137 read after the 2026-12-06 coverage-fill** (10 of the 12 unread files above were read in full: three `credentials-*.sh` scripts and seven `Tests/LinqToDB.CLI/Credentials*` fixtures and support files. Two stay unread: `WindowsImpersonationSessionTests.cs` and one further file that was not in this run's target list.)
+**Tier 2 -- 136/137 read after the 2026-12-18 coverage-fill** (`WindowsImpersonationSessionTests.cs` read in full; one file stays unread).
 **Tier 1 -- 14/14 read.**
 **Tier 2 -- 95/96 read** (79/96 before the coverage-fill run that read the 16 deferred files listed at the end of this block, the remaining parenthetical is the prior-run text). (this delta added the 20-file `Tests/LinqToDB.CLI/` test project to the denominator, 76 -> 96, and read all 20: harness, `.csproj` and small fixtures in full, `McpTestContracts.cs` first 60 lines, the large fixtures `QueryCommandTests.cs`, `McpInfoToolTests.cs`, `McpQueryExecutionToolTests.cs`, `ConfigInitCommandTests.cs`, `SchemaCommandTests.cs`, `CredentialsCommandTests.cs`, `SecretConsoleReaderTests.cs`, `QueryOutputValueConversionTests.cs`, `McpProtocolTests.cs`, `McpSchemaToolTests.cs` by test-method inventory only. The 17 unread Tier-2 files remain the prior-run deferrals.)
 **Prior-run Tier 2 line -- 59/76 read.** (denominator reflects current on-disk set; `DotnetToolSettings.xml` and `linq2db.cli.nuspec` deleted -- counted as visited with skip reason: file removed from repo; `PublicAPI.Shipped.txt` / `PublicAPI.Unshipped.txt` deleted in the latest delta and dropped from the denominator; 67 new Tier-2 files added by the delta, 16 of them deferred, see DEFERRED-COVERAGE)
@@ -368,5 +372,9 @@ Also (this delta): the test project gained a `ProjectReference` to `Tests/Tests.
 - `Tests/LinqToDB.CLI/CredentialsCliProtocolTests.cs` -- 81 cases over a scripted `ICredentialsCliRunner`: request framing, strict answer parsing, per-verb status rules, forged-record and mixed-case list handling for `clear`, password redaction, target validation.
 - `Tests/LinqToDB.CLI/CredentialsCliTemplateTests.cs` -- 42 POSIX-only cases running the three generated scripts against fake `secret-tool`, `pass`, `vault` executables (see "Credential stores").
 - `Tests/LinqToDB.CLI/CredentialsCliTestSupport.cs` -- shared helpers: private temp directories, per-OS `WriteScript`, `Request`, `Settings`, `CreateRunner`, the once-per-run warmed copy of `secrethelper.cs` (`GetSecretHelperSource`, `SecretHelperCommandLine`, `WriteSecretHelperWrapper`), cross-process `AcquireFileLock`.
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Tests/LinqToDB.CLI/QueryCommandTests.cs` (M) -- read the diff in full: two new guard test methods (comment-terminator refusal marked `[ActiveIssue(6367)]`, unambiguous-comment acceptance) and a `Tests.Scaffold.Harness` using.
+- `Tests/LinqToDB.CLI/WindowsImpersonationSessionTests.cs` (coverage-fill) -- read in full, taken off the deferred queue.
 
 </details>

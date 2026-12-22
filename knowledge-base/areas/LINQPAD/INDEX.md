@@ -3,8 +3,8 @@ area: LINQPAD
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 15/15
 coverage_tier_2: 51/52
 ---
@@ -153,6 +153,7 @@ Two project files govern the area:
 - `LINQPad.Reference` NuGet -- `DynamicDataContextDriver`, etc.
 - `Microsoft.CodeAnalysis.CSharp` NuGet -- Roslyn compilation.
 - Database client NuGets (`DuckDB.NET.Data.Full`, `Ydb.Sdk`, `Npgsql`, `MySqlConnector`, ...) -- on net10.0-windows these are compile-time references of `LinqToDB.LINQPad.csproj` only. They are NOT dependencies of the NuGet package (`LinqToDB.LINQPad.Pack.csproj`) and are declared per connection through `IDatabaseProvider.GetNuGetPackages` / `DataContextDriver.OverrideDriverDependencies`. The net472 `.lpx` still bundles every client.
+- `System.Security.Cryptography.Pkcs` and `System.Text.Json` -- direct references in `LinqToDB.LINQPad.csproj` (`:57`, `:59`) that only lift transitive vulnerable packages (Pkcs via `Microsoft.Data.SqlClient`, `System.Text.Json` via `Oracle.ManagedDataAccess`, GHSA-jhxf-6qff-p2jg) because the lpx bundles its dependencies. Versions are central.
 
 **Inbound:** standalone driver project, nothing inside `Source/LinqToDB/` depends on this area.
 
@@ -265,5 +266,8 @@ Two project files govern the area:
 - `Source/LinqToDB.LINQPad/README.md` -- queries run on .NET 10+, Access managed LibRed engine.
 - `Source/LinqToDB.LINQPad/UI/Model/DynamicConnectionModel.cs` -- paired-provider secondary connection model, labels, `SecondaryProvider` property removed, hidden-provider retention.
 - `Source/LinqToDB.LINQPad/UI/Settings/DynamicConnectionTab.xaml` -- connection string labels bound to model, secondary tooltip reworded.
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Source/LinqToDB.LINQPad/LinqToDB.LINQPad.csproj` (M) -- read the diff in full: added `<PackageReference Include="System.Text.Json" />` with a GHSA-jhxf-6qff-p2jg comment, next to the existing Pkcs pin.
 
 </details>

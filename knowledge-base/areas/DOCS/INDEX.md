@@ -3,15 +3,15 @@ area: DOCS
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
-coverage_tier_1: 6/6
-coverage_tier_2: 31/31
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
+coverage_tier_1: 5/5
+coverage_tier_2: 36/36
 ---
 
 # DOCS
 
-The docfx documentation site (https://linq2db.github.io), moved into the repository by #6265 and reorganized by #6482 (landing page, `documentation/` section, redirects, SQL demo). Hand-written articles live under `docs/source/documentation/` (moved from `docs/source/articles/`, which now holds only a landing page with a Release Notes card) plus an API reference generated at build time from 16 metadata entries over the `Source/` projects. There are no C# types in this area except the reference copy `docs/tools/sql-demo/SqlDemoGenerator.cs` (not compiled where it lives). Publishing is done by `.github/workflows/docs.yml`, owned by [BUILD](../BUILD/INDEX.md) and read here for context only.
+The docfx documentation site (https://linq2db.github.io), moved into the repository by #6265 and reorganized by #6482 (landing page, `documentation/` section, redirects, SQL demo). Hand-written articles live under `docs/source/documentation/` (moved from `docs/source/articles/`, which no longer exists) plus an API reference generated at build time from 14 metadata entries over the `Source/` projects. The section also holds an Analyzers rule reference and one release-notes page per released version (see the Release notes and Analyzer rules subsystems). There are no C# types in this area except the reference copy `docs/tools/sql-demo/SqlDemoGenerator.cs` (not compiled where it lives). Publishing is done by `.github/workflows/docs.yml`, owned by [BUILD](../BUILD/INDEX.md) and read here for context only.
 
 ## Key types
 
@@ -21,7 +21,7 @@ None in the site itself. The artifacts are JSON/YAML/Markdown/PowerShell/HTML. I
 
 ### Build pipeline (`docs/build.ps1`)
 
-- Reads the pin `docs/docfx-version.json` (tag `linq2db-20261112-6cf15a5`, SHA-256 verified), downloads `docfx.zip` from the MaceWindu/docfx fork on first use and caches it at `.build/docfx/<sha256>/`. A hash mismatch deletes the zip and throws.
+- Reads the pin `docs/docfx-version.json` (tag `linq2db-20261207-40f0a83`, SHA-256 verified), downloads `docfx.zip` from the MaceWindu/docfx fork on first use and caches it at `.build/docfx/<sha256>/`. A hash mismatch deletes the zip and throws.
 - Cleans `.build/docs/_site` and `docs/source/api` first.
 - Pre-builds `Source/LinqToDB.FSharp/LinqToDB.FSharp.fsproj` in Release with `-p:RunAnalyzersDuringBuild=false -p:EnforceCodeStyleInBuild=false`. Docs reads the F# API from the built DLL under `.build/bin/LinqToDB.FSharp/Release/`, and the flags avoid IDE0390/IDE0391 errors on newer Roslyn.
 - Runs `dotnet docfx.dll docs/source/docfx.json`, adding `--warningsAsErrors` when `-WarningsAsErrors` is passed (CI mode). Must run from the repo root so `global.json` resolves for docfx's inner `dotnet restore`.
@@ -29,28 +29,30 @@ None in the site itself. The artifacts are JSON/YAML/Markdown/PowerShell/HTML. I
 
 ### Why a custom docfx
 
-Many assemblies declare the same namespaces (mostly `LinqToDB`), and docfx UIDs derive from the fully-qualified name alone, so pages collide (dotnet/docfx#8966). The pinned fork carries dotnet/docfx#11090: top-level `assemblyUids` (12 assemblies: `linq2db`, `linq2db.Extensions`, `linq2db.Compat`, `linq2db.FSharp`, `linq2db.Remote.*`, `linq2db.Tools`, `linq2db.Scaffold`) and per-entry `assemblyUidOverride` for the three EF Core entries (EF3, EF10, EF11), which all build an assembly named `linq2db.EntityFrameworkCore`. UIDs look like `linq2db.Tools::LinqToDB.Tools...`. `::` becomes `--` in file names, and displayed namespaces stay unqualified (`assemblyLabel` unset). `linq2db.Identity` is deliberately not in `assemblyUids`. The fork's Roslyn must be at least the version `Source/CodeGenerators` builds against, else `CS8795` and "No .NET API detected". `docs/README.md` says to drop the download once the options ship in released docfx.
+Many assemblies declare the same namespaces (mostly `LinqToDB`), and docfx UIDs derive from the fully-qualified name alone, so pages collide (dotnet/docfx#8966). The pinned fork carries dotnet/docfx#11090: top-level `assemblyUids` (12 assemblies: `linq2db`, `linq2db.Extensions`, `linq2db.Compat`, `linq2db.FSharp`, `linq2db.Remote.*`, `linq2db.Tools`, `linq2db.Scaffold`) (the per-entry `assemblyUidOverride` for the EF Core entries was removed, see below). UIDs look like `linq2db.Tools::LinqToDB.Tools...`. `::` becomes `--` in file names, and displayed namespaces stay unqualified (`assemblyLabel` unset). `linq2db.Identity` is deliberately not in `assemblyUids`. The fork's Roslyn must be at least the version `Source/CodeGenerators` builds against, else `CS8795` and "No .NET API detected". `docs/README.md` says to drop the download once the options ship in released docfx.
+The fork branch is now `custom/linq2db-full` (upstream `main` plus dotnet/docfx#11090, #11219, #11264 and the fork's multi-framework work). Besides `assemblyUids` it provides `targetFrameworks` / `defaultFramework` / `variantIgnore` (all TFMs of a project on one page set), `axes` (EF Core versions on one page set, picked by `?ef-core=<id>`) and the theme flags `_enableApiAppliesToPicker`, `_disableApiAppliesToFrameworks`, `_enableApiImplementingTypes`. `assemblyUidOverride` is gone: `LinqToDB.EntityFrameworkCore` is no longer in `assemblyUids` (like `LinqToDB.Identity`), since the three EF projects are one `axes` entry.
 
 ### API reference generation (`docs/source/docfx.json`)
 
-16 `metadata` entries (was 17: EF8 and EF9 removed, EF11 added), each with `filter: filter.yml` and its own `output` folder `api/<name>`:
+14 `metadata` entries (was 16: the three EF Core entries merged into one `axes` entry), each with `filter: filter.yml` and its own `output` folder `api/<name>`:
 
 | Output | Source | Notes |
 |---|---|---|
-| `api/linq2db` | `Source/LinqToDB/LinqToDB.csproj` | `TargetFramework=net11.0` (was net10.0) |
-| `api/linq2db.extensions`, `.compat`, `.tools`, `.scaffold`, `.identity` | matching `Source/LinqToDB.*` csproj | net11.0 |
-| `api/linq2db.remote.grpc`, `.httpclient.client`, `.httpclient.server`, `.signalr.client`, `.signalr.server` | `Source/LinqToDB.Remote.*` csproj | net11.0 |
+| `api/linq2db` | `Source/LinqToDB/LinqToDB.csproj` | `targetFrameworks: "*"`, `defaultFramework: net11.0`, `variantIgnore: [attributes, inheritdoc]` (replaces the global `TargetFramework=net11.0` property) |
+| `api/linq2db.extensions`, `.compat`, `.tools`, `.scaffold`, `.identity` | matching `Source/LinqToDB.*` csproj | same `targetFrameworks` settings |
+| `api/linq2db.remote.grpc`, `.httpclient.client`, `.httpclient.server`, `.signalr.client`, `.signalr.server` | `Source/LinqToDB.Remote.*` csproj | same `targetFrameworks` settings |
 | `api/linq2db.remote.wcf` | `Source/LinqToDB.Remote.Wcf` csproj | no TFM override |
 | `api/linq2db.fsharp` | built DLL `.build/bin/LinqToDB.FSharp/Release/netstandard2.0/linq2db.FSharp.dll` | single TFM on purpose. `references` take FSharp.Core and Microsoft.Bcl.AsyncInterfaces from the net462 output |
-| `api/linq2db.efcore.3`, `.10`, `.11` | `Source/LinqToDB.EntityFrameworkCore/LinqToDB.EntityFrameworkCore.EF{3,10,11}.csproj` | `assemblyUidOverride` `linq2db.EntityFrameworkCore.EF<n>` |
+| `api/linq2db.efcore` | `Source/LinqToDB.EntityFrameworkCore/LinqToDB.EntityFrameworkCore.EF{3,10,11}.csproj` | one entry with an `axes` "EF Core" (values `ef3`, `ef10`, `ef11`, default `ef11`) and `variantIgnore: [attributes, documentation]`. A new EF version is a new project in `files` plus an axis value |
 
-docfx documents one TFM per project. The `TargetFramework=net11.0` property is global so it reaches referenced projects, and the two netstandard2.0 analyzer projects keep theirs via `TreatAsLocalProperty` (dotnet/docfx#10772). `filter.yml` has one `apiRules` exclusion: `System.Object` types (`uidRegex: .*System\.Object`).
+Released docfx documents one TFM per project; the fork's `targetFrameworks` documents all of them on one page set, with `defaultFramework` content plus what differs. The older global `TargetFramework=net11.0` property and its `TreatAsLocalProperty` workaround (dotnet/docfx#10772) are no longer in `docfx.json`. `filter.yml` has two `apiRules` exclusions: `System.Object` types (`uidRegex: .*System\.Object`) and (new) the COM interfaces `^System\.Runtime\.InteropServices\._` that .NET Framework attributes, exceptions and reflection types implement.
 
 ### Site build and theme
 
-`build.content`: `api/**/*.{md,yml}`, `articles/**/*.{md,yml}`, `documentation/**/*.{md,yml}` (new), `toc.yml`, `*.md`. `resource`: `images/**`, png/jpg, `documentation/cli-help.txt` (moved), `.nojekyll`, plus a third resource group `articles/**/*.html` with `src: redirects` (see Redirects). `dest` is `../../.build/docs/_site`. Templates: `default`, `modern`, `templates/custom` (`main.css`, `main.js`). Post-processor `ExtractSearchIndex`, search enabled. Global metadata changed: `_lang: en`, a new `_appFooter` with GitHub/NuGet/Release notes/Discussions/MIT License links, and contribution links are now enabled (`_gitContribute` repo `linq2db/linq2db`, branch `master`) with `fileMetadata` `_disableContribution` for `api/**` only (previously disabled globally). The Get Started "Overview" article (`documentation/get-started/overview.md`, `uid: overview`) is a single `[!include]` of the repo root `README.md`, and the Contributing article (`documentation/project/contrib.md`, `uid: contrib`) is a single `[!include]` of the repo root `CONTRIBUTING.md` plus a "See also" link to `xref:newissue`, so edits to those root files affect the site and trigger the docs workflow. `docs/source/index.md` is no longer an include of `README.md`: it is now a ~1000-line hand-written HTML landing page (hero, install box with copy button, tabbed C# + SQL demo, steps).
+`build.content`: `api/**/*.{md,yml}`, `documentation/**/*.{md,yml}` (the `articles/**` glob was removed with the folder), `toc.yml`, `*.md`. `resource`: `images/**`, png/jpg, `documentation/cli-help.txt` (moved), `.nojekyll`, plus a third resource group `articles/**/*.html` with `src: redirects` (see Redirects). `dest` is `../../.build/docs/_site`. Templates: `default`, `modern`, `templates/custom` (`main.css`, `main.js`). Post-processor `ExtractSearchIndex`, search enabled. Global metadata changed: `_lang: en`, a new `_appFooter` with GitHub/NuGet/Release notes (now `/documentation/release-notes/index.html`, was the wiki)/Discussions/MIT License links, the fork pickers `_enableApiAppliesToPicker`, `_disableApiAppliesToFrameworks`, `_enableApiImplementingTypes`, and contribution links are now enabled (`_gitContribute` repo `linq2db/linq2db`, branch `master`) with `fileMetadata` `_disableContribution` for `api/**` only (previously disabled globally). The Get Started "Overview" article (`documentation/get-started/overview.md`, `uid: overview`) is a single `[!include]` of the repo root `README.md`, and the Contributing article (`documentation/project/contrib.md`, `uid: contrib`) is a single `[!include]` of the repo root `CONTRIBUTING.md` plus a "See also" link to `xref:newissue`, so edits to those root files affect the site and trigger the docs workflow. `docs/source/index.md` is no longer an include of `README.md`: it is now a ~1000-line hand-written HTML landing page (hero, install box with copy button, tabbed C# + SQL demo, steps).
 
 `templates/custom/public/main.js` (delta) now defines a docfx `start()` hook: a document-level click handler opens external links in a new tab with `rel="noopener noreferrer"` (docfx only does that inside `<article>`), WCAG fixes (a `MutationObserver` adds `role="button"` and `href="#"` to theme-picker dropdown toggles, a `ResizeObserver` adds `tabindex="0"` to horizontally scrolling `pre > code`, `pre.demo-code` and `pre.landing-step-code`), and the install-command copy button (`.landing-install` gets a `.landing-copy` button using `navigator.clipboard`). `main.css` grew by ~950 lines (landing page, demo tabs, doc cards, `--code-*` dark/light theme variables).
+`main.css` also gained release-notes rules (keyed on `article[data-uid^="release-notes-"]`): hide H3 `link-secondary` entries from "In this article", relabel the footer Previous/Next links with the adjacent version plus bootstrap-icons chevrons, and style `.release-date`, `.release-current` and `.release-list`. `docs/source/index.md` gained a "What's new" link between `<!-- rn:latest:start -->` / `<!-- rn:latest:end -->` markers pointing at the latest release page (currently `6.6.0.md`).
 
 ### SQL demo (`docs/tools/sql-demo/`, new)
 
@@ -58,13 +60,23 @@ docfx documents one TFM per project. The `TargetFramework=net11.0` property is g
 
 ### Redirects (`docs/source/redirects/articles/**/*.html`, new)
 
-25 static stub pages, one per moved article (cli, faq, general/*, get-started/*, how-to/*, links, project/*, sql/*, t4). Each has a `meta refresh` plus `location.replace(<new path> + location.hash)` so the `#anchor` survives (docfx `redirect_url` would drop it), e.g. `redirects/articles/faq.html` redirects to `../documentation/faq.html`. They are copied as plain resources with `src: redirects`, so they publish at `articles/...` without living in the real `articles/` folder. GitHub Pages has no server-side redirects, so a page that moves needs a new stub (rule recorded in `docs/README.md`). Stubs exist for the moved articles only, not for the section `toc.yml` files or `cli-help.txt`.
+25 static stub pages, one per moved article (cli, faq, general/*, get-started/*, how-to/*, links, project/*, sql/*, t4). Each has a `meta refresh` plus `location.replace(<new path> + location.hash)` so the `#anchor` survives (docfx `redirect_url` would drop it), e.g. `redirects/articles/faq.html` redirects to `../documentation/faq.html`. They are copied as plain resources with `src: redirects`, so they publish at `articles/...` without living in the real `articles/` folder. GitHub Pages has no server-side redirects, so an article that moves needs a new stub (rule recorded in `docs/README.md`); API pages get none. Stubs exist for the moved articles only, not for the section `toc.yml` files or `cli-help.txt`.
+
+### Release notes (`docs/source/documentation/release-notes/`, new)
+
+Release notes moved from the GitHub wiki (`Releases-and-Roadmap`) into the site: 96 version pages named `<version>.md` (1.0.7.3 through 6.6.0, including the four-part `5.4.1.9`; prereleases are sections of their final release's page), plus `index.md` (`uid: release-notes`) and `toc.yml`. Version pages have front matter `uid: release-notes-<version>`, `title: Release <version>`, `releaseDate:` (NuGet publish date, or the git tag commit date for versions nuget.org does not list, such as 1.0.7.5 and the 4.0.0 previews) and a "Released ..." line; bodies are per-component sections (`## LinqToDB`) with `### Breaking changes` / `### Added` / `### Fixed` style subsections. `index.md` is hand-shaped HTML: a "Current" card (`.release-current`), a "Previous Releases" list for the last eight, and per-major cards ("Older Versions"). `toc.yml` is Overview plus one expanded group per major (`6.x` ...) listing versions newest first.
+
+Maintenance (from `docs/README.md`): the release process writes a new version page with the `/release-notes` skill and regenerates the folder's `toc.yml`, `index.md` and the home page `rn:latest` link as a whole, so hand edits to those three are overwritten (`release-notes-draft.ps1 -Action rebuild-nav` regenerates them after a date fix). Pages of released versions are ordinary files fixed by ordinary PRs. Other pages link into it by relative path (for example `general/interceptors.md` now links `../release-notes/4.0.0.md#migration-to-interceptors` instead of the wiki).
+
+### Analyzer rules (`docs/source/documentation/analyzers/`, new)
+
+One page per rule of the `linq2db.Analyzers` package: `L2DB1001.md` (Sql.Window instead of legacy `Sql.Ext` window functions), `L2DB1002.md` (duration comparison the unit cannot represent), `L2DB1003.md` (server-side-only stub declaration), `L2DB1004.md` (stub should throw `ServerSideOnlyException`), plus `index.md` (`uid: analyzers`; rule table with severity and "Since" version linking the release notes, `.editorconfig` configuration by category `LinqToDB` or rule id, `EnableLinqToDBAnalyzers=false` MSBuild switch, Roslyn 5.0 requirement since 6.6.0) and `toc.yml`. Rule pages carry `uid: analyzers-<id lower case>` and a heading `# <id>: <title>`. `Tests/Tests.Analyzers/AnalyzerDocumentationTests` fails when a page, index link, toc entry, `helpLinkUri`, packed readme link or `AnalyzerReleases.*.md` link is missing or is not the page URL (per `docs/README.md`); titles, severities and versions are not checked.
 
 ### Navigation
 
-- `docs/source/toc.yml`: top bar "Documentation" (`documentation/`, `topicHref: documentation/index.md`, new), "Articles" (`articles/`, `topicHref: articles/index.md`) and an "API Documentation" dropdown listing the 16 API entries (labels such as "Linq To DB for Entity Framework Core 11"). Adding a metadata entry requires a matching entry here.
-- `docs/source/documentation/toc.yml` (new, content of the old articles toc): Get Started, General Topics, SQL, How To, CLI Scaffold Tool (`cli.md`), T4 Templates (Obsoleted, `t4.md`), FAQ, Project. Each section has its own `toc.yml` (merge has a nested one). The get-started `toc.yml` gained an "Overview" entry first.
-- `docs/source/articles/toc.yml` now only lists Release Notes (external wiki link). `documentation/index.md` and `articles/index.md` are card-grid landing pages (`_disableAffix`, `_disableNextArticle`, bootstrap `card doc-card` markup, `stretched-link`), the Articles one with a single Release Notes card.
+- `docs/source/toc.yml`: top bar "Documentation" (`documentation/`, `topicHref: documentation/index.md`, new), an "API Documentation" dropdown listing the API entries (one "Linq To DB for Entity Framework Core" entry, `api/linq2db.efcore/`, replaces the three versioned ones). The "Articles" tab was removed. Adding a metadata entry requires a matching entry here.
+- `docs/source/documentation/toc.yml` (new, content of the old articles toc): Get Started, General Topics, SQL, How To, CLI Scaffold Tool (`cli.md`), T4 Templates (Obsoleted, `t4.md`), FAQ, Project, Analyzers (`analyzers/`, topic `analyzers/index.md`), Release Notes (`release-notes/`, topic `release-notes/index.md`). Each section has its own `toc.yml` (merge has a nested one). The get-started `toc.yml` gained an "Overview" entry first.
+- `docs/source/articles/toc.yml` and `articles/index.md` were deleted (the folder is gone; old URLs are covered by the redirect stubs). `documentation/index.md` is a card-grid landing page (`_disableAffix`, `_disableNextArticle`, bootstrap `card doc-card` markup, `stretched-link`) and now has Analyzers and Release Notes cards.
 
 ### Article taxonomy (`docs/source/documentation/`, moved from `articles/` by #6482)
 
@@ -75,9 +87,12 @@ docfx documents one TFM per project. The `TargetFramework=net11.0` property is g
 | sql | `join-operators.md`, `cte.md` (`AsCte`), `bulk-copy.md` (`BulkCopy` overloads), `window-functions-(analytic-functions).md` (`Sql.Ext.*.Over()...ToValue()`), `query-extensions.md` (`QueryExtensionScope`, `TableID`, `Sql.TableAlias/TableName/TableSpec`), `merge/` (4 articles: API, background, description, migration) | SQL feature guides |
 | how-to | `using-mapvalue-attribute-to-control-mapping.md` (`uid: mapvalue`), `teach-linq2db-convert-custom-net-code-to-sql.md` (no `uid`) | Mapping and custom-conversion recipes |
 | project | `contrib.md` (`uid: contrib`), `issue-reporting.md` (`uid: newissue`) | Contribution and issue reporting |
+| analyzers | `index.md` (`uid: analyzers`), `L2DB1001.md` to `L2DB1004.md`, `toc.yml` | Analyzer rule reference |
+| release-notes | `index.md` (`uid: release-notes`), 96 `<version>.md` pages, `toc.yml` | Release history, one page per version |
 | top level | `index.md` (new card grid), `toc.yml` (new), `cli.md`, `cli-help.txt`, `t4.md`, `faq.md`, `links.md` | CLI scaffold tool (`cli-help.txt` is a help dump shipped as a resource, not an article), obsolete T4, FAQ, links |
 
 `general/databases.md` (`uid: databases`) was rewritten rather than just moved: the provider table now lists ClickHouse (`ClickHouse`, `ClickHouse.Driver`, `ClickHouse.Octonica`, `ClickHouse.MySql`), DuckDB, Firebird versions 2.5 to 5, MariaDB (`MariaDB.10*`), the Access family (`Access.Jet.*`, `Access.Ace.*`, `Access.LibRed`), SQL Server through `SqlServer.2025` (`SqlServer.2000` dropped), MySQL `5.7`/`8.0` per client library, PostgreSQL up to `PostgreSQL.19`, and YDB. It is a hand-maintained mirror of `ProviderName` constants and can drift (not cross-checked here against `Source/`).
+Delta: a closing line "Haven't found your database? Check this issue" (linq2db#1014) was appended. `general/interceptors.md` Migration section now links the in-site `release-notes/4.0.0.md#migration-to-interceptors`.
 
 Articles use `uid:` front-matter for `xref` links (`Interceptors`, `databases`, `Metrics`, `Bulk-Copy`, `CTE`, `cli`, `scaffold-t4`, `mapvalue`, `contrib`, `newissue`, `overview`, `Merge`, `Merge-API-Background`, `Merge-API-Description`, `Merge-API-Migration`). API links use assembly-qualified UIDs such as `xref:linq2db::LinqToDB.ProviderName`.
 
@@ -104,8 +119,9 @@ Articles use `uid:` front-matter for `xref` links (`Interceptors`, `databases`, 
 ## Interactions
 
 - Docs workflow (`.github/workflows/docs.yml`, [BUILD](../BUILD/INDEX.md)): a PR runs the build only when `docs/`, root `README.md`/`CONTRIBUTING.md`, `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `Source/Analyzers.Common.props`, `Source/**/Directory.Build.props` or the workflow changed. The decision is made in a `changes` job so a skipped check still satisfies branch protection.
+- Deploy guard (per `docs/README.md`): the site is a single snapshot replaced on each deploy, so a release (or dispatch) whose version is below the highest existing `v*` tag is not deployed, because its tree would lack newer release-notes pages that packages link to. Prereleases now deploy too. Tags up to v6.6.0 carry a workflow without the check and must never be re-run or re-dispatched. `-f guard_tag=v<version>` dispatches a dry check (`Release guard` step). Workflow itself not re-read in this run.
 - Build job: windows-2025, .NET 10.x, cache keyed on `docs/docfx-version.json`, `./docs/build.ps1 -WarningsAsErrors`, uploads the `docs-site` artifact (7 days, hidden files included for `.nojekyll`). The docfx entries now set `TargetFramework=net11.0` (net10.0 before), so the build needs an SDK able to target net11.0 (not re-checked against the workflow in this run).
-- Deploy job: ubuntu, `docs` environment, `DOCS_DEPLOY_KEY`. It rsyncs to `linq2db/linq2db.github.io` master and commits with a message of the form "Docs: linq2db TAG". Triggers: a non-prerelease release (tags containing a hyphen are skipped) or `workflow_dispatch` with `deploy=true` from a `v*` tag.
+- Deploy job: ubuntu, `docs` environment, `DOCS_DEPLOY_KEY`. It rsyncs to `linq2db/linq2db.github.io` master and commits with a message of the form "Docs: linq2db TAG". Triggers: a published release, prereleases included, or `workflow_dispatch` with `deploy=true` from a `v*` tag; both only when the `latest` job finds no `v*` tag with a higher base version.
 - `docs/Docs.csproj` (`Microsoft.Build.NoTargets/3.7.0`) is a Solution Explorer visibility project only. It strips all `PackageReference`/`Compile` injected by `Directory.Build.props`, excludes `source/api/**` and `source/obj/**`, and sets `IsPackable=false`.
 - API pages mirror the public surface of the `Source/` projects, so public-API changes flow into the site on the next release. Removing or adding an EF Core target (EF8/EF9 dropped, EF11 added) means editing `docfx.json` metadata and `toc.yml` together.
 - `cli.md` documents the `Source/LinqToDB.Scaffold` / `linq2db.Tools` interceptor surface by hand, so changes to those types need a manual article update (no generation link). `t4.md` likewise hand-mirrors `GetSchemaOptions` (`Source/LinqToDB/SchemaProvider/`) and the `LinqToDB.Templates` ttinclude options. The Merge articles hand-mirror the merge builder extension methods and interfaces, `databases.md` hand-mirrors `ProviderName`, and `issue-reporting.md` depends on `Configuration.Linq.GenerateExpressionTest` in `Source/LinqToDB/Common/Configuration.cs`.
@@ -119,7 +135,7 @@ Articles use `uid:` front-matter for `xref` links (`Interceptors`, `databases`, 
 
 ## Known issues / debt
 
-- Depends on an unreleased docfx fork (dotnet/docfx#11090). The pin needs a manual refresh during release prep (`/release-deps`) and a Roslyn-version check. The pin was bumped to `linq2db-20261112-6cf15a5` in this delta.
+- Depends on an unreleased docfx fork (dotnet/docfx#11090). The pin needs a manual refresh during release prep (`/release-deps`) and a Roslyn-version check. The pin is `linq2db-20261207-40f0a83` (bumped in this delta). The fork-only options now also include `targetFrameworks`, `axes` and theme pickers, so a plain docfx cannot build this site.
 - Build is tested on Windows only. The F# pre-build compiles `LinqToDB` across TFMs just to read one API surface.
 - `linq2db.Remote.Wcf` and the EF entries do not set `TargetFramework`, so their API reflects the project first TFM.
 - `LinqToDB.Identity` is outside `assemblyUids` by design. A future reference into it from another entry would produce unqualified UIDs and silently lose links.
@@ -130,6 +146,8 @@ Articles use `uid:` front-matter for `xref` links (`Interceptors`, `databases`, 
 - Redirect stubs are hand-written per moved page and only cover the 25 articles moved by #6482, with no check that a stub target exists. Any future move or rename silently breaks old URLs unless a stub is added. `overview.md` is new and needs none.
 - Landing-page SQL demo: `index.md` is edited by a generator plus by hand (the C# panes and the Temp Table pane are hand-written HTML, markers must stay well-formed), the generator is an uncompiled reference copy, and `main.css` layout numbers (47:58 pane split, 1220px breakpoint, 815px minimum) are tuned to the current widest lines (58 SQL, 47 C# characters), so a wider line scrolls sideways. The Temp Table tab is exempt from the currency check.
 - `databases.md` provider list and `docs/source/documentation/index.md` card copy are hand-maintained and can lag `ProviderName` and the actual `Source/` projects.
+- Release-notes `index.md`, `toc.yml` and the `rn:latest` home link are generated as a whole and overwritten by release prep, so they must not be hand-edited. The page dates (`releaseDate:`) are partly git-tag dates, not NuGet dates. The 96 historical pages were moved from the wiki and not re-read here beyond `6.6.0.md` and the index.
+- Analyzer pages are checked mechanically only for existence and link targets (`AnalyzerDocumentationTests`); titles, severity and "Since" values in `analyzers/index.md` are hand-synced.
 
 ## See also
 
@@ -140,10 +158,11 @@ Articles use `uid:` front-matter for `xref` links (`Interceptors`, `databases`, 
 - `docs/source/docfx.json`, `docs/build.ps1`, `docs/docfx-version.json`, `docs/source/filter.yml`, `.github/workflows/docs.yml`.
 - `docs/source/documentation/cli.md` (scaffold CLI and interceptor reference), `docs/source/documentation/faq.md`, `docs/source/documentation/t4.md` (obsolete T4 option catalog), `docs/source/documentation/sql/merge/` (Merge API articles), `docs/source/documentation/general/databases.md` (provider names).
 - `docs/source/index.md` (landing page), `docs/source/templates/custom/public/main.css` and `main.js`, `docs/source/redirects/`, `docs/tools/sql-demo/SqlDemoGenerator.cs`.
+- `docs/source/documentation/release-notes/` (`index.md`, `toc.yml`, per-version pages), `docs/source/documentation/analyzers/`.
 
 <details><summary>Coverage</summary>
 
-Tier 1: 6/6 read in full: `docs/source/docfx.json`, `docs/build.ps1`, `docs/Docs.csproj`, `docs/README.md`, `docs/source/toc.yml`, `docs/source/articles/toc.yml`.
+Tier 1: 5/5 read in full: `docs/source/docfx.json`, `docs/build.ps1`, `docs/Docs.csproj`, `docs/README.md`, `docs/source/toc.yml` (the sixth, `docs/source/articles/toc.yml`, was deleted in the delta of sha 1db51060c).
 
 Also read (outside the Tier-1 list): `docs/docfx-version.json`, `docs/source/filter.yml`, `docs/source/index.md`, `.github/workflows/docs.yml` (context), and the section `toc.yml` files (general, sql, sql/merge, get-started, how-to, project).
 
@@ -190,4 +209,21 @@ Read (this run -- delta): range 1732302e2..50e1a763f (#6482 docs reorganization,
 - `docs/source/templates/custom/public/main.css` (M, ~950 lines) and `main.js` (M): landing/demo theme, `start()` hook (external-link new tab, WCAG fixes, copy button).
 - `docs/tools/sql-demo/README.md` (A, read in full) and `SqlDemoGenerator.cs` (A, 849 lines, structure grepped, not read line by line): SQL demo maintenance guide and reference generator.
 - Not checked in this run: the full text of the 1000-line `docs/source/index.md` and the `documentation/index.md` cards beyond the first 30 lines, `main.css` content, and workflow `docs.yml` changes (not in changedFiles).
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f). Tier 2 is now 36/36: 31 prior, minus deleted `articles/index.md`, plus 6 new (`analyzers/index.md`, `analyzers/toc.yml`, `analyzers/L2DB1001.md`, `release-notes/index.md`, `release-notes/toc.yml`, `release-notes/6.6.0.md`). The other 3 analyzer rule pages and 95 release-notes version pages are counted as Tier 3 (boilerplate-structured, one page read, the rest by name).
+- `docs/README.md` (M, read in full diff): release-notes and analyzer-rule sections, deploy release guard, fork option list, new fork branch `custom/linq2db-full`.
+- `docs/docfx-version.json` (M, diff): pin bumped to tag `linq2db-20261207-40f0a83`, sourceCommit `40f0a836`.
+- `docs/source/docfx.json` (M, diff read in full): `targetFrameworks`/`axes` replace `TargetFramework` property and `assemblyUidOverride`, EF entries merged to `api/linq2db.efcore` (14 entries), `articles/**` content glob removed, footer release-notes link, pickers.
+- `docs/source/toc.yml` (M): Articles tab removed, three EF dropdown entries replaced by one.
+- `docs/source/articles/toc.yml` (D), `docs/source/articles/index.md` (D): the articles folder no longer exists.
+- `docs/source/filter.yml` (M): second exclusion for `System.Runtime.InteropServices._*` COM interfaces.
+- `docs/source/index.md` (M, diff): "What's new" link with `rn:latest` markers.
+- `docs/source/documentation/index.md` (M, diff): Analyzers and Release Notes cards.
+- `docs/source/documentation/toc.yml` (M, diff): Analyzers and Release Notes sections.
+- `docs/source/documentation/general/databases.md` (M, diff): closing "Haven't found your database" line. `docs/source/documentation/general/interceptors.md` (M, diff): migration link now in-site.
+- `docs/source/templates/custom/public/main.css` (M, diff read): release-notes rules (affix, footer relabel, `.release-*` classes).
+- `docs/source/documentation/analyzers/index.md` (A, read in full), `analyzers/toc.yml` (A, read in full), `analyzers/L2DB1001.md` (A, head read): rule table, configuration, per-rule pages. `L2DB1002.md`, `L2DB1003.md`, `L2DB1004.md` (A, 3 files): scanned by name only.
+- `docs/source/documentation/release-notes/index.md` (A, first 40 lines), `release-notes/toc.yml` (A, first 12 lines), `release-notes/6.6.0.md` (A, first 25 lines): structure and front matter.
+- `docs/source/documentation/release-notes/<version>.md` (A, 95 files other than 6.6.0, from 1.0.7.3 to 6.6.0.. listing by name only): version pages, front matter shape taken from 6.6.0.
+
 </details>

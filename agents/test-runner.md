@@ -17,7 +17,7 @@ This agent does **not** edit `UserDataProviders.json` or `DataProviders.json`. C
 
 The run always passes `--provider <ids>` (see *Running tests*), which **replaces** the providers from `UserDataProviders.json` — so a provider does **not** need to be enabled in any `Providers` array, only to have a connection string defined. Before the first `dotnet test` invocation:
 
-1. `Read` `DataProviders.json` (committed; defines connection strings for every standard provider) and `UserDataProviders.json` (if present) at the repo root — `<repoRoot>` when the caller passed one (see *Inputs* → `repoRoot`), otherwise the current working directory.
+1. List the connection names, never the values, in `DataProviders.json` (committed; defines connection strings for every standard provider) and `UserDataProviders.json` (if present; it holds the user's passwords, so never `Read` it): `Grep` with `-o` for `^\s*"[A-Za-z][\w.]*"\s*:\s*\{`. Both files are at the repo root — `<repoRoot>` when the caller passed one (see *Inputs* → `repoRoot`), otherwise the current working directory.
 2. For each requested provider ID, verify a `Connections` entry with that name exists in either file (case-insensitive).
 3. On any miss, abort the entire run with:
 

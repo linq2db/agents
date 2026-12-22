@@ -35,12 +35,14 @@ Input (named parameters):
   -Filter        <string>  optional; passed through to --filter. Rejected (exit 1) when its terms are
                            separated by whitespace instead of '|' / '&' - the usual PowerShell
                            `'A|' + (...) -join '|'` precedence slip, which the test host otherwise
-                           reports as an unhandled TestPlatformFormatException at start.
+                           reports as an unhandled TestPlatformFormatException at start. Unbalanced
+                           parentheses are rejected too, `Name\(` included.
   -Provider      <list>    optional; passed through to --provider (comma list). Base names
                            only: a provider's run includes its `.LinqService` cases, and a
                            `.LinqService` name is refused (see testing.md -> "pass the BASE
                            provider name").
-  -Configuration <string>  optional; default Debug
+  -Configuration <string>  optional; default Debug. Testing builds only $(LatestTargetFramework), so
+                           Testing with another -Tfm is refused (exit 1)
   -LogPath       <path>    optional; absolute path for the captured output.
                            Default: <RepoRoot>/.build/.agents/worktree-test-<project>[-<tfm>]-<pid>-<HHmmssfff>.log.
                            The timestamp matters: several calls from one PowerShell
@@ -214,7 +216,8 @@ Output (stdout, single JSON object):
 
 -OutFile <path> writes that JSON to the file and prints one compact `{ ok, outFile, bytes, summary }` line. With
 -PerProvider its `ok` is the runs' verdict (every provider's run ok), not just "file written": a provider whose test
-host was stopped mid-run reads `ok:false` there, with its own `ok` / `exitCode` in `summary`.
+host was stopped mid-run reads `ok:false` there, with its own `ok` / `exitCode` in `summary`. A single run's `ok` is
+its verdict too (#6647: it read `ok:true` over a run of zero tests).
 Use it to keep a result: with -PerProvider the JSON goes to [Console]::Out, so `*> file` captures nothing
 (#5906: two empty result files).
 
@@ -265,6 +268,12 @@ $propArgs      = @($BuildProperty | ForEach-Object { "-p:$_" })
 # host then dies at start (TestPlatformFormatException, exit -532462766), which reads like a host crash (#6185).
 if ($Filter -match '[^\s|&(!]\s+(FullyQualifiedName|Name|ClassName|Category|TestCategory)[~=!]') {
     Exit-WithError -Message "-Filter has terms separated by whitespace, not '|' or '&': $Filter" -NextAction "build the term list first, then join it: `$f = `$parts -join '|'"
+}
+
+# The NUnit adapter's filter tokenizer reads to the closing parenthesis and never stops at the end of the text, so an
+# unbalanced one (`FullyQualifiedName~Test\(`) ends in OutOfMemoryException with zero tests run (#6647).
+if ([regex]::Matches($Filter, '\(').Count -ne [regex]::Matches($Filter, '\)').Count) {
+    Exit-WithError -Message "-Filter has unbalanced parentheses: $Filter" -NextAction 'drop the parenthesis from the test name: FullyQualifiedName~Class.Method matches every case'
 }
 
 # -PerProvider: one run, log and summary per provider, sequentially - a failure is attributed to its provider and each
@@ -378,6 +387,15 @@ if ($LinqToDBAsset -and -not $Tfm) {
 
 if ($LinqToDBAsset -and $LinqToDBAsset -ne 'netstandard2.0') {
     Exit-WithError -Message "-LinqToDBAsset supports netstandard2.0 only, not $LinqToDBAsset" -NextAction 'pass -LinqToDBAsset netstandard2.0'
+}
+
+# Tests/Directory.Build.props narrows a Testing build to $(LatestTargetFramework). Any other -Tfm builds nothing,
+# and `dotnet test` then prints only "No test projects were found" after the build. (#6581, 2026-12-18)
+if ($Configuration -eq 'Testing' -and $Tfm) {
+    $tfmProps = Join-Path $repoFull 'Build/TargetFrameworks.props'
+    if ((Test-Path -LiteralPath $tfmProps) -and ((Get-Content -Raw -LiteralPath $tfmProps) -match '<LatestTargetFramework>([^<]+)</LatestTargetFramework>') -and $Matches[1] -ne $Tfm) {
+        Exit-WithError -Message "-Configuration Testing builds only $($Matches[1]), not $Tfm" -NextAction "pass -Tfm $($Matches[1]), or -Configuration Debug for $Tfm"
+    }
 }
 
 # On by default (see the header). Skipped for the analyzer-fixture projects, whose bare MTP
@@ -736,7 +754,7 @@ if ($touched.Count) { $result['touched'] = $touched }
 if ($staleBuild)  { $result['staleBuild']   = $staleBuild; if (-not $hint) { $hint = "-NoBuild ran an assembly older than $staleBuild; rebuild (or check the last build log) before trusting this result." } }
 if ($hint)        { $result['hint']         = $hint }
 
-if ($OutFile) { Write-JsonOutput -InputObject $result -Depth 5 -OutFile $OutFile -Summary @{ summary = $summary } }
+if ($OutFile) { Write-JsonOutput -InputObject $result -Depth 5 -OutFile $OutFile -Summary @{ ok = $result.ok; summary = $summary } }
 else          { $result | ConvertTo-Json -Depth 5 }
 
 if ($exitCode -ne 0 -or $missingTests.Count -gt 0) { exit 1 }

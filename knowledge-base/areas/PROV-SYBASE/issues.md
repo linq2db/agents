@@ -3,8 +3,8 @@ area: PROV-SYBASE
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # PROV-SYBASE -- GitHub themes
@@ -12,12 +12,13 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 ## Open themes
 
 - **Eager-loading and query validation on Sybase** -- The element-form eager-loading preamble bypasses query validation and silently drops detail rows (#5865, still open as of 2026-11-11). The fix for silently truncated eager-loaded collections is PR #5900 (fixes #5865, head branch issue/5865-validate-limited-derived-join), still open as of 2026-11-11.
-- **Limited subqueries and MERGE row counts** -- ASE applies a TOP inside a derived table to the outer result, so Take() in a subquery silently limits the whole query (#5895). MERGE over a cross-joined source inserts fewer rows than the source has (#5896). Both are open and both were measured on Sybase.Managed (AdoNetCore.AseClient) on net10.0. A correlated derived table under an aggregate reaches ASE instead of being refused (#6166), the same derived-table family.
+- **Limited subqueries and MERGE row counts** -- ASE applies a TOP inside a derived table to the outer result, so Take() in a subquery silently limits the whole query (#5895; PR #5900 also names #5895 as fixed). MERGE over a cross-joined source inserts fewer rows than the source has (#5896). Both are open and both were measured on Sybase.Managed (AdoNetCore.AseClient) on net10.0. A correlated derived table under an aggregate reaches ASE instead of being refused (#6166), the same derived-table family.
 - **Date and time type coercion** -- A UNION of a `date` column with a `datetime` value returns the datetime branch truncated to midnight, with no error, because ASE types the UNION column as `date` (#6050). `new DateTime(...)` and `Sql.MakeDateTime` over NULL parts raise a VARCHAR conversion error instead of answering NULL (#6088). Both are open and were measured on Sybase.Managed. Related resolved history: DateTime and type conversions below.
 - **FROM-less roots and derived tables** -- Two open reports, both filed in late 2026-11 by the same reporter. A NULL check on a correlated FROM-less `SelectQuery` source wrapped in `DefaultIfEmpty()` is folded to a constant (#6494). An ordered `First()` lifted into a derived table inside a FROM-less root is rejected by ASE (#6511). The same derived-table family as #5895 and #6166 above, so cited here for orientation. Two reports so far, so this is not yet a recurring theme.
 - **Decimal reads on Sybase.Managed** -- On .NET 11, AdoNetCore.AseClient 0.19.2 returns `NUMERIC` / `DECIMAL` values with a non-zero scale slightly off: a stored `2.5` comes back as `2.5000000000000001387778780775` (#6593, filed 2026-12-04). The summary places the defect in the driver and suggests linq2db can avoid it by reading the driver's exact value type. Single report so far.
 - **Unsigned literal limits (cross-provider)** -- A `ulong.MaxValue` literal fails on Sybase, among SQLite, SQL Server and Firebird (#5973, tagged MAPPING). Sybase is one of several providers named in the issue, so it is cited here rather than in a Sybase-only theme.
 - **Other Sybase-family products** -- Two open requests for products outside ASE: Sybase IQ (#2040) and SAP Anywhere Database (#3398). Both are tagged GLOBAL. Two reports so far, so this is not yet a recurring theme.
+- **Table name quoting in the table guard** -- #6680 (open draft PR, fixes #6672): the Sybase SQL builder writes the physical table name into the OBJECT_ID N'...' literal without doubling single quotes, so a name such as Test'Name fails with CheckExistence, DropIfExists or CreateIfNotExists. Single PR so far.
 
 ## Resolved themes
 
@@ -35,15 +36,17 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 ## Active discussions
 - No active discussions.
 ## Stats
-- Open issues: 9
+- Open issues: 9 (index-derived: area PROV-SYBASE tag)
 - Closed issues: 20
-- Open PRs: 1
-- Total PRs: 18
+- Open PRs: 2 (#5900, #6680 draft)
+- Total PRs: 19 (17 merged, 0 closed unmerged, 2 open)
 - Discussions: 0
-- Last fetched: 2026-12-06
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
 - Index entries scanned: 47 (29 issues + 18 PRs + 0 discussions) tagged PROV-SYBASE, plus 3 cross-tagged PRs cited by theme (#5566, #5569, #6008), plus 3 GLOBAL or MAPPING issues cited by theme (#2040, #3398, #5973). Keyword sweep covered 6240 entries (3245 issues + 2699 PRs + 296 discussions).
 - Themes extracted: 17 (7 open + 10 resolved)
+- Refresh 2026-12-18 (window from 2026-12-06): Placed delta PR #6680 as a singleton bullet in Open themes (last open bullet, table guard quoting); #5900 already cited and state unchanged; added a cross-reference from PR #5900 to #5895.
+
 </details>

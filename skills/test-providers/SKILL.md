@@ -92,7 +92,7 @@ After this step, the agent has: `{ mode, buckets[], providers[], rewrites[] }`. 
 
 Always read state before computing any change. Batch the calls in one turn:
 
-1. **`Read` `UserDataProviders.json`** at the repo root. Parse the per-TFM `Providers` arrays and `MyConnectionStrings.BaselinesPath` (string or absent).
+1. **Read the `Providers` arrays of `UserDataProviders.json`** at the repo root, never the whole file: it holds passwords ([`testing.md`](../../docs/testing.md), *Never print `UserDataProviders.json`*). `Grep` for `^\s*"NET\w*"|"Providers"|^\s*\]` with `-n` and `-o`, then `Read` each target bucket's array by `offset` / `limit`. That read also satisfies the `Edit` tool for step 5b. Get `BaselinesPath` with `Grep` `-o` for `"BaselinesPath"\s*:\s*"[^"]*"` (string or absent).
 2. **Snapshot container state** with a single `docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Image}}"` call. The status column (`Up …` / `Exited …` / `Created`) and image column give everything needed to decide `running` / `will-start` / `will-create` for every container referenced by the target enabled-provider set. Per `agent-rules.md` → *Docker containers: start/stop/create only*, **do not** call `docker container inspect` or `docker image inspect` — they're outside the agent's container scope.
 3. Build an in-memory map: `{ container -> { exists, status, image } }`. Containers not present in the `docker ps -a` snapshot are treated as missing (`will-create`).
 
@@ -185,7 +185,7 @@ On the first edit per session, copy the current file:
 cp UserDataProviders.json .build/.agents/UserDataProviders.json.bak.<ISO-timestamp>
 ```
 
-Single Bash call. Skip if the user explicitly chose `skip-backup` in the consent prompt; in either case keep an in-memory copy of the pre-edit contents for the duration of this `/test-providers` invocation in case the user aborts after the edit.
+Single Bash call. Skip if the user explicitly chose `skip-backup` in the consent prompt; in either case keep the pre-edit `Providers` arrays read in step 2 for the duration of this `/test-providers` invocation in case the user aborts after the edit.
 
 If the consent prompt was `cancel`, abort here — no edit, no container action.
 
@@ -197,7 +197,7 @@ Per affected TFM bucket:
 2. The `new_string` is the same block with markers flipped per step 3. Do not reorder, do not regex-replace across the whole file, and do not split into one `Edit` per provider — that triggers N permission prompts. One `Edit` per bucket.
 3. Leave whitespace, comments, and unrelated buckets exactly as they were.
 
-If the user agreed in step 4 to set `BaselinesPath`: a separate `Edit` call inserts the `"BaselinesPath": "../linq2db.baselines"` field into the `MyConnectionStrings` block (see the example in `testing.md` → **Enabling baselines locally**). If the target directory does not exist yet (a scratch path such as a worktree's `.build/.agents/bls`), create it in the same step — `TestConfiguration` silently disables baselines for a missing directory.
+If the user agreed in step 4 to set `BaselinesPath`: a separate `Edit` call inserts the `"BaselinesPath": "../linq2db.baselines"` field right after the `"MyConnectionStrings": {` line, the only line of that block to read (see the example in `testing.md` → **Enabling baselines locally**). If the target directory does not exist yet (a scratch path such as a worktree's `.build/.agents/bls`), create it in the same step — `TestConfiguration` silently disables baselines for a missing directory.
 
 #### 5c. Container actions
 

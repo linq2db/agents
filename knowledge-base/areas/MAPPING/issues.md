@@ -3,15 +3,15 @@ area: MAPPING
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # MAPPING -- GitHub themes
 
 ## Open themes
 
-- **Type conversion and custom mapping** -- 17 open issues and 2 open PRs. Users struggle with custom value converters and generic types: open generic converters (#1994), provider-specific conversions for stored procedure outputs (#2103), ValueToSqlConverter for generic types (#3117), and MapValue read/write asymmetry for undefined values (#363). F# option element converters are not applied to `.Value` comparisons, so a non-native element reaches the provider unconverted (#5886). A generated nullable DataParameter conversion mutates the instance that a user converter returns for a value type with only a T-to-DataParameter conversion (#6358), and BulkCopy writes a converter-returned DataParameter with the column's own type rather than the DataType the converter chose, unlike Insert (#6366). Mapping schema defaults are keyed by CLR type only, while some defaults need the database type too: the "value read for NULL" default (#5999, e.g. SQL Server datetime cannot hold 0001-01-01) and attribute-built SQL typed with the schema default for the member's CLR type instead of the value's type (#6044, ClickHouse DateTime64 coercion skipped). A provider reader is missing for a type the provider returns: SQLite.MS reads DateTimeOffset through GetDateTime and loses the offset (#6031). Converted columns are compared, concatenated and summed inconsistently: a concat fragment beside a converted column goes through the converter or not depending on the fragment's type (#6219), `Sum()` of a value-converted column compared with a parameter does not convert the parameter (#6228), `Sql.AsSql` over a conditional of two differently converted columns throws (#6188), and a value compared with `Sql.Convert(NVarChar)` over a converted VarChar column loses non-Latin text on SQL Server (#6247). A custom scalar type with a string converter does not round-trip through ToString() in the remote context (#6153). Projected enum comparisons regressed in 6.2.0 under SetDefaultFromEnumType (#6272; open PR #6277 targets it). EF Core with Npgsql UseNodaTime cannot read a value-converted DateTime column (Instant to DateTime, #5981). Open PR #5931 targets SQLite DateTimeOffset arithmetic and invariant parameters. Sample: #363, #1994, #2103, #3117, #5886, #5981, #5999, #6031, #6044, #6153, #6188, #6219, #6228, #6247, #6272, #5931 (PR), #6277 (PR), #6358, #6366.
+- **Type conversion and custom mapping** -- 14 open issues and 2 open PRs. Users struggle with custom value converters and generic types: open generic converters (#1994), provider-specific conversions for stored procedure outputs (#2103), ValueToSqlConverter for generic types (#3117), and MapValue read/write asymmetry for undefined values (#363). F# option element converters are not applied to `.Value` comparisons, so a non-native element reaches the provider unconverted (#5886). A generated nullable DataParameter conversion mutates the instance that a user converter returns for a value type with only a T-to-DataParameter conversion (#6358), and BulkCopy writes a converter-returned DataParameter with the column's own type rather than the DataType the converter chose, unlike Insert (#6366). Mapping schema defaults are keyed by CLR type only, while some defaults need the database type too: the "value read for NULL" default (#5999, e.g. SQL Server datetime cannot hold 0001-01-01) and #6044 (attribute-built SQL typed with the schema default for the member's CLR type instead of the value's type, ClickHouse DateTime64 coercion skipped) closed 2026-12-17. A provider reader is missing for a type the provider returns: SQLite.MS reads DateTimeOffset through GetDateTime and loses the offset (#6031). Converted columns are compared, concatenated and summed inconsistently: a concat fragment beside a converted column going through the converter depending on its type (#6219) and `Sum()` of a value-converted column compared with a parameter not converting the parameter (#6228) both closed 2026-12-17, and `Sql.AsSql` over a conditional of two differently converted columns throws (#6188), and a value compared with `Sql.Convert(NVarChar)` over a converted VarChar column loses non-Latin text on SQL Server (#6247). A custom scalar type with a string converter does not round-trip through ToString() in the remote context (#6153). Projected enum comparisons regressed in 6.2.0 under SetDefaultFromEnumType (#6272; open PR #6277 targets it). EF Core with Npgsql UseNodaTime cannot read a value-converted DateTime column (Instant to DateTime, #5981). Open PR #5931 targets SQLite DateTimeOffset arithmetic and invariant parameters. Sample: #363, #1994, #2103, #3117, #5886, #5981, #5999, #6031, #6153, #6188, #6247, #6272, #5931 (PR), #6277 (PR), #6358, #6366. Closed 2026-12-17, see Resolved: #6044, #6219, #6228.
 
 - **Fluent mapping API and attribute refactoring** -- 6 open issues and 1 open PR. Requests for a consistent fluent mapping API and for decoupling attributes from metadata. Open items: refactoring fluent builders away from column/table attribute logic (#3914), QueryFilter declarative syntax (#4543), type references in AssociationAttribute.QueryExpressionMethod (#4273), System TableAttribute forcing Column attributes (#3691), metadata readers unable to see the active MappingSchema (#5675), and whether extension and table-function attribute lookups follow a table handle's MappingSchema (#6269, updated 2026-11-08). Open PR #6151 removes MapMember shadows of translators and attributes and adds analyzer rules LINQ2DB0007-0009. Recent closure: #5540 (ExpressionMethod substitution at materialization, v6 regression) closed 2026-07-09. #2502 (decouple model attributes from model metadata) closed 2026-11-28 and moved to Resolved. Sample: #3914, #4543, #4273, #3691, #5675, #6269, #6151 (PR).
 
@@ -43,22 +43,25 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 
 - **Recent resolutions (2026-11-11 to 2026-12-06)** -- 3 issues and 1 PR. Fluent mapping: #2502 (decouple model attributes from model metadata, closed 2026-11-28; the index records no linked PR). PostgreSQL schema selection: #6137 (PostgreSQL 11/12/13 providers used the 9.5 mapping schema, closed 2026-11-22; the index records no linked PR). Remote context: #6055 (SqlBinaryExpression / SqlUnaryExpression lost their DbDataType in LinqServiceSerializer, closed 2026-11-29 by PR #6057, merged 2026-11-29). PR #6057 (merged 2026-11-29; keeps DbDataType of binary and unary expressions in LinqServiceSerializer). Sample: #2502, #6137, #6055, #6057.
 
+- **Recent resolutions (2026-12-17)** -- 3 issues closed. Type conversion: #6044 (attribute-built SQL reported the mapping schema's default type, not the value's), #6219 (a concat fragment beside a converted column went through the column's converter depending on its type), #6228 (`Sum()` of a value-converted column compared with a parameter did not convert the parameter). The index records no linked PR. Sample: #6044, #6219, #6228.
+
 ## Active discussions
 - [Incrementally add mappings without "invalidating" EntityDescriptorsCache](https://github.com/linq2db/linq2db/discussions/4269) -- [Q&A] Large ERP model (about 150 POCO classes) asks how to add mappings incrementally without invalidating the entity descriptors cache (performance).
 - [Relation between different types of mapping](https://github.com/linq2db/linq2db/discussions/5554) -- [Q&A] How the mapping approaches relate (SetConverter, MappingSchema configuration, wrappers over primitive values).
 
 ## Stats
-
-- Open issues: 33 (area-tag count, MAPPING; 28 as of 2026-11-11, plus 6 new open items #6328, #6358, #6366, #6379, #6443, #6445, minus #2502 closed 2026-11-28)
-- Closed issues: 136 (area-tag count, 135 plus #2502)
-- Open PRs: 1 (area-tag count; cited open PRs in themes are tagged GLOBAL, ANALYZERS, REMOTE, PROV-SQLITE and others)
-- Total PRs: 38 (area-tag count)
-- Discussions: 16 (2 open)
-- Last fetched: 2026-12-06
+- Open issues: 33 (index-derived: area MAPPING tag)
+- Closed issues: 136
+- Open PRs: 1 (#4836 draft)
+- Total PRs: 85 (76 merged, 8 closed unmerged, 1 open)
+- Discussions: 16
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
 - Index entries scanned: 223 MAPPING-tagged (169 issues + 38 PRs + 16 discussions); the 2026-11-11 count was 217, plus the 6 new MAPPING issues. Open-theme citations were re-checked against the index this refresh: #6137, #6055, #6057 and #2502 are closed and were moved to resolved; the other open-theme citations are open (closed_at null) and kept.
 - Citations added this refresh: 6 open issues (#6328, #6358, #6366, #6379, #6443, #6445) plus the #5886 cross-reference in the F# theme. Moved from open to resolved: #2502, #6137, #6055 (issues) and #6057 (PR).
 - Themes extracted: 15 (7 open + 8 resolved)
+- Refresh 2026-12-18 (window from 2026-12-06): Corrected #6044, #6219, #6228 (closed 2026-12-17), moved to a new resolved bullet, open count 17 to 14. Delta was empty.
+
 </details>

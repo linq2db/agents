@@ -3,8 +3,8 @@ area: SCAFFOLD
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 14/14
 coverage_tier_2: 298/298
 ---
@@ -113,7 +113,7 @@ Notable: `CodeUnary` only supports `Not`, `CodeIdentifier` is mutable with `OnCh
 `ImportsCollector.Visit(CodeLambda)` now also collects the lambda's `TargetType` imports when the language lacks `ImplicitDelegateConversion` (F# names the delegate type, e.g. `Func<DbDataReader, _>(fun r -> ...)`).
 
 ### `CodeModel/Types/` (11 files)
-`IType` hierarchy: `RegularType`/`GenericType`/`OpenGenericType`/`ArrayType`/`TypeArgument`. `ITypeParser`/`TypeParser`. `WellKnownTypes` registry (now also exposes `WellKnownTypes.System.Decimal` and a new nested `WellKnownTypes.LinqToDB.DataProvider.SqlServer.GetSqlDecimalAttribute`, both public API additions in `PublicAPI.Shipped.txt`). `TypeExtensions.SetNameChangeHandler` walks the type graph.
+`IType` hierarchy: `RegularType`/`GenericType`/`OpenGenericType`/`ArrayType`/`TypeArgument`. `ITypeParser`/`TypeParser` (its static `_typeCache` is a `ConcurrentDictionary<Type, IType>`, shared by all language providers and safe for concurrent scaffold runs). `WellKnownTypes` registry (now also exposes `WellKnownTypes.System.Decimal` and a new nested `WellKnownTypes.LinqToDB.DataProvider.SqlServer.GetSqlDecimalAttribute`, both public API additions in `PublicAPI.Shipped.txt`). `TypeExtensions.SetNameChangeHandler` walks the type graph.
 
 ### `CodeModel/Utils/` (1 file)
 `AstExtensions` -- recursive `EnumerateMemberGroups<TGroup>` / `EnumerateMembers<...>`.
@@ -214,15 +214,19 @@ Three test projects live outside `Source/` but are owned by this area. They veri
 |---|---|
 | `HarnessSelfTests` | The harness itself: C#/F# compile errors and warnings fail unless allowed, both F# language versions are checked (`9.0` floor, `latest`), `[ActiveIssue]` outcome policy and compile-failure pins (`CompileResult.FailedWith`), `GeneratedModelLoads`, and negative `ModelSmoke.Failure` cases via `SmokeMutation` interceptors or text-patched generated source (association on wrong column or other FK, missing association, reversed self-reference, one-to-one over non-unique FK, column not in schema, `Find` with dropped predicate or swapped composite keys) |
 | `AssociationTests` | One-to-many, nullable FK, one-to-one, self-reference, two FKs to one table (4 associations), composite FK, cross-schema FK (attached db `s2`, qualifier rendered once), `AssociationCollectionAsArray` / `AssociationCollectionType` |
+| `AssociationTests` (pin) | `PrimaryKeyIsForeignKeyAssociationName`: PK that is also FK, constraint-name suffix (`...fkey`) must not leak into association property names; `[ActiveIssue(4695)]`. [#4695](https://github.com/linq2db/linq2db/issues/4695) |
 | `FindMethodTests` | Each of the 12 `FindTypes` flags yields exactly one method with the expected shape that finds its row, and `OrderFindParametersByColumnOrdinal` ordering of composite-key parameters |
 | `IdentifierTests` | Round trip of awkward names (C#/F# keywords, spaces, leading digit, non-ASCII, column named as entity / `Empty` / context), keyword schema, two tables normalizing to one name, view named `Table`. Pins: [#6486](https://github.com/linq2db/linq2db/issues/6486) (all-lowercase class name raises `CS8981`, C#), [#4831](https://github.com/linq2db/linq2db/issues/4831) (view named `Table`, C# `CS0246`) |
 | `InterceptorTests` | Every `ScaffoldInterceptors` hook against a control model built without it: `GetTables` / `GetViews` / `GetForeignKeys` / `GetTypeMapping`, `PreprocessEntity` / `PreprocessAssociation` (rename, attribute, cardinality), `AfterSourceCodeGenerated` final names after conflict resolution, procedure/table/scalar/aggregate function filtering and renaming on the SQL Server profile. Pin: [#6519](https://github.com/linq2db/linq2db/issues/6519) (Guid option over blob-stored Guid, F#) |
+| `InterceptorTests` (pin) | `CustomAttributeNameConflictWithGeneratedDataType`: custom `RequiredAttribute` added via interceptor with `GenerateDataType` must compile; `[ActiveIssue(4384)]` (DataAnnotations import makes `DataType` ambiguous, CS0104). [#4384](https://github.com/linq2db/linq2db/issues/4384) |
 | `MetadataTests` | `MetadataSource.FluentMapping` and `Attributes` produce identical `EntityDescriptor` (name, pk, identity, nullability, type, length, precision, scale), column-name mapping executes |
 | `MultiSchemaTests` | Same table name in two schemas (`GenerateSchemaAsType` on/off, `IncludeDatabaseName`), `SchemaMap`, F# module per schema (abstract sealed class, `TableAttribute.Database`), schema-qualified SQL on SQL Server and PostgreSQL offline |
 | `NullabilityTests` | NRT on/off round trip: C# `NullabilityInfoContext` states, `int?`, F# `FSharpOption<>`. Zero compiler warnings enforced (CS86xx, FS3261) |
 | `OptionMatrixTests` | Six option combinations (C1..C6: NRT x metadata Attributes/Fluent/None x all-find-methods x `GenerateIEquatable` x schema-as-type) for both languages, checks `IEquatable<>`, F# `CustomEquality`, 3 tables, 2 associations, find-method counts (3x2 or 3x12), C# value equality |
 | `ProviderCallableTests` | Procedures and functions without execution: parameter directions (out/ref in C#, byref in F#), `MapProcedureResultToEntity`, schema-error handling (`CS1029` in C#, no error directive in F#), `SkipProceduresWithSchemaErrors`, sync/async generation flags, function-call SQL for SQL Server and PostgreSQL via `SqlShape`, tuple-returning scalar function, SQLite UDF `twice` executed. SQL Server and PostgreSQL execution is covered elsewhere (`Tests/Linq/Scaffold/ScaffoldExecutionTests`, per the fixture comment) |
+| `ProviderCallableTests` (pin) | `AsyncProcedureOmitsOutputParametersFromSignature`: procedure with input `p1` / output `v1` on PostgreSQL profile, async signature must omit output params; `[ActiveIssue(4718)]`. [#4718](https://github.com/linq2db/linq2db/issues/4718) |
 | `ProviderTypeTests` | SQL Server provider types (`SqlInt32` ... `SqlXml`, hierarchyid, geography, geometry) and PostgreSQL types (`NpgsqlInterval`, `NpgsqlInet`, `NpgsqlPoint`, `NpgsqlPolygon`) in generated properties, offline SQL. Pin: [#3749](https://github.com/linq2db/linq2db/issues/3749) (`Identity.Sequence` not emitted as `SequenceName`) |
+| `ProviderTypeTests` (pin) | `VectorColumnDimensionSurvivesDefaultScaffold`: SQL Server `vector(n)` columns must keep dimension in `Length` or `DbType` with default options (no `GenerateLength`), else CreateTable emits `VECTOR(0, float32)`; `[ActiveIssue(6447)]`. [#6447](https://github.com/linq2db/linq2db/issues/6447) |
 
 ### `Tests/FSharp.Scaffold/` (checked-in F# golden output, compile-only gate)
 Eight generated `TestDataDB.fs` baselines plus two `.fsproj` and `generate.ps1`. Regression gate for the CLI scaffolder F# output ([#1553](https://github.com/linq2db/linq2db/issues/1553)): CI only compiles the committed files, it never runs the generator.
@@ -342,4 +346,12 @@ Read (this run -- coverage-fill, scaffold test projects newly owned by SCAFFOLD;
 - `Tests/Tests.Scaffold.Harness/`: `ActiveIssueAttribute.cs`, `CSharpCompiler.cs`, `CompileResult.cs`, `FSharpCompiler.cs`, `Generator.cs`, `HostReferences.cs`, `ModelSmoke.cs`, `ProviderProfile.cs`, `RecordingInterceptors.cs`, `ScaffoldHarness.cs`, `ScaffoldedModel.cs`, `SqlShape.cs`, `SqliteTestDb.cs`, `TestSchema.cs`, `TestTypeMappings.cs` -- all read in full, documented in `## Test projects`.
 - `Tests/Tests.Scaffold/`: `AssociationTests.cs`, `FindMethodTests.cs`, `HarnessSelfTests.cs`, `IdentifierTests.cs`, `InterceptorTests.cs`, `MetadataTests.cs`, `MultiSchemaTests.cs`, `NullabilityTests.cs`, `OptionMatrixTests.cs`, `ProviderCallableTests.cs`, `ProviderTypeTests.cs` -- all read in full, one table row each.
 - Supporting files (not in the Tier-2 ratio, read as Tier-3/supporting): `Tests/Tests.Scaffold.Harness/Tests.Scaffold.Harness.csproj`, `Tests/Tests.Scaffold/Tests.Scaffold.csproj`, `Tests/FSharp.Scaffold/Tests.FSharp.Scaffold.fsproj`, `Tests/FSharp.Scaffold/Tests.FSharp.Scaffold.NoNrt.fsproj`, `Tests/FSharp.Scaffold/generate.ps1` (full), and the eight generated baselines `Tests/FSharp.Scaffold/{SQLite,SQLiteFluent,PostgreSQL,SqlServer,SqlServerFluent}/TestDataDB.fs` and `Tests/FSharp.Scaffold/NoNrt/{SQLite,PostgreSQL,SqlServer}/TestDataDB.fs` (first 40-60 lines each: header, opens, context type, start of entities. Generated golden output, bodies not read line by line).
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Source/LinqToDB.Scaffold/CodeModel/Types/Parser/TypeParser.cs` (M) -- static `_typeCache` Dictionary -> ConcurrentDictionary (thread safety)
+- `Tests/Tests.Scaffold/AssociationTests.cs` (M) -- new gated test for FK-suffix leak into association names (#4695)
+- `Tests/Tests.Scaffold/InterceptorTests.cs` (M) -- new gated test for DataType ambiguity with custom attribute (#4384)
+- `Tests/Tests.Scaffold/ProviderCallableTests.cs` (M) -- new gated test for async procedure output params (#4718)
+- `Tests/Tests.Scaffold/ProviderTypeTests.cs` (M) -- new gated test for vector dimension loss (#6447)
+
 </details>

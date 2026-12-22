@@ -97,6 +97,10 @@ descriptor/alias-suppression scope break was verified real, its fix measured beh
 
 When the PR has no work plan, the posted finding is the only design artifact its author receives, and a fix written to the instance shown tends to miss its siblings. So each finding's `Fix:` names two things: the **class** the fix must cover (the other bound of a range, the dependency's per-build behaviour, the sync sibling of an async change, every site building the same URL, every dispatch path to an overridable member), and the **mutation** its regression test must go red under. (#6014 round 2: 7 of 11 findings were gaps in the commits that fixed round-1 findings — signatures restored but not dispatch, the lower bound validated but not the upper, a test with no recorded mutation.)
 
+### Test code in a `suggestion` follows the test-layout rules
+
+Authors apply a suggestion as written, and repeat its form in the sibling tests. So before posting one that holds test code, check it against [`testing.md`](testing.md) → *Test layout* and *State the reason at the attribute*. The `Layout sweep` CI job fails on one-line method chains, `#region` blocks and narrowed provider sets without a reason. A call after a closing bracket counts as a chain: write `)` and `.Any(…)` on separate lines. (#6333: a suggested `).Any(x => …)` was copied into three tests, and the sweep failed on them in the next round.)
+
 ### A finding's subject must be in-tree
 
 An inaccuracy in a **commit message** or a **review-thread reply** is not a finding, even when it is

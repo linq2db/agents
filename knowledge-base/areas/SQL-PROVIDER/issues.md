@@ -3,8 +3,8 @@ area: SQL-PROVIDER
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: high
-last_verified: 2026-12-07
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # SQL-PROVIDER -- GitHub themes
@@ -27,17 +27,17 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 
 - **Decimal scale in literals and parameters** -- Decimal literals and parameters take the wrong scale. SqlCe compares a decimal literal at the other operand scale, so 1.004 matches a decimal(18,2) value of 1.00 where a parameter does not (#6062, open). YDB writes a decimal mapped with Precision but no Scale through a Decimal(P, 0) parameter, so fractional values fail on a parameterized write (#6063, open). A captured IN list beside an aggregate over a finer decimal column is written at the mapping schema default scale (#6064, closed 2026-10-22). The cause is the same in each: the scale comes from the schema default rather than the operand or the column. A precision/scale extraction helper that mishandled 0 values was fixed in PR #5387 (merged 2026-02-28). Issues: #6062, #6063, #6064. PRs: #5387.
 
-- **DbDataType lost when expressions are rebuilt, serialized or typed by a default** -- The node DbDataType (DataType, length, precision, scale) is dropped in four places. A Transform-mode visitor that rebuilds a SqlBinaryExpression keeps only the CLR type, so a non-mandatory narrowing cast is folded away (#6056, open). LinqServiceSerializer sends binary and unary nodes with the CLR type only, so remote SQL differs from direct SQL and YDB can produce invalid SQL; fixed in PR #6057 (merged 2026-11-29; issue #6055 closed 2026-11-29). Attribute-built SQL takes the mapping schema default for the CLR type of the member (#6044, open; see also the attribute-built SQL theme below). IN values are typed through SUM and type-changing casts (#6079, open). Issues: #6044, #6055, #6056, #6079. PRs: #6057.
+- **DbDataType lost when expressions are rebuilt, serialized or typed by a default** -- The node DbDataType (DataType, length, precision, scale) is dropped in four places. A Transform-mode visitor that rebuilds a SqlBinaryExpression keeps only the CLR type, so a non-mandatory narrowing cast is folded away (#6056, open). LinqServiceSerializer sends binary and unary nodes with the CLR type only, so remote SQL differs from direct SQL and YDB can produce invalid SQL; fixed in PR #6057 (merged 2026-11-29; issue #6055 closed 2026-11-29). Attribute-built SQL takes the mapping schema default for the CLR type of the member (#6044, closed 2026-12-17; see also the attribute-built SQL theme below). IN values are typed through SUM and type-changing casts (#6079, closed 2026-12-17). Issues: #6044, #6055, #6056, #6079. PRs: #6057.
 
 - **Query-cache SQL reuse with captured values** -- Cached SQL is replayed when a value that changes the text is not part of the cache key. A compiled query reuses its first build when a raw SQL format or closure argument changes (#6045, open). `[SqlQueryDependent]` values that are Equals-equal but render differently share one entry (#6059, open). A cached second execution of a grouped `MAX(CASE ... THEN string ...)` maps the column as byte[] (#6028, open). Queries with a constant TAKE/SKIP are rebuilt on every execution; PR #6033 (open) caches their command text. Earlier fixes on the same attribute: duplicate-expression detection for `[SqlQueryDependent]` (PR #903, merged 2017-11-05) and the Collate argument (PR #2872, merged 2021-03-05). The nested FromSql/Sql.Expr case is resolved (see Resolved themes). Issues: #6028, #6045, #6059. PRs: #903, #2872, #6033 (open).
 
 - **Numeric function and conversion precision** -- Numeric values lose precision or are truncated during translation. YDB Math.Floor, Math.Ceiling and Math.Truncate over decimal go through Double and return the wrong integer for values with more than 15 to 17 significant digits (#6041, open). The integer Sql.Degrees overloads keep the fraction in SQL where the DEGREES function of the engine returns a float (#6072, open). A narrowing cast to int over a double, followed by a widening back, is dropped before SQL is built (#6070, open). YDB ROUND emulation that overflows the declared precision is fixed in PR #5943 (merged 2026-10-22). A decimal overload of Power was added earlier for #4528 (PR #4635, merged 2024-10-11). Issues: #6041, #6070, #6072. PRs: #4635, #5943.
 
-- **Nullable comparisons and three-valued logic** -- Nullable operands change the result in SQL where C# keeps the row or value. A boolean member built from a nullable comparison and negated in a later filter dropped the rows where the compared value is NULL; PR #6121 (merged 2026-11-10) keeps them, and PR #6119 (closed unmerged 2026-10-23) carries the same title. A nullable equality ORed with another condition evaluates to UNKNOWN on DB2 when compared as a value (#6065, open). A nullable inline-array Contains converted to a string returns NULL where C# returns "False" (#6066, open). Issues: #6065, #6066. PRs: #6119 (closed unmerged), #6121.
+- **Nullable comparisons and three-valued logic** -- Nullable operands change the result in SQL where C# keeps the row or value. A boolean member built from a nullable comparison and negated in a later filter dropped the rows where the compared value is NULL; PR #6121 (merged 2026-11-10) keeps them, and PR #6119 (closed unmerged 2026-10-23) carries the same title. A nullable equality ORed with another condition evaluates to UNKNOWN on DB2 when compared as a value (#6065, open). A nullable inline-array Contains converted to a string returns NULL where C# returns "False" (#6066, open). Open PR #6656 (keep a row's null check out of the window function beside it, fixes #6621): an IS NULL check overrode its siblings inside a window function, so COUNT(r.N1 == null ? 1 : null) OVER () became COUNT(NULL) OVER (). Issues: #6065, #6066. PRs: #6119 (closed unmerged), #6121, #6656 (open).
 
-- **Attribute-built SQL argument and type handling** -- The Sql.FunctionAttribute, Sql.ExpressionAttribute and expression-parameter paths had argument mapping, nullability default and parameter handling defects. ArgIndices mapping by Sql.ExpressionAttribute was fixed in PR #4872 (merged 2025-03-15). IsNullable defaults for Sql.FunctionAttribute were fixed in PR #4911 (merged 2025-04-09). Parameter handling for custom function arguments was improved in PR #2870 (merged 2021-03-25). Attribute-built SQL still takes the mapping schema default type for the CLR type of the member rather than the type of the value (#6044, open). Issues: #6044. PRs: #2870, #4872, #4911.
+- **Attribute-built SQL argument and type handling** -- The Sql.FunctionAttribute, Sql.ExpressionAttribute and expression-parameter paths had argument mapping, nullability default and parameter handling defects. ArgIndices mapping by Sql.ExpressionAttribute was fixed in PR #4872 (merged 2025-03-15). IsNullable defaults for Sql.FunctionAttribute were fixed in PR #4911 (merged 2025-04-09). Parameter handling for custom function arguments was improved in PR #2870 (merged 2021-03-25). Attribute-built SQL still takes the mapping schema default type for the CLR type of the member rather than the type of the value (#6044, closed 2026-12-17). Open PR #6619 (a column's converter applied to an array parameter of a generic Sql.Extension, fixes #4562): the converter was not applied to the second array argument of Sql.Ext.PostgreSQL().Overlaps. Issues: #6044. PRs: #2870, #4872, #4911.
 
-- **UPDATE statement shaping for providers without UPDATE FROM** -- UPDATE OUTPUT SQL generation (PR #3716, merged 2022-08-22) and the UPDATE transformation for providers that do not support UPDATE FROM (PR #5414, merged 2026-04-20) are the merged work. Draft PR #6553 (open, "Lifted UPDATE setters: drop the dangling projection and validate the coalescing") addresses two defects in moving an OUTER APPLY sub-query out of the UPDATE FROM and into a SET sub-query. DML RETURNING/OUTPUT as a query source is tracked under the INSERT and UPSERT theme (#5717, #5982). PRs: #3716, #5414, #6553 (open).
+- **UPDATE statement shaping for providers without UPDATE FROM** -- UPDATE OUTPUT SQL generation (PR #3716, merged 2022-08-22) and the UPDATE transformation for providers that do not support UPDATE FROM (PR #5414, merged 2026-04-20) are the merged work. PR #6553 (merged 2026-12-13, "Lifted UPDATE setters: drop the dangling projection and validate the coalescing", fixes #6531) addresses two defects in moving an OUTER APPLY sub-query out of the UPDATE FROM and into a SET sub-query. Open since the last pass: #6639 (SQLite and PostgreSQL: an UPDATE row setter from a query with a non-key LEFT JOIN, beside a LEFT JOIN scalar setter, fails with "Table not found"), #6664 (Sql.Row naming one column twice fails in an UPDATE setter on SQLite and PostgreSQL), and open PR #6642 (keep UPDATE fallbacks over a LEFT JOIN and match keyless rows with NULL columns, fixes #6241 and #6421). DML RETURNING/OUTPUT as a query source is tracked under the INSERT and UPSERT theme (#5717, #5982). PRs: #3716, #5414, #6553, #6642 (open).
 
 ## Resolved themes
 
@@ -71,12 +71,12 @@ Not themed: below the three-item threshold or outside the recurring topics above
 - PR #6498 -- CharIndex / IndexOf with a start position: 0 for a missing match, NULL for a NULL argument (open draft, stacked on #6450).
 
 ## Stats
-- Open issues: 12 (index-derived: 50 issues tagged SQL-PROVIDER in issues-index.json, 12 open; the tag is lossy, so treat as a floor)
-- Closed issues: 38 (index-derived, same basis)
-- Open PRs: 5 (index-derived, area tag SQL-PROVIDER in prs-index.json: #6033, #6333, #6427, #6498, #6553; open PR #5931 carries area PROV-SQLITE and is cited under date/time)
-- Total PRs: 76 (index-derived, area tag SQL-PROVIDER: 56 merged, 15 closed unmerged, 5 open)
-- Discussions: 0 (index-derived, area tag SQL-PROVIDER)
-- Last fetched: 2026-12-06
+- Open issues: 14 (index-derived: area SQL-PROVIDER tag)
+- Closed issues: 38
+- Open PRs: 7 (#6033, #6333, #6427 draft, #6498 draft, #6619, #6642, #6656)
+- Total PRs: 79 (57 merged, 15 closed unmerged, 7 open)
+- Discussions: 0
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
@@ -84,4 +84,6 @@ Not themed: below the three-item threshold or outside the recurring topics above
 - Fetched items screened by content: 128 (63 issues + 65 PRs) from kb-refresh-fetch-issues.json and kb-refresh-fetch-prs.json
 - Themes extracted: 21 (14 open + 7 resolved)
 - Unclustered recent items: 9
+- Refresh 2026-12-18 (window from 2026-12-06): Refresh 2026-12-18: #6044, #6079 closed 2026-12-17 and PR #6553 merged 2026-12-13 corrected, 6 delta items placed (UPDATE setters, attribute-built SQL, nullable comparisons).
+
 </details>

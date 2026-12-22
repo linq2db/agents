@@ -3,8 +3,8 @@ area: PROV-SAPHANA
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 12/12
 coverage_tier_2: 10/10
 ---
@@ -153,10 +153,11 @@ Parameter type mappings (`SapHanaDataProvider.SetParameterType`):
 - **DateAdd**: `Add_Years`, `Add_Months`, `Add_Days`, `Add_Seconds` (hours/minutes/ms scaled accordingly).
 - **MakeDateTime**: builds `To_Timestamp(...)` over a `factory.Concat(...)` call -- uses the `SqlConcatExpression`-based factory helper (PR #5504) rather than explicit `||` operator chaining (`SapHanaMemberTranslator.cs:230`).
 - **Truncate to date**: `To_Date(expr)` via `TranslateDateTimeTruncationToDate`; return type uses `factory.GetDbDataType(dateExpression)` to preserve the source column DbType (PR #5517 -- fixes incorrect cast when the column carries an explicit `DbType`).
+- **DateTimeOffset date parts**: `DateFunctionsTranslator` (`SapHanaMemberTranslator.cs:70`) no longer overrides `TranslateDateTimeOffsetDatePart`; the base default (`DateFunctionsTranslatorBase.cs:2871`) delegates to `TranslateDateTimeDatePart`, as the removed override did.
 - **Now translations** (PR #5467):
-  - `TranslateServerNow` (`DateTime.Now` server-side) -> `CURRENT_TIMESTAMP` (`SapHanaMemberTranslator.cs:256`).
+  - `TranslateServerNow` (`DateTime.Now` server-side) -> `CURRENT_TIMESTAMP` (`SapHanaMemberTranslator.cs:247`).
   - `TranslateNow` -> returns `null` (no client/server-side `DateTime.Now` translation; falls through to base).
-  - `TranslateUtcNow` (`DateTime.UtcNow`) -> `CURRENT_UTCTIMESTAMP` (`SapHanaMemberTranslator.cs:268`).
+  - `TranslateUtcNow` (`DateTime.UtcNow`) -> `CURRENT_UTCTIMESTAMP` (`SapHanaMemberTranslator.cs:259`).
   - `TranslateZonedUtcNow` (`DateTimeOffset.UtcNow`) -> `CURRENT_UTCTIMESTAMP` with the caller-supplied `DbDataType` (`SapHanaMemberTranslator.cs:274`).
 - **Math**: `GREATEST`/`LEAST` for `Math.Max`/`Math.Min`.
 - **String.Join / STRING_AGG** (PR #5504): `TranslateStringJoin` uses `AggregateFunctionBuilder` with `STRING_AGG(value, separator ... ORDER BY ...)` and `NULLS FIRST/LAST` support. When `withoutSeparator` is `true` (i.e. `string.Concat` case), the builder calls `ConfigureConcat(builder, wrapByCoalesce: true)` (`SapHanaMemberTranslator.cs:410`) and uses `HasSequenceIndex(0)` (no separator argument translation); when `withoutSeparator` is `false`, it uses `HasSequenceIndex(1).TranslateArguments(0)` for the separator. `ConcatWs` emulation strips the leading separator via `SUBSTRING(values, Length(sep)+1)`.
@@ -228,7 +229,7 @@ Geospatial types (`ST_GEOMETRY`, `ST_POINT`, `ST_MULTIPOLYGON`, etc.) are mapped
 | `SapHanaSqlBuilder` | same | Native SQL builder; `BasicSqlBuilder` subclass; `ConcatStyle = Pipes`; native `UPSERT ... WITH PRIMARY KEY` via `BuildInsertOrUpdateQuery` (`SapHanaSqlBuilder.InsertOrUpdate.cs`) |
 | `SapHanaDmlService` | same | Sealed `DmlServiceBase`, identity retrieval via `CURRENT_IDENTITY_VALUE()` scenario (replaces builder `CommandCount`/`BuildCommand`) |
 | `SapHanaOdbcSqlBuilder` | same | ODBC SQL builder; `SapHanaSqlBuilder` subclass |
-| `SapHanaSqlOptimizer` | same | Statement transforms (DELETE/UPDATE alternatives, lateral parameter hoisting) |
+| `SapHanaSqlOptimizer` | same | Statement transforms (DELETE/UPDATE alternatives, lateral parameter hoisting); `FinalizeStatement` wraps the value of a `BETWEEN` in a mandatory `SqlCastExpression` when `QueryHelper.IsTimestampParameterBesideDate` holds (`SapHanaSqlOptimizer.cs:35-50`) |
 | `SapHanaSqlExpressionConvertVisitor` | same | Expression rewrites (bitwise, numeric CAST in VALUES, interval difference via `Nano100_Between`, window ORDER BY requirement; no longer rewrites string concat) |
 | `SapHanaMappingSchema` | same | Base + `NativeMappingSchema` / `OdbcMappingSchema` inner sealed classes |
 | `SapHanaSchemaProvider` | same | Native schema discovery against `SYS.*` and `_SYS_BI.*` catalogs |
@@ -256,7 +257,7 @@ Geospatial types (`ST_GEOMETRY`, `ST_POINT`, `ST_MULTIPOLYGON`, etc.) are mapped
 | `Internal/DataProvider/SapHana/SapHanaDmlService.cs` | NEW: `IDmlService` for identity insert (`CURRENT_IDENTITY_VALUE()` scenario) |
 | `Internal/DataProvider/SapHana/SapHanaSqlBuilder.cs` | Native SQL builder, paging, DUMMY, DDL, `ConcatStyle = Pipes` (identity `CommandCount`/`BuildCommand` removed) |
 | `Internal/DataProvider/SapHana/SapHanaOdbcSqlBuilder.cs` | ODBC overrides: positional `?`, Money types |
-| `Internal/DataProvider/SapHana/SapHanaSqlOptimizer.cs` | DELETE/UPDATE alternatives; `LateralJoinParametersCorrector` |
+| `Internal/DataProvider/SapHana/SapHanaSqlOptimizer.cs` | DELETE/UPDATE alternatives; `LateralJoinParametersCorrector`; `FinalizeStatement` casts the value of `timestamp-parameter BETWEEN date-bound` (HANA types the parameter by the date bound and drops the time; `QueryHelper.IsTimestampParameterBesideDate`, `QueryHelper.cs:2220`) |
 | `DataProvider/SapHana/SapHanaTools.cs` | Public API entry point |
 | `DataProvider/SapHana/SapHanaProvider.cs` | `SapHanaProvider` enum |
 | `DataProvider/SapHana/SapHanaOptions.cs` | Provider options record |
@@ -351,4 +352,9 @@ Read (this run -- delta, sha f90c5bcfb):
 
 Read (this run -- delta, sha 50e1a763f):
 - `Internal/DataProvider/SapHana/SapHanaProviderAdapter.cs` -- `UnmanagedAssemblyNames` TFM split collapsed: only NETFX keeps `Sap.Data.Hana.v4.5`; the `NET10_0_OR_GREATER` / `NET8_0_OR_GREATER` / fallback branches were replaced by one `#else` list (`Net.v10.0`, `Net.v8.0`, `Net.v6.0`, `Core.v2.1`), so netstandard2.0 now probes the .NET client assemblies too (it is the asset .NET 8/9 apps resolve). Previously netstandard2.0 probed only `Core.v2.1` and net8/9 skipped `Net.v10.0`. Driver matrix row and adapter description corrected in place.
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Source/LinqToDB/Internal/DataProvider/SapHana/SapHanaSqlOptimizer.cs` (M) -- new `FinalizeStatement` override: visits all `SqlPredicate.Between` and casts `Expr1` to its own DbDataType (mandatory cast) when it is a timestamp query parameter beside a date bound; also used by DuckDB.
+- `Source/LinqToDB/Internal/DataProvider/SapHana/Translation/SapHanaMemberTranslator.cs` (M) -- removed the `TranslateDateTimeOffsetDatePart` override (same as base default); Now-translation citations corrected.
+
 </details>

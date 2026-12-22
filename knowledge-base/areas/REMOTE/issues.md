@@ -3,14 +3,14 @@ area: REMOTE
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: medium
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # REMOTE -- GitHub themes
 
 ## Open themes
-- **Remote path builds different SQL than the direct path** -- The LinqService wire format sends some typed nodes without their type, so the server optimizes a different tree than the direct path does. `SqlBinaryExpression` and `SqlUnaryExpression` cross the wire with their CLR type only (#6055), losing `DbDataType`. The server then folds a non-mandatory narrowing cast that the client kept, giving different and sometimes invalid SQL (YDB reports "Implicit decimal cast would narrow the range"). The same type loss happens on the direct path when a Transform-mode visitor rebuilds a typed node (#6056). The wire-format part is fixed by merged PR [#6057](https://github.com/linq2db/linq2db/pull/6057) (2026-11-29); #6056 is still open. #6088 and #6089 were measured on both the direct and the LinqService arm, so they are provider defects rather than remote-only ones; they are cited for arm coverage. The 2026-10-21 to 2026-11-11 delta adds more instances of the same family: a YDB cached query keeps a NULL check that the remote context drops (#6202), a `ulong.MaxValue` literal fails on several providers and its inlined value differs between direct and remote PostgreSQL (#5973), and the umbrella issue for direct-vs-remote SQL divergence is still open (#5169). Type and configuration information also goes missing in transit: a custom scalar type with a string converter round-trips through `ToString()` (#6153), and a `UseMappingSchema` scope does not restore its schema or `ConfigurationID` (#6270).
+- **Remote path builds different SQL than the direct path** -- The LinqService wire format sends some typed nodes without their type, so the server optimizes a different tree than the direct path does. `SqlBinaryExpression` and `SqlUnaryExpression` cross the wire with their CLR type only (#6055), losing `DbDataType`. The server then folds a non-mandatory narrowing cast that the client kept, giving different and sometimes invalid SQL (YDB reports "Implicit decimal cast would narrow the range"). The same type loss happens on the direct path when a Transform-mode visitor rebuilds a typed node (#6056). The wire-format part is fixed by merged PR [#6057](https://github.com/linq2db/linq2db/pull/6057) (2026-11-29); #6056 is still open. #6088 and #6089 were measured on both the direct and the LinqService arm, so they are provider defects rather than remote-only ones; they are cited for arm coverage. The 2026-10-21 to 2026-11-11 delta adds more instances of the same family: a YDB cached query keeps a NULL check that the remote context drops (#6202), a `ulong.MaxValue` literal fails on several providers and its inlined value differs between direct and remote PostgreSQL (#5973), and the umbrella issue for direct-vs-remote SQL divergence was closed on 2026-12-07 (#5169, previously open). Type and configuration information also goes missing in transit: a custom scalar type with a string converter round-trips through `ToString()` (#6153), and a `UseMappingSchema` scope does not restore its schema or `ConfigurationID` (#6270).
 - **Remote HttpClient and WASM clients fail outside a full .NET host** -- The remote client breaks in hosts where reflection-based JSON or client-side ADO.NET loading is unavailable. On browser-wasm, building the client-side mapping schema loads ADO.NET provider assemblies that the client cannot load, so initialization fails for PostgreSQL, MySqlConnector, ClickHouse and DuckDB configurations (#6167). A client that suppresses the trim and AOT warnings still serializes with reflection-based System.Text.Json, so it fails wherever that is disabled (WASM, trimmed, NativeAOT) (#6168). The HttpClient transport puts the configuration name into the request path unescaped, so a name containing `/` (`DB2.z/OS`) never reaches the controller and every call answers HTTP 404 (#6176). Blazor WASM hosted gRPC queries have been reported since 2025 (discussion #4617). Merged PR [#6178](https://github.com/linq2db/linq2db/pull/6178) (2026-10-27) added the browser-wasm test lane that surfaced these.
 
 ## Resolved themes
@@ -27,12 +27,12 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - [Problem Running LinqToDb.Remote.Grpc query in blazor wasm hosted](https://github.com/linq2db/linq2db/discussions/4617) -- [Q&A] Blazor WASM hosted client fails with PlatformNotSupportedException (Monitor wait) when querying through LinqToDb.Remote.Grpc. Last updated 2025-09-09.
 
 ## Stats
-- Open issues: 11
-- Closed issues: 5
+- Open issues: 0 (index-derived: area REMOTE tag)
+- Closed issues: 0
 - Open PRs: 0
-- Total PRs: 18
-- Discussions: 1
-- Last fetched: 2026-12-06
+- Total PRs: 14 (14 merged, 0 closed unmerged, 0 open)
+- Discussions: 0
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
@@ -42,4 +42,6 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - Moved to resolved this refresh: 2 themes (gRPC per-call connection #6020, SignalR streaming #6014); 1 new resolved theme (#6439).
 - Dropped citations: none.
 - Themes extracted: 10 (2 open, 8 resolved)
+- Refresh 2026-12-18 (window from 2026-12-06): Corrected #5169 to closed 2026-12-07 in the open SQL-divergence theme; the delta had no new items, and that theme still has open citations, so it stays open.
+
 </details>

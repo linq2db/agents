@@ -9,7 +9,7 @@ When overriding a property like `RunAnalyzersDuringBuild` / `EnforceCodeStyleInB
 
 Env vars are loaded as global properties before evaluation, but the conditional reassignment overwrites them when its condition fires. Only **command-line `-p:` global properties** (or equivalent — docfx's `metadata[].properties` field, MSBuild Tools' `GlobalProperties`) win against conditional project-file assignments.
 
-Practical: when an env-var override "didn't work", reach for `-p:`. When invoking docfx, edit `docfx.json` metadata entries' `properties` field. See `docs/build.ps1` (the F# pre-build's `-p:` flags) + `docs/source/docfx.json` (the entries' `properties.TargetFramework`) for the canonical pattern.
+Practical: when an env-var override "didn't work", reach for `-p:`. When invoking docfx, edit `docfx.json` metadata entries' `properties` field. See `docs/build.ps1` (the F# pre-build's `-p:` flags) for the pattern; no `docfx.json` entry sets `properties` since #6611.
 
 ## A `-p:` override *replaces* a list property — it does not append to it
 

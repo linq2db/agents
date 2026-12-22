@@ -28,7 +28,7 @@
   Absolute path to the memory store (the directory holding MEMORY.md).
 
 .PARAMETER List
-  For -Action drop: comma-separated memory names WITHOUT the .md suffix. Note `pwsh -File` binds
+  For -Action drop: comma-separated memory names, with or without the .md suffix. Note `pwsh -File` binds
   every argument as a string, so this is deliberately [string] and split in-script - a [string[]]
   would collect "a,b,c" into one element (see docs/script-authoring.md).
 
@@ -130,7 +130,7 @@ switch ($Action) {
 
     'drop' {
         if (-not $List) { Write-Error "-Action drop requires -List <name>[,<name>...]" }
-        $names = $List.Split(',', [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim() }
+        $names = $List.Split(',', [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim() -replace '\.md$' }
 
         $deleted = @(); $missing = @(); $freed = 0
         foreach ($n in $names) {
@@ -155,7 +155,7 @@ switch ($Action) {
                     $new = [regex]::Replace($new, '\s*·?\s*\[(?:(?!\]\()[^\r\n])*?\]\(' + [regex]::Escape("$h.md") + '\)[^·\r\n]*', '')
                 }
                 if ($new -match '\([A-Za-z0-9_.-]+\.md\)') {
-                    ($new -replace '—\s*·\s*', '— ' -replace '\)\s*·\s*\[', ') · [' -replace '\s+·\s*$', '').TrimEnd()
+                    ($new -replace '^(\s*-)\s*·\s*', '$1 ' -replace '—\s*·\s*', '— ' -replace '\)\s*·\s*\[', ') · [' -replace '\s+·\s*$', '').TrimEnd()
                 }
             }
             [System.IO.File]::WriteAllLines($ix, [string[]]$kept, (New-Object System.Text.UTF8Encoding $false))

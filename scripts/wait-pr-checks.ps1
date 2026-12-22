@@ -12,7 +12,8 @@ cadence instead and returns one summary.
 Only the legs named by -Gate are waited on. Azure contexts (`build`, `build (Build)`, `default`,
 `test-all*`) and the dispatch-only `tests [all]` status are reported as informational but never gate,
 because .github/workflows/build.yml is a superset of Azure's `build` pipeline on a PR — see
-docs/github-actions.md -> "`build.yml` is a superset of Azure's `build` pipeline".
+docs/github-actions.md -> "`build.yml` is a superset of Azure's `build` pipeline". The `tests / ...` legs of a
+release PR (tests-release.yml) never gate either: release-publish does not wait for that matrix.
 
 That is a claim about COVERAGE, not about MERGEABILITY, and the two diverge. `master`'s branch
 protection lists exactly one required status check and it is the Azure one:

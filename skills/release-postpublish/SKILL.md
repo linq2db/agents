@@ -1,6 +1,6 @@
 ---
 name: release-postpublish
-description: After the release PR merges — verify nuget.org publication, create the GitHub release, confirm the docs site deployed, open the next-version bump PR. Each step user-confirmed. Invoked by /release.
+description: After the release PR merges — verify nuget.org publication, publish the security advisories the release fixes, create the GitHub release, confirm the docs site deployed, open the next-version bump PR. Each step user-confirmed. Invoked by /release.
 ---
 
 # /release-postpublish
@@ -32,6 +32,7 @@ Five ordered steps, recorded in `state.postpublish.steps.<key>` by **direct edit
 | Step | Key | Status flow |
 |------|-----|-------------|
 | 1. NuGet publish verify | `nuget-verify` | open → done / partial |
+| 1b. Publish fixed security advisories | `advisories` | open → done / none |
 | 2. GitHub release | `gh-release` | open → done |
 | 3. Docs publish | `docs-publish` | open → done / no-run |
 | 4. Next-version bump PR | `next-bump` | open → done |
@@ -79,6 +80,33 @@ Action:
 > Grep the log for `Pushing <id>.<ver>.nupkg` and for `Your package was pushed.` — the two counts must match, with no `error` / `409` / `413`. That list is what to wait on — `release-nuget-verify.ps1 -PushLog <logPath>` reads it for you. nuget.org indexing lags the push by minutes, so re-poll rather than reading a miss as a failed publish.
 
 **If the discovery list looks wrong** (a package the user expects is missing from the table, or an unpackable project is included): the script's heuristic (csproj `<IsPackable>` + `<PackageId>` element) can be off for niche cases. Add the missing id via `-ExtraIds linq2db.foo` and re-run; or fix the csproj heuristic detection in the script if the case is general.
+
+### 1b. Publish the security advisories this release fixes
+
+A published advisory makes Dependabot and NuGet audit alert every project on an affected version, so it goes out
+only once the patched package can be installed: **after step 1 is `done`**, never on `partial`.
+
+Action:
+1. List the unpublished advisories:
+   ```
+   gh api repos/linq2db/linq2db/security-advisories --paginate --jq '.[] | select(.state == "triage" or .state == "draft") | {ghsa_id, state, severity, summary}'
+   ```
+   None → mark the step `none`.
+2. Ask the user which of them `<ver>` fixes. The fix's PR is often public and names no advisory, so don't infer it
+   from the release's PR list; auto-memory may record the pairing.
+3. For each one the user names, show the advisory's package entries: ecosystem `nuget`, package `linq2db` (plus any
+   other package that shipped the defect), `vulnerable_version_range` `< <ver>`, `patched_versions` `<ver>`. After
+   the user confirms them, publish:
+   ```
+   gh api -X PATCH repos/linq2db/linq2db/security-advisories/<ghsa_id> --input <json>
+   ```
+   with `"state": "published"` and the `vulnerabilities` array in `<json>`. Re-fetch and check `state` and
+   `published_at`.
+4. **No CVE request** (`POST …/security-advisories/<ghsa_id>/cve`): the project does not request CVE ids.
+5. Mark the step `done`, with the published ids in `state.postpublish.steps.advisories.published`.
+
+The advisory ids and their fixes stay out of this file, the release notes and any public PR text until each one is
+published.
 
 ### 2. GitHub release
 
@@ -250,7 +278,7 @@ Action:
 
 ### Wrap-up
 
-After all 5 steps `done` (step 3 may be `no-run` for a tag without `docs/`; step 5 may be `parked` if deferred items keep the milestone open):
+After all 5 steps and step 1b `done` (step 1b may be `none`; step 3 may be `no-run` for a tag without `docs/`; step 5 may be `parked` if deferred items keep the milestone open):
 1. Print a summary: "Release `<ver>` complete. Bump PR `#<n>` is open for `<next-ver>`. Milestone <closed | parked: <reason>>."
 2. Suggest the user runs `/session-reflect` to capture any first-run learnings into the long-term docs.
 3. Suggest archiving the release state file (`.build/.agents/release-<ver>.json`) — gitignored; can stay as historical record.
@@ -260,6 +288,7 @@ After all 5 steps `done` (step 3 may be `no-run` for a tag without `docs/`; step
 - Do **not** auto-publish the GH release or dispatch a `deploy=true` docs run. Both are user-driven mutations on shared / public surface.
 - Do **not** skip `--generate-notes` on `gh release create`. The "New Contributors" auto-section is the user-visible artefact that gets missed when the flag is absent.
 - Do **not** attach `.lpx6` or `.nupkg` to the GitHub release. Per user rule — those aren't useful and the practice is being dropped.
+- Do **not** publish a security advisory before step 1 is `done`, and never request a CVE id for one.
 - Do **not** tick step 1 (nuget verify) with missing rows. Re-run after waiting; if persistently missing, treat as a CI publish failure and escalate.
 - Do **not** bump `linq2db.t4models` to anything other than the **just-released** version. The point of this re-pin is to have the next release cycle's T4 tests consume the freshly-published nuget; bumping to the next-version-being-prepped would re-introduce the chicken-and-egg cycle the re-pin was designed to break.
 - Do **not** include unrelated changes in the next-version bump PR. It's a single-purpose commit: Version + EFxVersion + NHxVersion + `linq2db.t4models` re-pin + first-release package-validation enablement.

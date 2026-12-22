@@ -22,10 +22,12 @@ param(
 . "$PSScriptRoot/_shared.ps1"
 $global:ScriptBaseName = 'remove-worktree-locked'
 
+# Not the caller's location: that can be inside the worktree being removed.
+$gitDir = [Environment]::CurrentDirectory
 $steps = @()
 
 if (-not (Test-Path -LiteralPath $Path)) {
-    $prune0 = Invoke-Git @('worktree', 'prune')
+    $prune0 = Invoke-Git @('worktree', 'prune') -WorkingDirectory $gitDir
     if ($prune0.ok) { $steps += 'worktree-prune' }
     Write-JsonOutput ([pscustomobject]@{ ok = $true; path = $Path; existed = $false; removed = $true; lockBlocked = $false; steps = $steps })
     exit 0
@@ -33,7 +35,7 @@ if (-not (Test-Path -LiteralPath $Path)) {
 
 # Step 0: clean removal first — succeeds outright when the worktree's own build
 # has finished, no shutdown needed (the common case).
-$rm = Invoke-Git @('worktree', 'remove', '--force', $Path)
+$rm = Invoke-Git @('worktree', 'remove', '--force', $Path) -WorkingDirectory $gitDir
 if ($rm.ok) {
     $steps += 'worktree-remove-force'
     Write-JsonOutput ([pscustomobject]@{ ok = $true; path = $Path; existed = $true; removed = $true; lockBlocked = $false; steps = $steps })
@@ -66,7 +68,7 @@ try {
     }
 }
 
-$prune = Invoke-Git @('worktree', 'prune')
+$prune = Invoke-Git @('worktree', 'prune') -WorkingDirectory $gitDir
 if ($prune.ok) { $steps += 'worktree-prune' }
 
 Write-JsonOutput ([pscustomobject]@{

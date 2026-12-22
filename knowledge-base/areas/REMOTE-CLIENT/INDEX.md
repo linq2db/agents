@@ -3,8 +3,8 @@ area: REMOTE-CLIENT
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 9/9
 coverage_tier_2: 4/4
 ---
@@ -36,7 +36,7 @@ In-tree contracts and base implementations for the linq2db remote-execution faci
 `LinqService` (`Source/LinqToDB/Remote/LinqService.cs`) is the default `ILinqService` implementation:
 
 - **Context creation.** `CreateDataContext(string? configuration)` (virtual, `:64`) constructs a `DataConnection`, applies `RemoteClientTag`, optionally overlays `MappingSchema`.
-- **Policy guard.** `ValidateQuery(LinqServiceQuery query)` (virtual, `:73`) throws `LinqToDBException` if `AllowUpdates == false` and the statement is not a `SELECT`.
+- **Policy guard.** `ValidateQuery(LinqServiceQuery query)` (virtual, `:72`) throws `LinqToDBException` if `AllowUpdates == false` and the statement is not a `SELECT`, or is a `SELECT` that contains a data-modifying node (`query.Statement.Find(QueryElementType.SqlDataModificationTable) != null`, `:75`) -- e.g. an `InsertWithOutputQuery` inside a CTE.
 - **Deserialization.** Each handler deserializes the wire payload via `LinqServiceSerializer.Deserialize` (see [INTERNAL-API](../INTERNAL-API/INDEX.md)) into a `LinqServiceQuery`, executes against a fresh `DataConnection`, re-serializes. The mapping schema passed to the deserializer is the created context's own `db.MappingSchema` (`:114`, `:146`, `:209`, `:263--264`), no longer the service-level `MappingSchema ?? SerializationMappingSchema` fallback -- so a schema supplied by a `CreateDataContext` override (e.g. via `IDataContextFactory<T>`) is honoured when resolving types on the wire.
 - **Batch execution.** `ExecuteBatchAsync` deserializes a string array (`LinqServiceSerializer.DeserializeStringArray`), validates each, runs them in a single transaction, returns the byte-count of the raw input string as a sentinel (`:285`).
 - **Scalar serialization.** `ProcessScalar` wraps a raw scalar in a single-row `LinqServiceResult` (`:172--197`).
@@ -83,7 +83,7 @@ All three are instantiated via `ActivatorExt.CreateInstance<T>(resolvedType)` an
 
 **Scoped options / schema override.** `UseOptions(Func<DataOptions,DataOptions>)` (`:773`) and `UseMappingSchema(MappingSchema)` (`:797`) return `IDisposable?` tokens restoring prior state on disposal (the cached configuration ID is not part of the restored state -- it is reset to `null`).
 
-**Disposal.** `Dispose` / `DisposeAsync` fire `IDataContextInterceptor.OnClosing/OnClosed` (`:638--650`) then set `Disposed = true`. `ThrowOnDisposed()` guards every public member. `DisposeClient` / `DisposeClientAsync` (`:588--602`) prefer `IAsyncDisposable` in the async path, the reverse in sync.
+**Disposal.** `Dispose` / `DisposeAsync` fire `IDataContextInterceptor.OnClosing/OnClosed` (`:638--650`) then set `Disposed = true`. `ThrowOnDisposed()` (`:618`) guards every public member. Its `ObjectDisposedException` message now points at `https://linq2db.github.io/documentation/general/managing-data-connection.html` instead of the old wiki page. `DisposeClient` / `DisposeClientAsync` (`:588--602`) prefer `IAsyncDisposable` in the async path, the reverse in sync.
 
 **Obsolete API.** `ConfigurationString` setter (`:51`) and `MappingSchema` setter (`:346`) are `[Obsolete("...v7")]`, wired through `ConfigurationApplier` (`:653`). The `ConnectionOptions` reapply guard in `ConfigurationApplier.Apply` throws `LinqToDBException` for changed non-reapplyable options (`ConfigurationString`, `ConnectionString`, `ProviderName`, `DbConnection`, `DbTransaction`, `DisposeConnection`, `DataProvider`, `ConnectionFactory`, `DataProviderFactory`, `OnEntityDescriptorCreated`); the messages now close the quote around the option name (`Option 'X' cannot be changed ...`).
 
@@ -216,4 +216,9 @@ Read (this run -- delta):
   - `Source/LinqToDB/Remote/LinqService.cs` (sha 50e1a763f) -- `ProcessDataReaderWrapper` gained a `CancellationToken` parameter and a per-row `ThrowIfCancellationRequested`; new `IsCancelled` / `CancelCommand` helpers (`:297`, `:304`); `ExecuteReaderAsync` cancels the command before reader disposal when a failure follows cancellation and rewraps post-cancel provider errors as `OperationCanceledException`; citations after `:223` shifted (deserialize `:263--264`, batch sentinel `:285`).
   - `Source/LinqToDB/Remote/RemoteDataContextBase.Interceptors.cs` (sha 50e1a763f) -- `AddInterceptor` / `RemoveInterceptor` reset `_configurationID` for translation interceptors.
   - `Source/LinqToDB/Remote/RemoteDataContextBase.cs` (sha 50e1a763f) -- `ConfigurationID` adds `.AddTranslationInterceptors(this)` (`:335`); `UseOptions` / `UseMappingSchema` dispose paths reset `_configurationID` to `null` instead of restoring the captured value (`:790`, `:806`); `ConfigurationApplier.Apply` error messages now close the quote around the option name; `UseOptions` / `UseMappingSchema` now at `:773` / `:797`. Other citations after `:335` were not re-measured and may be off by about one line.
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Source/LinqToDB/Remote/LinqService.cs` (M) -- read the diff in full: `ValidateQuery` also rejects a SELECT containing `SqlDataModificationTable` when `AllowUpdates` is false.
+- `Source/LinqToDB/Remote/RemoteDataContextBase.cs` (M) -- read the diff in full: `ThrowOnDisposed` message URL changed from the wiki to the docs site.
+
 </details>

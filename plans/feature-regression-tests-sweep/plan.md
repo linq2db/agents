@@ -1,6 +1,6 @@
 # Work plan: feature-regression-tests-sweep — Regression tests for open bug issues lacking tests
 
-**Tier:** M  ·  **Status:** approved  ·  **Approved-at:** 2026-12-02 (user, after critic round 8 holds; edit set E-1..E-3)  ·  **Branch:** feature/regression-tests-sweep
+**Tier:** M  ·  **Status:** implemented (merged 2026-12-17, Phase 7 applied; A-3)  ·  **Approved-at:** 2026-12-02 (user, after critic round 8 holds; edit set E-1..E-3)  ·  **Branch:** feature/regression-tests-sweep
 **Schema:** `.claude/docs/work-plan.md`  ·  **Gates:** `.claude/docs/definition-of-done.md`
 
 ## P1 Problem
@@ -179,6 +179,15 @@ On 2026-12-02, 372 open issues (306 typed Bug, 66 untyped) carried no `status: h
   - Adversarial read of the delta (`code-reviewer`, 2026-12-14, working tree over `7adb6ffaf`): 2 major, 8 minor, 1 suggestion, 2 nits, all taken. Majors: the #6345 gate covered EF Core 3.1, which does not translate the call; the Access `Sqr` gate pinned an OLE DB message on ODBC.
   - re-derives: P4 (U-9, U-10, U-11), P7 (the four A-2 rows), P8 (TO-7 to TO-11), P10 (three A-2 entries)
   - conventions: `testing.md` *Test layout*, *A narrowed provider set is a claim* / *State the reason at the attribute*, *Gating an assertion failure* and the sibling's capability idioms (`Throws*`), `test-diff-sweep.ps1` on `a27e0f3d4`: chains 0, nestedChains 11, narrowedSets 138, narrowedWithoutReason 123, issueCitedExclusions 2, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 3, narrowedContinuations 37, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 21, attributePadding 5, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 1, trailingWhitespace 0, keylessLocalTables 0, throwsGates 6, continuationChains 2, oneLineQueries 0, dbLessFixtures 0; re-run on the implemented tree.
+
+- A-3 (2026-12-17) Merge and Phase 7 (SC-5 / TO-5). Records what happened; no new `E-n` or `TO-n`.
+  - #6587 squash-merged as `b869aa5ff` from the tested head `27eee459f` (`--admin`: Igor's approval was dismissed by the last master merges). Master gates removed before the merge, all fixed on master: #6506 #6508 (#6510), #6513 (#6517), #6524 (#6527), #6525 (#6529), #6152 (#6517 or #6529).
+  - Rows come from the merged tree, not the 2026-12-03 manifest: an `[ActiveIssue(<n>)]` the squash commit adds is a gated (or relink) row; the PR body's attribution table and follow-ups are the fixed rows; manifest `has-existing-test` rows need a U-8 record. Scratch script `.build/.agents/regtests-sweep/regtests-apply.ps1` (not `.build/.agents/regtests/` as TO-5 said).
+  - U-8 records: GitHub `tests [all]` run 50036901522 and the Scaffold / WASM jobs of `build` run 50036853255, both on `27eee459f`. Every `has-existing-test` row except #6255 had one, so the Azure half was not needed. #5925, #5940, #6045, #6502 count by U-8's assertion rule.
+  - Applied: `status: has-tests` on 276 issues (199 gated, 3 relink, 55 has-existing-test, 19 fixed), `status: needs-tests` removed on 11. The 13 open fixed rows got their milestone, a comment naming the fix PR and #6587, and were closed. The six already closed (#6326, #6506, #6508, #6513, #6524, #6525) got labels only.
+  - SC-5 deviation (user, 2026-12-17): seven fixed rows have no measured fix PR (#6079, #6206, #6209, #6219, #6227, #6228, #6535); their comment names the release window or master range the attribution measured.
+  - P10 "no label" rows revised (user, 2026-12-17): the 15 issues the PR body held under "Needs a decision" / "Separate bugs surfaced" all carry gates on master and were labelled as gated rows. Left unlabelled: #5963 and #6084–#6086 (no gate), #6255 (closed, gate gone).
+  - TO-5: `regtests-apply.ps1 -VerifyOnly` re-query diff empty. `gh issue edit --milestone` resolves open milestones only; the eight closed-milestone sets went through `gh api -X PATCH …/issues/<n> -F milestone=<number>`.
 
 ## P12 Critic verdict (M/L)
 

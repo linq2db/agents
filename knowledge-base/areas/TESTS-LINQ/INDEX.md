@@ -3,10 +3,10 @@ area: TESTS-LINQ
 kind: area-index
 sources: [code]
 confidence: medium
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 3/3
-coverage_tier_2: 437/478
+coverage_tier_2: 446/482
 ---
 
 # TESTS-LINQ
@@ -507,6 +507,38 @@ Consequence for lookups: a test previously found as `UserTests/Issue<N>Tests.cs`
 - `TestsInitialization.cs` (Tier 1, diff read): comment only -- LibRed gets no Access keep-alive anchor (the handle-leak rationale is specific to the Microsoft drivers).
 - `Tests.csproj`: `SatelliteResourceLanguages=en`, `ProjectReference` to `..\Tests.Scaffold.Harness` (non-net462), `System.Security.Cryptography.Pkcs` PackageReference removed for net11-compatible TFMs (NU1510), and the net8/net9 `Sap.Data.Hana.Net.v8.0` reference dropped (net8 and net9 TFMs were removed in PR #5942, only v10.0 remains).
 - Other drivers of modified fixtures: DuckDB.NET 1.5.6.1 literals (#6329), NUnit 5.0.0 (#6330), LibRed Access and extended SQL dialect (#5956, #5969), tuple joins (#6316), LEFT JOIN predicate stays in ON (#6257), query-cache comparer scopes (#6320), interceptor cache key (#6444), eager-load transaction options (#6456), `Sql.Between` translator (#6349), nested conditional simplification (#6461), TPH value writes (#6455), CteUnion parent slots (#6285), DefaultIfEmpty enclosing-source NULL (#6483), selector arrays not written inline (#6564), pulled-up joins in optimizer walks (#6158), gated-outcome rewrite when the inner command throws (#6332).
+
+## Delta since prior run (sha 50e1a763f -> 1db51060c) -- QueryBatch, time-zone functions, DistinctBy ordering, INSERT ... OUTPUT as query source, UPDATE FROM row setters
+
+114 changed paths under Tests/Linq (4 added, 110 modified; +30.7k / -174 lines). Added fixtures were read by test-name inventory (every `public void/Task` name from the diff) plus section scans; modified fixtures were characterized from the added test names in the diff only, so claims about their internals stay at the test-name level.
+
+### New fixtures
+
+- `Linq/QueryBatchTests.cs` (5635 lines, ~110 tests) -- the QueryBatch API: several queries (scalars, rows, tuples of arity 2..7, element reads such as First/Single) combined into one command. Covers: one command whatever the option (`SendsOneCommandWhateverTheOption`, `SelectAndQueryBatchDoNotShareACacheEntry`), `DbBatch` / MySqlData / remote context fall-backs that run statements one after another, read transaction and isolation level (skipped inside `TransactionScope` or an explicit transaction), cancellation sends nothing, pending hints and `Task` parts refused, collections as explicit loads and the inner load strategy being overridden, empty/null/two-row element reads that must throw "as the part alone" (including under KeyedQuery and CteUnion strategies, via a marker that survives), compiled batches, the explicit builder (`AddRequest` / `Execute`, setters run after the run, retryable after refusal or failure, results read before execute throw), cached-query reuse keyed by part types, statement-limit splitting across commands, and streaming parts (handles read forward, callback batches, connection released, failure delivery rule, parts that cannot stream refused).
+- `Linq/TimeZoneFunctionsTests.cs` (3508 lines, ~100 tests) -- `AtTimeZone` and the `DateTimeOffset` / `TimeZoneInfo` members: instant vs wall-clock reading, components in a named zone, TimeOfDay and Date at day boundaries, arithmetic and DST-crossing shifts keeping the offset, zoned difference, offset-less and mixed-offset storage (refused where SQL is required, read in .NET otherwise), `UtcDateTime` / `ToUniversalTime` / `ToOffset`, constructor attaching an offset, cache keys for two offsets, SQL Server below 2016 refusals, readings in another session zone, ClickHouse / YDB / Firebird specifics, null propagation. `TranslationProviderFlagsKeepsItsShippedConstructor` guards the public flags type.
+- `Update/InsertWithOutputQueryTests.cs` (1853 lines, ~60 tests) -- INSERT ... OUTPUT used as a query source: `FromQuery_*`, `SingleRecord_*`, output feeding another INSERT/UPDATE, generated keys joined back to the input, output referenced twice inserts once, query-cache and compiled-query behaviour (insert runs per invocation, identical calls insert twice), eager load over the output (load transaction commits before the first row, rolls back on failure, detached children), `NotSupported` / remote / read-only-service refusals, interaction with QueryBatch (count-only works, collection and stream throw), failed batch rolls the insert back, derived-type target, association and dynamic-column over output.
+- `DataProvider/DuckDBTests.cs` (710 lines) -- provider-specific DuckDB tests. `CorrelatedLeftJoin*` (~22 tests, PR #6640) cover moving outer-reading ON conditions of LEFT joins into a derived table: in UPDATE setters, DELETE, INSERT-SELECT, lateral bodies, CTE/derived sources, set-operation legs, nested inner joins; RIGHT joins and nested-join-table reads stay refused. Plus `BetweenValueKeepsItsTypeInEveryUse` (#6438).
+
+### Modified fixtures, grouped by behaviour
+
+- DistinctBy ordering: `Linq/DistinctByMethodTests.cs` (+1950) -- ~90 tests on when DistinctBy keeps / requires the source ordering: after Take/Skip, GroupBy (key ordering kept, non-key ordering requires OrderBy, many function-of-key spellings), joins, CTEs (ordered / grouped / dropped), Union, Rollup, Unpivot, correlated and eager-loaded subqueries. Mirrored by `EagerLoadingStrategyUnionTests` (`Confirm_Union_RootOrderAfter*`), `IntervalTranslationTests.Queries` (duration-of-key ordering).
+- Eager loading: `EagerLoadingStrategyUnionTests` (+1640: `CteUnion_*` keyed by computed member / window value / RowNumber / Rank / SumOver, nullable and composite parent keys, `NestedInDetachedCollection_RootIsOptimized`), `EagerLoadingStrategyKeyedQueryTests`, `EagerLoadingTests` (association filters, failing detached child, concat in collection), `LoadWithTests`, `SelectScalarTests` (nested selects with eager-loaded collections), `TagTests`, `MemberTranslatorTests`.
+- Left-join / null semantics: `JoinOptimizeTests` (`OuterSourceProjection*` -- outer-source reads NULL or default on a missed LEFT JOIN row), `JoinTests` (left join kept/replaced by comparison), `DefaultIfEmptyTests`, `PreferClientCalculationTests`, `CompareWithNullTests`, `NullableBoolTests`, `CteTests` (`*JoinCte*NullTest`, CTE cache-key ordering), `FullJoinMethodTests`, `LeftJoinMethodTests`, `ConcatUnionTests` (null-branch set operations).
+- SelectQuery / optimizer: `SelectQueryTests` (+877: sources used twice are copied or merged -- `LetOverApply*`, `CorrelatedSelectQuery*UsedTwice*`), `SelectQueryOptimizationTests`, `SubQueryTests`, `TakeSkipTests`, `WindowFunctionsTests.Combinations` (`WindowSubquery*` with join methods, +1089), `GroupByTests` / `FunctionTests` (group filters, custom aggregates, `Between*` typing), `AggregationTests` (untranslatable aggregates refuse), `DistinctTests`, `SetTests` / `SetOperatorTests` (Except/Intersect ALL).
+- Update/DML: `UpdateFromTests.Row` (+1281: row setters from correlated subqueries, scalar setters sharing a subquery), `UpdateTests`, `DeleteTests` (Skip without Take, Take over association join), `InsertTests`, `InsertWithOutputTests`, `BulkCopyTests`, `CombinedDmlTests`, `TempTableTests`, `MergeTests.EmptySource`, `InheritanceTests` (DML through a base table, OUTPUT over inheritance root).
+- Date/time/math/string/types: `DateTimeFunctionsTests` (+648), `MathFunctionTests` (+607 rounding / decimal scale), `StringFunctionTests`, `StringFunctionsTests`, `StringJoinTests`, `StringConcatTests`, `TypesTests` (fractional value beside widened integer), `ConvertTests` (Linq/ and Common/ -- `DateTimeToStringUses24HourClock` is `[ActiveIssue(6387)]`), `ContainsTests`, `IntervalTranslationTests.*`, `DateTimeOffsetTests`, `EnumMappingTests`, `ValueConversionTests`, `Mapping/*` (ConfigurationId by converter, special floating point lists).
+- Caching/parameters: `CachingTests` (ToSqlQuery InlineParameters), `TestQueryCache` (cache keys for captured format strings / CTE names / SQL-query-dependent values), `CompileTests`, `ParameterTests` (+ `.Naming`), `TableFunctionTests`.
+- Coverage-fill, per fixture (read in full at 1db51060c):
+  - `Linq/TableFunctionTests.cs` -- SQL Server 2008+/HANA table-function calls (`GetParentByID`, plain and compiled), SQL Server-only `WithTabLock`/`With`/`WithTableExpression` hints, Northwind FTS (`FreeTextTable`, `Sql.Ext.SqlServer().FreeText`, #386 inner/left join). `DoNotParameterizeTableFunctionArgumentKeepsLaterParameters` (SQL Server 2022 only, `SqlFn.OpenJson`) is `[ActiveIssue(6359)]`: a later captured value is inlined as a literal.
+  - `Linq/TagTests.cs` -- `TagQuery` comment emission via `GetCurrentBaselines` for select/insert/update/delete/truncate/drop/merge/insert-or-update, sanitation of `/*` `*/`, multiline and chained tags; native Access (`AllNativeAccess`) excluded and asserted tag-free. `TagInsideEagerLoadedCollectionAppliesToCollectionStatement` (SQLite, SQL Server, direct only) is `[ActiveIssue(6446)]`: the tag lands on the main statement, not the collection one.
+  - `Linq/MemberTranslatorTests.cs` -- `UseMemberTranslator` with custom `MemberTranslatorBase`: PostgreSQL `Regex.IsMatch` as `~`, and a jsonb `Contains` translator (PostgreSQL 9.5+ only) that must win over the built-in LIKE, both on a plain query (#5347) and inside eager-load subqueries (#6643).
+  - `Linq/NullableBoolTests.cs` -- `bool?` comparisons (`== true/false/null`, `!=`, `Sql.AsNotNull`) assert `IS NULL` is or is not emitted; Access and Sybase excluded (no nullable bool); `NotNullableTest` runs both `CompareNulls` modes. `LiftedBoolAndOrOverNullableComparison` (#6244; SQL Server, Firebird, SQLite) is `[ActiveIssue]` per provider family: lifted `bool? &`/`|` over a comparison renders as bitwise over a predicate.
+  - `Linq/ColumnAliasTests.cs` -- `[ColumnAlias("ParentID")]` field used in filters, DML setters, projections into the same type, and Union legs (all providers).
+  - `Linq/ConstructorTests.cs` -- entity materialization with public/private/protected/ambiguous/many constructors and get-only entities built by a private/protected parameterized constructor (SQLite, ClickHouse; ambiguous throws `InvalidOperationException`); #307 insert/select of an entity with a private parameterless constructor on all providers (ClickHouse sets the id by hand).
+  - `Linq/DecompositionTests.cs` -- `AssertQuery` over projected nested `ItemInfo`/`ItemPart`/`StyleInfo` with conditional nulls: filtering on null parts, `Concat` of two projections, and `??` coalesce of two decomposed parts (all providers).
+  - `Linq/DynamicWindowFunctionsTests.cs` -- `DynamicWindowFunctionsExtensions.SelectRanked` rewrites an ordered query's expression tree into `Sql.Ext.Rank().Over().PartitionBy().OrderBy()`; one smoke test, SQLite and ClickHouse only.
+  - `Common/ChangeTypeTests.cs` -- `Converter.ChangeType` / `ChangeTypeTo<int>` from string; two provider-free tests.
+- Providers: `DataProvider/{Access,DB2,Firebird,Informix,PostgreSQL,SQLite,SqlCe,SqlServer,SqlServerFunctions,Sybase,Ydb}Tests`, `Types/{ClickHouse,DuckDB}TypeTests` -- mostly DateTimeOffset / literal-vs-parameter agreement and provider-specific regressions. `Infrastructure/ParallelExecutionTests` (+261: exclusive items wait for ungated items, timeout and cancel release), `Infrastructure/AssertQueryTests`, `Scaffold/*`, `SchemaProvider/SchemaProviderTests`, `Tools/EntityServices/IdentityMapTests`, `Data/{DataConnection,Retry,Interceptors}` tests.
 
 ## Naming patterns
 
@@ -1146,7 +1178,7 @@ All files are `[TestFixture] ... : TestBase` in namespace `Tests.UserTests` unle
 | Tests/Linq/ExpectedExceptionAttribute.cs | NUnit IWrapTestMethod that replaces removed ExpectedExceptionAttribute |
 | Tests/Linq/YdbToDoAttributes.cs | **DELETED this delta** (sha b3340aa9d -> 36ee4f82f). Formerly held four Yandex DB-specific ThrowsForProvider attribute subclasses; the last one (YdbMemberNotFoundAttribute) was removed the prior delta and the remaining four now have zero usages, so the whole file was deleted. Retained here at 4/4 per the delta-mode never-regress rule -- see UNCLASSIFIED-FILE block; kb-areas.md needs a human update to drop this Tier-1 entry (no replacement file). |
 
-**Tier 2: 437/478** (denominator reset 2026-12-06 at 50e1a763f: #6463 deleted 253 files, so the prior 736 overcounted; 437 = tracked `Tests/Linq/**/*.cs` files outside Tier 1 that this index names. The other 41 are queued in state/deferred-coverage.json.)
+**Tier 2: 446/482** (5 further fixtures counted by coverage-fill at 1db51060c; 4 fixtures added at 1db51060c; denominator reset 2026-12-06 at 50e1a763f: #6463 deleted 253 files, so the prior 736 overcounted; 437 = tracked `Tests/Linq/**/*.cs` files outside Tier 1 that this index names. The other 41 are queued in state/deferred-coverage.json.)
 
 Representative reads (prior run): Linq/CteTests.cs, Linq/AnalyticTests.cs, Linq/EagerLoadingTests.cs, Linq/WindowFunctionsTests.cs, Linq/SubQueryTests.cs, Linq/FullTextTests.SqlServer.cs, Linq/ParameterTests.cs, Update/MergeTests.cs, Update/BulkCopyTests.cs, Update/UpdateFromTests.cs, DataProvider/SqlServerTests.cs, DataProvider/PostgreSQLTests.cs, DataProvider/OracleTests.cs, Extensions/QueryHintsTests.cs, Extensions/SqlServerTests.cs, Data/InterceptorsTests.cs, Data/DataConnectionTests.cs, Exceptions/CommonTests.cs, Infrastructure/ActiveIssueConfigurationTests.cs, Infrastructure/AnnotatableTests.cs, Mapping/FluentMappingTests.cs, Microsoft/MicrosoftODataTests.cs, OrmBattle/OrmBattleTests.cs, ThirdParty/LinqKitTests.cs, UserTests/Issue2296Tests.cs, Linq/JoinTests.cs, Linq/GroupByTests.cs, Linq/AssociationTests.cs, Linq/InheritanceTests.cs, DataProvider/MySqlTests.cs, DataProvider/SQLiteTests.cs, DataProvider/FirebirdTests.cs, DataProvider/SapHanaTests.cs, DataProvider/SybaseTests.cs, Update/InsertTests.cs, Update/DeleteTests.cs, Scaffold/NameGenerationTests.cs, TypeMapping/OracleWrappingTests.cs, Infrastructure/DataOptionsTests.cs.
 
@@ -1245,7 +1277,7 @@ Batch 8 reads (2026-05-07): see Coverage block below.
 - Tests/Linq/ExpectedExceptionAttribute.cs -- read (prior run)
 - Tests/Linq/YdbToDoAttributes.cs -- read (prior run); **DELETED this delta** (sha b3340aa9d -> 36ee4f82f) -- confirmed via git show at the base sha plus a full-tree search for its four class names (zero remaining usages). See UNCLASSIFIED-FILE block.
 
-**Tier 2: 437/478** (denominator reset 2026-12-06; 41 unnamed files queued in state/deferred-coverage.json)
+**Tier 2: 446/482** (denominator reset 2026-12-06; 36 unnamed files queued in state/deferred-coverage.json)
 
 Read (coverage-fill, 2026-10-10):
 - Tests/Linq/Common/ConvertTests.cs -- read in full (structure, test inventory, production area) -- see Coverage-fill findings
@@ -1868,5 +1900,23 @@ Read (this run -- batch 7, re-visits of files modified on master, already counte
 
 **Read (this run -- delta):**
 - Tests/Linq/Linq/PredicateTests.cs -- PR #6296: 2 deletions, stale Access #6203 ActiveIssue gates removed from ORDER BY predicate tests. No structural change.
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f): 114 changed files, 0 read in full; 4 added fixtures read by test-name inventory, 110 modified fixtures scanned by added test names from the diff only.
+- `Tests/Linq/Linq/QueryBatchTests.cs` (A) -- test-name inventory; QueryBatch combined commands
+- `Tests/Linq/Linq/TimeZoneFunctionsTests.cs` (A) -- test-name inventory; AtTimeZone / offset members
+- `Tests/Linq/Update/InsertWithOutputQueryTests.cs` (A) -- test-name inventory; INSERT OUTPUT as query source
+- `Tests/Linq/DataProvider/DuckDBTests.cs` (A) -- test-name inventory; correlated LEFT JOIN ON move
+- all other 110 modified paths listed in the delta section above (M) -- scanned, added test names only
+
+Read (this run -- coverage-fill, sha 1db51060c):
+- `Tests/Linq/Linq/MemberTranslatorTests.cs` -- read in full (re-visit; already named in the index)
+- `Tests/Linq/Linq/NullableBoolTests.cs` -- read in full (re-visit)
+- `Tests/Linq/Linq/TableFunctionTests.cs` -- read in full (re-visit)
+- `Tests/Linq/Linq/TagTests.cs` -- read in full (re-visit)
+- `Tests/Linq/Common/ChangeTypeTests.cs` -- read in full (newly counted)
+- `Tests/Linq/Linq/ColumnAliasTests.cs` -- read in full (newly counted)
+- `Tests/Linq/Linq/ConstructorTests.cs` -- read in full (newly counted)
+- `Tests/Linq/Linq/DecompositionTests.cs` -- read in full (newly counted)
+- `Tests/Linq/Linq/DynamicWindowFunctionsTests.cs` -- read in full (newly counted)
 
 </details>

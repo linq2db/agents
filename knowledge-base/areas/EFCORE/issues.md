@@ -3,8 +3,8 @@ area: EFCORE
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # EFCORE -- GitHub themes
@@ -29,7 +29,7 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 
 - **Shadow properties** -- EF Core shadow properties not visible to linq2db mapping, including temp-table and discriminator cases. Open: #3174 (shadow property with a temp table, MSSQL), discussion [Configure Linq2DB.EntityFrameworkCore to respect shadow Discriminator property](https://github.com/linq2db/linq2db/discussions/5477) (open).
 
-- **EF model metadata mapping** -- EF Core model constructs that linq2db does not read from the EF model or attributes: owned entities, DataAnnotations-driven configuration and association keys. Open: #4650 (owned entities not supported), #4671 (DataAnnotations attribute reader for the EF integration), #4627 (Association key not found for type).
+- **EF model metadata mapping** -- EF Core model constructs that linq2db does not read from the EF model or attributes: owned entities, DataAnnotations-driven configuration and association keys. Open: #4650 (owned entities not supported), #4671 (DataAnnotations attribute reader for the EF integration), #4627 (Association key not found for type). #6658 (open, fixes #6345) stops EFCoreMetadataReader.ConvertToExpressionAttribute from rendering an EF Core translation it cannot represent as a literal NULL or as a mismatched constant in the template: AddDays(1) became DATEADD(day, NULL, ...) and SQL Server rejected it (error 8116).
 
 - **Bulk copy through the EF integration** -- BulkCopy paths run from EF Core contexts failing on duplicate keys, option configuration and complex properties. Open: #4641 (duplicate key violation since 5.3.0 on PostgreSQL), #4660 (setting BulkCopyOptions), #4663 (BulkCopy throws with ComplexProperty, complex type).
 
@@ -76,13 +76,12 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - [Configure Linq2DB.EntityFrameworkCore to respect shadow Discriminator property](https://github.com/linq2db/linq2db/discussions/5477) -- [Q&A] Shadow properties in inheritance hierarchies. (open)
 
 ## Stats
-
-- Open issues: 29 (12 with area EFCORE tag, 17 EF-related under other area tags cited in themes or listed as singletons; label and keyword sweep, not exhaustive)
-- Closed issues: 67 (EFCORE area tag)
-- Open PRs: 2 (#6521, #6591)
-- Total PRs: 37 (EFCORE area tag)
-- Discussions: 10 (2 open)
-- Last fetched: 2026-12-06 (index horizon)
+- Open issues: 12 (index-derived: area EFCORE tag)
+- Closed issues: 67
+- Open PRs: 3 (#6521, #6591, #6658)
+- Total PRs: 48 (43 merged, 2 closed unmerged, 3 open)
+- Discussions: 10
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
@@ -92,4 +91,6 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - Resolved citations added: 4 (#4642, #4657, #5505, and #6312 this refresh)
 - Open EF-labelled items left unthemed (singletons, below the 3-item cluster threshold): #4333, #4656, #6391 (with open PR #6521). #4669 closed 2026-11-26 (PROV-MYSQL tag) and is dropped from the list
 - Themes extracted: 25 (11 open + 14 resolved)
+- Refresh 2026-12-18 (window from 2026-12-06): Added open delta item #6658 (EF translator constants in expression templates) as a singleton under EF model metadata mapping; no state changes.
+
 </details>

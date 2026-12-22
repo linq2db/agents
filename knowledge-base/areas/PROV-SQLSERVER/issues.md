@@ -3,8 +3,8 @@ area: PROV-SQLSERVER
 kind: issues
 sources: [gh-issues, gh-prs, gh-discussions]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 ---
 
 # PROV-SQLSERVER -- GitHub themes
@@ -27,11 +27,13 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 
 - **Type handling (string length, conversions)** -- #4177 (open PR, fixes #4138) maps string.Length for SQL CE and MSSQL. #4138 (GLOBAL-tagged) reports string.IsNullOrEmpty semantics for space-only strings. #6078 (open, updated 2026-10-19) is a date-literal case: a DateTime literal compared with a value computed from a datetime column (MAX, COALESCE) is written as DATETIME2FROMPARTS, so a row stored and read back through that column misses the match, while the column itself is written as DATETIMEFROMPARTS and matches. #4306 (labelled has-pr) concerns the SQL Server type chosen for TimeSpan, which maps to time. #6546 (open) casts an int column compared with a decimal variable to Decimal(18, 10), which overflows for values outside +/-99 999 999 (see Decimal overflow below). #6585 (open PR, "Bound three super-linear helpers") includes the SQL Server REPLACE typing among its three helpers.
 
-- **VarChar and Unicode string functions cut at 4000 characters** -- Six open items (updated 2026-10-30 to 2026-11-07) share one symptom: an nvarchar result or operand is capped at 4000 characters, or a non-Unicode VarChar operand is implicitly converted to nvarchar(4000) and truncated. #6212 concatenates a string column with a string parameter and returns at most 4000 characters. #6227 translates string.Length through LEN(x + '.') - 1, so a VarChar(8000) value longer than 4000 characters returns 3999. #6236 (Replace with a Unicode argument), #6238 (PadRight / Sql.PadLeft via REPLICATE over N'c') and #6261 (string.Remove via STUFF with N'') repeat the cut. #6247 compares a value with Sql.Convert(NVarChar) over a converted VarChar column and loses non-Latin characters. Resolved siblings #6186 and #6194 cover the encoding loss; their summaries do not mention the 4000-character cut.
+- **VarChar and Unicode string functions cut at 4000 characters** -- Six items (updated 2026-10-30 to 2026-11-07, five still open) share one symptom: an nvarchar result or operand is capped at 4000 characters, or a non-Unicode VarChar operand is implicitly converted to nvarchar(4000) and truncated. #6212 concatenates a string column with a string parameter and returns at most 4000 characters. #6227 (closed 2026-12-17, no closing PR in the inputs) translates string.Length through LEN(x + '.') - 1, so a VarChar(8000) value longer than 4000 characters returns 3999. #6236 (Replace with a Unicode argument), #6238 (PadRight / Sql.PadLeft via REPLICATE over N'c') and #6261 (string.Remove via STUFF with N'') repeat the cut. #6247 compares a value with Sql.Convert(NVarChar) over a converted VarChar column and loses non-Latin characters. Resolved siblings #6186 and #6194 cover the encoding loss; their summaries do not mention the 4000-character cut. A declared (max) size is also ignored: #6648 (open) and PR #6649 (open, fixes #6648) declare a short parameter as nvarchar(4000) or varchar(8000) even when DataParameter Size is -1, so the same cap applies.
 
 - **Correlated sub-query GROUP BY** -- #6234 (tagged here, labelled mssql and firebird): a correlated sub-query whose GROUP BY key includes an outer-row member keeps that outer column in the sub-query GROUP BY. The index summary says SQL Server, SQL CE and Firebird 3+ reject the resulting SQL. Single item, listed because it is tagged to this area.
 
 - **Spatial types** -- #4665 (NetTopologySuite integration) and #6172 (LINQPad driver on non-Windows hosts provisions dotMorten.Microsoft.SqlServer.Types 2.5.0 next to Microsoft.Data.SqlClient 7.0.2; per the index summary the two do not work together). Two items, below the three-item threshold; listed because both are open and tagged to this area.
+- **Table name quoting in the table guard** -- #6672 (open): with TableOptions.CheckExistence, DropIfExists or CreateIfNotExists, a single quote in the table name is not doubled inside the OBJECT_ID N'...' literal, so the statement fails with a syntax error.
+- **RANGE window frames with a value offset** -- #6707 (open): a RANGE frame with ValuePreceding, ValueFollowing or RangeBetweenValues passes translation and fails at execution on SQL Server, where it should be refused at translation.
 
 ## Resolved themes
 
@@ -59,16 +61,17 @@ last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
 - [SQL Server: Create a temp table with IGNORE_DUP_KEY = ON](https://github.com/linq2db/linq2db/discussions/4953) -- [Q-and-A] asks whether a temp table can silently ignore duplicate-key rows instead of raising a PK violation.
 
 ## Stats
-- Open issues: 28
-- Closed issues: 183
-- Open PRs: 2
-- Total PRs: 99
-- Discussions: 17 (1 open)
-- Last fetched: 2026-12-06
+- Open issues: 30 (index-derived: area PROV-SQLSERVER tag)
+- Closed issues: 184
+- Open PRs: 3 (#4177, #6585, #6649)
+- Total PRs: 120 (109 merged, 8 closed unmerged, 3 open)
+- Discussions: 17
+- Last fetched: 2026-12-18
 
 <details><summary>Coverage</summary>
 
 - Index entries scanned: 327 (211 issues + 99 PRs + 17 discussions)
 - Themes extracted: 11 open + 10 resolved
+- Refresh 2026-12-18 (window from 2026-12-06): Placed delta items #6648, #6649 in the 4000-character theme; #6672 and #6707 as singleton bullets after Spatial types; #6227 corrected to closed 2026-12-17 and kept in the theme; #6236 and #6546 already cited, state unchanged.
 
 </details>

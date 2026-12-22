@@ -3,8 +3,8 @@ area: T4-TEMPLATES
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 4/4
 coverage_tier_2: 11/11
 ---
@@ -124,6 +124,7 @@ The `T4Model.ttinclude`'s concrete partial classes (`Table`, `Column`, `ForeignK
 - `linq2db.dll`: `LinqToDB.Data.DataConnection`, `LinqToDB.SchemaProvider.GetSchemaOptions`, `LinqToDB.Internal.SqlProvider`, `LinqToDB.Internal.SqlQuery`.
 - `LinqToDB.Tools.Comparers` (in `linq2db.Scaffold.dll`): `ComparerBuilder.GetEqualityComparer<T>()`, consumed by `Equatable.ttinclude`.
 - `Humanizer.dll` (optional): consumed by `Humanizer.ttinclude`.
+- `NuGet/NuGet.csproj` staging: also references `System.Text.Json` directly so a patched version (not the vulnerable one pulled transitively by `Oracle.ManagedDataAccess`, GHSA-jhxf-6qff-p2jg) is bundled in the T4 packages' `tools/` folder.
 - `System.Data.Entity.Design` (.NET Framework only): consumed by `PluralizationService.ttinclude`.
 - `EnvDTE` (VS SDK, optional): consumed by `MultipleFiles.ttinclude`.
 
@@ -188,4 +189,8 @@ Read (this run -- delta, 2026-11-11, f90c5bcfb):
 Read (this run -- delta, 2026-12-06, 50e1a763f):
 - `NuGet/README.T4.md`, `NuGet/README.T4.model.md`, `NuGet/readme.T4.txt`, `Source/LinqToDB.Templates/README.md`: docs links moved from `linq2db.github.io/articles/t4.html` (and `articles/general/video.html`) to `linq2db.github.io/documentation/t4.html` (and `documentation/general/video.html`); doc-site reorganization only, no template change. Tier-2 row and See-also link updated in place.
 - `NuGet/omnisharp.json`: script `defaultTargetFramework` raised from `net8.0` to `net10.0`.
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `NuGet/NuGet.csproj` (M) -- read the diff in full: added `<PackageReference Include="System.Text.Json" />` after `Oracle.ManagedDataAccess`, with a GHSA-jhxf-6qff-p2jg comment.
+
 </details>

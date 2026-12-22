@@ -92,6 +92,8 @@ Set `verify = $true` on every run. After posting, the wrapper re-fetches the sto
 
 **Re-read CI and the baselines tip right before posting.** The head can stay put while both change, and the user's answer to the gate can come an hour after the draft. Run `gh pr checks <n>`, fetch the baselines clone, and correct every CI or baselines statement in the manifest. When the baselines tip moved, diff the tip sha you reviewed against the new one, limited to the PR's tests. Run the same pathspec against `origin/master` as a control: an empty diff from a pathspec that matches no file proves nothing. (#6438: the draft said neither had results; by the approval the matrix was green and the baselines were regenerated, identical to the reviewed ones.)
 
+**Re-fetch the PR description before calling any of it outdated**, in the review or to the user: `gh api repos/<o>/<r>/pulls/<n> --jq .body`. The copy from the context load is as old as the round, and an author who pushes during the round usually updates the description too. Check the opposite as well: which statements a fix you pushed makes untrue. (#6581, 2026-12-18: two lines reported as outdated had been corrected hours earlier.)
+
 The wrapper already omits `event`, so the review is created as PENDING per the API rule in [`github-review-api.md`](github-review-api.md).
 
 ### Reporting back to the user
@@ -146,9 +148,10 @@ Both stay hidden until the user submits. Use `post-pr-review.ps1` with `appendTo
 
 ### Submitting the draft when the user asks
 
-The skills post a PENDING draft and never submit it on their own (each skill's *Don'ts*). When the user explicitly asks for the draft to be submitted:
+The skills post a PENDING draft and never submit it on their own (each skill's *Don'ts*). When the user explicitly asks for the draft to be submitted, run [`submit-pr-review.ps1`](../scripts/submit-pr-review.ps1) `-Pr <n> -ReviewId <id> -Event <EVENT>`. It waits out the 404 delay, refuses a draft that is not `PENDING` or not on the PR head, submits without a body, and compares the stored body length. Exit code 2 means the submit was sent: read the review, don't submit again. The rules behind it:
 
 - **Confirm both the review and the head.** The review must still be `PENDING` and its `commit_id` must still be the PR head: `gh api repos/<o>/<r>/pulls/<n>/reviews/<id> --jq '{state,commit_id}'`, plus `head.sha` from `pulls/<n>`. The event (`COMMENT`, `REQUEST_CHANGES` or `APPROVE`) is the user's call: ask for it rather than inferring it from the severities. When offering the API submit, put the event in the options themselves (a `COMMENT` / b `REQUEST_CHANGES` / c submit in the UI), so one answer settles both (#6014: "submit via the API, event of your choice" took a second turn).
+- **A 404 on that check right after the post is a delay, not a missing review.** `reviews/<id>` can answer `Not Found` for a moment after `post-pr-review.ps1` returned the id. Repeat the GET a few times, a few seconds apart, and submit only once it shows `PENDING` on the expected `commit_id`. Don't post the review again. (#6581, 2026-12-18.)
 - **Submit without a body.** `gh api -X POST repos/<o>/<r>/pulls/<n>/reviews/<id>/events -f event=<EVENT>` keeps the stored body when `body` is omitted. On #5959 it was 8509 characters both before and after.
 - **A submit made outside that call can store an empty body.** On #5943 the wrapper verified a 9,273-character draft body (review `5599437905`). After the user submitted it, GitHub held `body: ""`: the prior-review audit, the out-of-scope note and the baselines section were gone, while the line comments survived. How it was submitted was not recorded, so the cause is unproven. The likely one is that the web UI's submit dialog stores whatever its own text box holds. So:
   - Offer the API call above rather than leaving the submit to the UI.

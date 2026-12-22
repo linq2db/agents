@@ -99,6 +99,12 @@ pwsh -NoProfile -File .claude/scripts/milestone-consistency.ps1 -Action check -P
 
 Collect the `laggards[]` across all merged PRs into one list. Each laggard carries `relation` + `likelyIntentional`: a laggard whose issue sits on an **earlier or already-closed** milestone (`likelyIntentional: true`) is a legitimate cross-milestone case — the fix shipped in a past release and this PR is a follow-up such as a test-enable (e.g. #5559 closing #4783, fixed back in 6.2.0). Don't reassign those (it would corrupt the historical milestone); `assign` skips them by default. For the remaining laggards (`relation: none`/`later`), **propose** assigning the PR's milestone and, on user confirmation, run `-Action assign -Pr <n>` (REST PATCH by numeric milestone id; verifies after; `-IncludeReleased` overrides the skip if you truly mean to move a released-milestone issue). Milestone is metadata, but the change is visible — propose, then confirm. (Same helper runs from `/review-pr` on discrepancy and from the on-merge flow in [`pr-and-push.md`](../../docs/pr-and-push.md).)
 
+### 4b2. Merge-gate audit
+
+Run `.claude/scripts/merge-gate.ps1 -Pr <n> -Audit` on each merged milestone PR ([`merge-gates.md`](../../docs/merge-gates.md)).
+List the ones that fail with their `missing[]` codes. An open baselines PR is resolved in step 4; a missing approval
+can't be fixed after the merge, so report it to the user, who decides whether the change needs a post-merge review.
+
 ### 4c. Release-notes orphan sweep (handoff)
 
 PRs merged by the user without the agent have no release-notes draft. Those are backfilled by [`/release-notes`](../release-notes/SKILL.md) → mode `sweep` during release task 5 (`/release` dispatch), not here. If running this skill standalone before a release, note the handoff so task 5 isn't skipped.

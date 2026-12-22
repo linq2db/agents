@@ -37,8 +37,9 @@ Each row is one maintenance task the skill knows about. The **Signal** column sa
 | KB issue queue triage | `kb-issues` (`all severity:high,med status:open`) | count of entries in `.claude/knowledge-base/detected-issues/index.json` with `severity` `high` or `med` and `status: open` — the store `/kb-issues` lists from; item-file frontmatter lags it (76 vs 85 on 2026-10-10). ≥ 5 → 🔴, ≥ 1 → 🟡. If the index doesn't exist (KB unbuilt) → `?` |
 | Refresh API baselines | `api-baselines` | count of commits to `Source/**/*.cs` since the last commit touching any `Source/**/CompatibilitySuppressions.xml`. ≥ 50 → 🔴, ≥ 20 → 🟡 |
 | Tighten permission allowlist | `fewer-permission-prompts` | mtime of `.claude/settings.local.json` vs. count of session transcripts in `~/.claude/projects/<this-project>/*.jsonl` since that mtime. ≥ 100 sessions → 🔴, ≥ 30 → 🟡. If transcript path can't be located, `?`. Note: settings files are gitignored and user-local — no `.claude/settings.json` is committed, so on a fresh clone this row legitimately reports `?` |
-| Context budget (always-loaded set) | `audit-agents` | total bytes of `CLAUDE.md` + every doc reachable via the `@import` chain from it (currently three files: `CLAUDE.md` + `AGENTS.md` + `.claude/docs/agent-rules.md`). ≥ 90 KB → 🔴, ≥ 60 KB → 🟡. Every conversation pays this on startup; hands off to `audit-agents` (its refactor-candidate check proposes the section relocations). |
+| Context budget (always-loaded set) | `audit-agents` | total bytes of `CLAUDE.md` + every doc reachable via the `@import` chain from it (the root trampoline plus its three imports: `.claude/AGENTS.md`, `.claude/CLAUDE.md`, `.claude/docs/agent-rules.md`). ≥ 90 KB → 🔴, ≥ 60 KB → 🟡. Every conversation pays this on startup; hands off to `audit-agents` (its refactor-candidate check proposes the section relocations). |
 | Bump versions for next release _(opt-in)_ | `version-bump` | never auto-flagged. Surfaced with a `—` in the **Overdue?** column. The user picks it explicitly when prepping a release |
+| Regression tests for untested bugs _(opt-in)_ | `regression-sweep` | never auto-flagged: a sweep runs over several sessions and ends in GitHub writes. **Last** shows the open issues it would cover: `gh issue list --repo linq2db/linq2db --state open --search '(type:Bug OR no:type) -label:"status: has-tests"' --limit 1000 --json number --jq length` (132 on 2026-12-17, after #6587) |
 
 If a signal can't be computed (KB not present, corpus submodule not populated, transcript path unknown), the row's **Overdue?** column shows `?` and **Note** explains. The chore is still pickable, but the skill doesn't push it.
 
@@ -70,6 +71,7 @@ The probes are read-only and should complete in seconds. If any probe takes more
 | 5 | Refresh API baselines              | `api-baselines`             | 2026-04-12   | 🟡 watch  |
 | 6 | Tighten permission allowlist       | `fewer-permission-prompts`  | —            | ?         |
 | 7 | Bump versions for next release     | `version-bump`              | —            | —         |
+| 8 | Regression tests for untested bugs | `regression-sweep`          | 132 open     | —         |
 
 ## Notes
 - <one short line per row whose signal needs explanation, e.g. "row 6: transcript path unreadable" or "row 4: KB not built — run /kb-build first">

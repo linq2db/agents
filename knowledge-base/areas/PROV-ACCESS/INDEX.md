@@ -3,8 +3,8 @@ area: PROV-ACCESS
 kind: area-index
 sources: [code]
 confidence: high
-last_verified: 2026-12-06
-last_verified_sha: 50e1a763fdf3a4d90d0a3226c225a12e4ed32545
+last_verified: 2026-12-18
+last_verified_sha: 1db51060c776ca940e70293a85bfbc2fe7d91a73
 coverage_tier_1: 11/11
 coverage_tier_2: 21/21
 ---
@@ -87,7 +87,8 @@ Set in the `AccessDataProvider` constructor (block shifted by roughly +2 and ext
 - `IsWindowFunctionsSupported = false` (true on LibRed).
 - `SupportedCorrelatedSubqueriesLevel = 1`.
 - `IsOuterJoinSupportsInnerJoin = false`, `WrapJoinCondition = true` -- parenthesized join conditions always emitted.
-- `IsAccessBuggyLeftJoinConstantNullability = true` -- provider-specific flag for a known Access LEFT JOIN NULL propagation bug.
+- `IsAccessBuggyLeftJoinConstantNullability = provider != AccessProvider.LibRed` (`AccessDataProvider.cs:71`) -- provider-specific flag for a known Jet / ACE LEFT JOIN NULL propagation bug; false on LibRed, whose engine NULL-extends a derived table's constant column on an unmatched outer-join row.
+- `IsFromRequiredForSubQueryColumn = provider != AccessProvider.LibRed` (`AccessDataProvider.cs:76`) -- Jet / ACE reject a scalar subquery column in a SELECT without a FROM (checked by `SqlQueryValidatorVisitor`); LibRed accepts it.
 - `IsSimpleCoalesceSupported = false` -- COALESCE is rewritten to `IIF(x IS NULL, ...)` chains in `AccessSqlExpressionConvertVisitor`.
 - `IsSubqueryExpressionInsidePredicateSupported = false`, `IsSubqueryJoinOnOuterReferenceSupported = false`.
 - `IsSubQueryOrderBySupported = false` -- subquery ORDER BY not permitted.
@@ -278,47 +279,47 @@ Access commands still execute one statement at a time at the ADO.NET level; mult
 
 ## Member translation (`AccessMemberTranslator` / `AccessJetMemberTranslator`)
 
-Citations from the Math section onward are offset by +7 lines after this delta (a virtual `Power` helper was inserted at `AccessMemberTranslator.cs:216-220`), e.g. `isEven` is now at `:244`, `AccessAggregateFunctionsMemberTranslator` at `:457`, `AccessWindowFunctionsMemberTranslator` at `:463`.
+Citations in this section were re-verified against the file at sha 1db51060c (the removal of the redundant `DateFunctionsTranslator.TranslateDateTimeOffsetDatePart` override, which only forwarded to `TranslateDateTimeDatePart` exactly like the base default, moved everything below `DatePart` up by 5 lines); e.g. `Power` is at `:212-216`, `isEven` at `:239`, `AccessAggregateFunctionsMemberTranslator` at `:452`, `AccessWindowFunctionsMemberTranslator` at `:458`. `DateTimeOffset` part extraction still goes through `DatePart` via the base default.
 
 `AccessMemberTranslator` (used for ACE and as base for JET and LibRed):
 
 ### Date/time
 
 - **DatePart**: `DatePart("x", e)` for all parts except millisecond (returns `null`). `AccessMemberTranslator.cs:48-73`.
-- **DateAdd**: `DateAdd("x", n, e)` for year/quarter/month/day/week/hour/minute/second. `AccessMemberTranslator.cs:80-103`.
-- **MakeDateTime (date-only)**: `DateSerial(y, m, d)`. `AccessMemberTranslator.cs:120-122`.
-- **MakeDateTime (with time, no millisecond)**: string-concat of zero-padded parts cast to `DateTime`. Millisecond must evaluate to 0 at compile time or the call returns `null`. `AccessMemberTranslator.cs:124-177`.
-- **DateTime.Date truncation**: `CAST(expr AS Date)` -- emits a direct SQL `CAST` to the `Date` data type. `AccessMemberTranslator.cs:180-186`. Added in PR #5517.
-- **DateTime.TimeOfDay**: `TimeValue(expr)`. `AccessMemberTranslator.cs:188-194`.
-- **Now / DateTime.Now**: `TranslateNow` and `TranslateServerNow` both emit the no-arg `Now` function. `AccessMemberTranslator.cs:196-206`. `TranslateServerNow` delegates directly to `TranslateNow` -- no separate server-clock override.
-- **UTC now / DateTimeOffset.UtcNow**: `TranslateZonedNow` also emits `Now` (Access has no UTC clock function; `DateTimeOffset` "zoned now" is silently local time). `AccessMemberTranslator.cs:208-211`. Added/clarified in PR #5467. The LibRed translator overrides `TranslateUtcNow` and deliberately avoids `SYSUTCDATETIME` because LibRed reads that value back as `DateTimeKind.Utc`, unlike every other provider.
+- **DateAdd**: `DateAdd("x", n, e)` for year/quarter/month/day/week/hour/minute/second. `AccessMemberTranslator.cs:75-98`.
+- **MakeDateTime (date-only)**: `DateSerial(y, m, d)`. `AccessMemberTranslator.cs:115-118`.
+- **MakeDateTime (with time, no millisecond)**: string-concat of zero-padded parts cast to `DateTime`. Millisecond must evaluate to 0 at compile time or the call returns `null`. `AccessMemberTranslator.cs:119-170`.
+- **DateTime.Date truncation**: `CAST(expr AS Date)` -- emits a direct SQL `CAST` to the `Date` data type. `AccessMemberTranslator.cs:175-181`. Added in PR #5517.
+- **DateTime.TimeOfDay**: `TimeValue(expr)`. `AccessMemberTranslator.cs:183-189`.
+- **Now / DateTime.Now**: `TranslateNow` and `TranslateServerNow` both emit the no-arg `Now` function. `AccessMemberTranslator.cs:191-201`. `TranslateServerNow` delegates directly to `TranslateNow` -- no separate server-clock override.
+- **UTC now / DateTimeOffset.UtcNow**: `TranslateZonedNow` also emits `Now` (Access has no UTC clock function; `DateTimeOffset` "zoned now" is silently local time). `AccessMemberTranslator.cs:203-206`. Added/clarified in PR #5467. The LibRed translator overrides `TranslateUtcNow` and deliberately avoids `SYSUTCDATETIME` because LibRed reads that value back as `DateTimeKind.Utc`, unlike every other provider.
 
 ### Math
 
 - **Power helper**: `MathMemberTranslator.Power(factory, type, x, y)` (virtual) builds `x ^ y` at `Precedence.Unary + 1` and is used by both `Pow` and the non-zero-precision away-from-zero rounding (`10 ^ precision`). Parenthesization of nested / negated powers happens in the SQL builder (see "Power operator").
-- **Round (banker's, precision 0)**: `TranslateRoundToEven` builds `IIF(Abs(v*10 Mod 10) = 5 And Int(v) Mod 2 = 0, Int(v), Round(v))` per its source comment (`AccessMemberTranslator.cs:231-236`), but the generated `isEven` predicate at `AccessMemberTranslator.cs:244` literally compares `Int(v) Mod 2` to the value `2`, not `0` -- see Known issues / debt.
-- **Round (away-from-zero, precision 0)**: `IIF(v >= 0, Int(v + 0.5), Int(v - 0.5))`. `AccessMemberTranslator.cs:269-289`.
-- **Round (away-from-zero, non-zero precision)**: `Int(v * 10^p + IIF(v >= 0, 0.5, -0.5)) / 10^p`. `AccessMemberTranslator.cs:290-320`.
-- **Pow**: `x ^ y` binary expression (via `Power`); `decimal` base is cast to `double` first. `AccessMemberTranslator.cs:323-351`.
+- **Round (banker's, precision 0)**: `TranslateRoundToEven` builds `IIF(Abs(v*10 Mod 10) = 5 And Int(v) Mod 2 = 0, Int(v), Round(v))` per its source comment (`AccessMemberTranslator.cs:226-230`), but the generated `isEven` predicate at `AccessMemberTranslator.cs:239` literally compares `Int(v) Mod 2` to the value `2`, not `0` -- see Known issues / debt.
+- **Round (away-from-zero, precision 0)**: `IIF(v >= 0, Int(v + 0.5), Int(v - 0.5))`. `AccessMemberTranslator.cs:264-284`.
+- **Round (away-from-zero, non-zero precision)**: `Int(v * 10^p + IIF(v >= 0, 0.5, -0.5)) / 10^p`. `AccessMemberTranslator.cs:285-313`.
+- **Pow**: `x ^ y` binary expression (via `Power`); `decimal` base is cast to `double` first. `AccessMemberTranslator.cs:318-346`.
 
 ### String
 
-- **LPad**: `String(n, char) + value`. `AccessMemberTranslator.cs:373-388`.
-- **Join**: `Mid`-based concat-with-separator emulation via `AggregateFunctionBuilder` + `ConfigureConcatWsEmulation` when a separator is present; the no-separator overload (e.g. `string.Concat`-style Join) instead configures plain `ConfigureConcat(wrapByCoalesce: true)`. `AccessMemberTranslator.cs:390-412`. LibRed overrides `TranslateStringJoin`: aggregate form `STRING_AGG` (as SQL Server 2017), item form `CONCAT_WS` with a separator, Access concatenation without one.
-- **TrimStart / TrimEnd (whitespace-only)**: delegates to `StringMemberTranslatorBase`; returns `null` when a `trimChars` argument is present (custom char-set trim is unsupported). `AccessMemberTranslator.cs:357-371`. Added in PR #5515. `AccessLibRedStringMemberTranslator` overrides both.
-- **IsNullOrWhiteSpace**: `{value} IS NULL OR LTRIM({value}) = <empty string literal>` -- uses Access `LTRIM` (space-only trim, full Unicode whitespace handling is not available without REPLACE chains). `AccessMemberTranslator.cs:414-426`.
+- **LPad**: `String(n, char) + value`. `AccessMemberTranslator.cs:368-383`.
+- **Join**: `Mid`-based concat-with-separator emulation via `AggregateFunctionBuilder` + `ConfigureConcatWsEmulation` when a separator is present; the no-separator overload (e.g. `string.Concat`-style Join) instead configures plain `ConfigureConcat(wrapByCoalesce: true)`. `AccessMemberTranslator.cs:385-407`. LibRed overrides `TranslateStringJoin`: aggregate form `STRING_AGG` (as SQL Server 2017), item form `CONCAT_WS` with a separator, Access concatenation without one.
+- **TrimStart / TrimEnd (whitespace-only)**: delegates to `StringMemberTranslatorBase`; returns `null` when a `trimChars` argument is present (custom char-set trim is unsupported). `AccessMemberTranslator.cs:352-366`. Added in PR #5515. `AccessLibRedStringMemberTranslator` overrides both.
+- **IsNullOrWhiteSpace**: `{value} IS NULL OR LTRIM({value}) = <empty string literal>` -- uses Access `LTRIM` (space-only trim, full Unicode whitespace handling is not available without REPLACE chains). `AccessMemberTranslator.cs:412-421`.
 
 ### GUID
 
-- **ToString()**: `IIF(IsNull(g), NULL, LCase(Mid(CStr(g), 2, 36)))`. Explicit null-guard via `IIF` because Access `CStr(NULL)` throws Invalid use of Null at the ODBC layer rather than propagating NULL. Jet/ACE SQL `IIF` short-circuits (only evaluates the selected branch), so the false branch `CStr(g)` is skipped when `g IS NULL`. `AccessMemberTranslator.cs:431-454`.
+- **ToString()**: `IIF(IsNull(g), NULL, LCase(Mid(CStr(g), 2, 36)))`. Explicit null-guard via `IIF` because Access `CStr(NULL)` throws Invalid use of Null at the ODBC layer rather than propagating NULL. Jet/ACE SQL `IIF` short-circuits (only evaluates the selected branch), so the false branch `CStr(g)` is skipped when `g IS NULL`. `AccessMemberTranslator.cs:426-449`.
 
 ### Aggregates
 
-- `COUNT DISTINCT` and aggregation `DISTINCT` both unsupported on Jet / ACE (`IsCountDistinctSupported = false`, `IsAggregationDistinctSupported = false`). `AccessMemberTranslator.cs:457-461`. `AccessLibRedAggregateFunctionsMemberTranslator` flips both to `true`.
+- `COUNT DISTINCT` and aggregation `DISTINCT` both unsupported on Jet / ACE (`IsCountDistinctSupported = false`, `IsAggregationDistinctSupported = false`). `AccessMemberTranslator.cs:452-456`. `AccessLibRedAggregateFunctionsMemberTranslator` flips both to `true`.
 
 ### Window functions
 
-`CreateWindowFunctionsMemberTranslator` returns a nested `AccessWindowFunctionsMemberTranslator : WindowFunctionsMemberTranslator` overriding `IsWindowFunctionsSupported => false`, consistent with `SqlProviderFlags.IsWindowFunctionsSupported = false` set in the provider constructor. `AccessMemberTranslator.cs:463-471`. LibRed instead supplies `AccessLibRedWindowFunctionsMemberTranslator`, which enables variance (`Var`), correlation, linear regression, window / ordered-set FILTER, ordered-set windowed, lead/lag and value null treatment, `NTH_VALUE ... FROM` and aggregate DISTINCT.
+`CreateWindowFunctionsMemberTranslator` returns a nested `AccessWindowFunctionsMemberTranslator : WindowFunctionsMemberTranslator` overriding `IsWindowFunctionsSupported => false`, consistent with `SqlProviderFlags.IsWindowFunctionsSupported = false` set in the provider constructor. `AccessMemberTranslator.cs:458-466`. LibRed instead supplies `AccessLibRedWindowFunctionsMemberTranslator`, which enables variance (`Var`), correlation, linear regression, window / ordered-set FILTER, ordered-set windowed, lead/lag and value null treatment, `NTH_VALUE ... FROM` and aggregate DISTINCT.
 
 `AccessJetMemberTranslator` overrides string translator: `TranslateReplace` returns `null` (JET has no `REPLACE`). `AccessJetMemberTranslator.cs:17-21`. LibRed uses `AccessVersion.Ace` for the version and has its own translator, so the Jet arm is bypassed (LibRed has `REPLACE` even against an MDB file).
 
@@ -349,9 +350,9 @@ Citations from the Math section onward are offset by +7 lines after this delta (
 
 6. **OLE DB `GetOleDbSchemaTable` hard-crash risk**: The comment at `AccessOleDbSchemaProvider.cs:53-55` notes this call can trigger an unhandled native AV (issue #23 in linq2db.LINQPad). No mitigation is possible in managed code.
 
-7. **UTC now silently returns local time (Jet / ACE)**: `TranslateZonedNow` in `AccessMemberTranslator.cs:208-211` emits `Now` for `DateTimeOffset.UtcNow`/zoned-now queries because Access has no UTC clock function. Callers expecting UTC semantics get local system time instead. No warning or fallback is emitted. Added in PR #5467.
+7. **UTC now silently returns local time (Jet / ACE)**: `TranslateZonedNow` in `AccessMemberTranslator.cs:203-206` emits `Now` for `DateTimeOffset.UtcNow`/zoned-now queries because Access has no UTC clock function. Callers expecting UTC semantics get local system time instead. No warning or fallback is emitted. Added in PR #5467.
 
-8. **`TranslateRoundToEven` isEven predicate compares against the wrong literal**: the source comment at `AccessMemberTranslator.cs:231-235` documents the tie-break as `Int(v) Mod 2 = 0`, but the generated predicate at `AccessMemberTranslator.cs:244` is `factory.Equal(factory.Mod(intCast, factory.Value(2)), factory.Value(2))` -- comparing to the literal `2`, a value `Mod 2` never produces. The `Int(v)` tie-break branch is therefore never selected. Execution always falls through to the `Round(v)` false-branch. Likely benign in practice -- Access/Jet native `Round()` already implements round-half-to-even -- but the custom tie-break code path is dead. Not confirmed against a failing test, flagged for `kb-issue-detector` triage. Still present at sha 50e1a763f.
+8. **`TranslateRoundToEven` isEven predicate compares against the wrong literal**: the source comment at `AccessMemberTranslator.cs:226-230` documents the tie-break as `Int(v) Mod 2 = 0`, but the generated predicate at `AccessMemberTranslator.cs:239` is `factory.Equal(factory.Mod(intCast, factory.Value(2)), factory.Value(2))` -- comparing to the literal `2`, a value `Mod 2` never produces. The `Int(v)` tie-break branch is therefore never selected. Execution always falls through to the `Round(v)` false-branch. Likely benign in practice -- Access/Jet native `Round()` already implements round-half-to-even -- but the custom tie-break code path is dead. Not confirmed against a failing test, flagged for `kb-issue-detector` triage. Still present at sha 1db51060c.
 
 9. **No interval shifts and no tick counts on Jet / ACE**: `LowerTemporalArithmetic` returns `null`, `CanLowerIntervalShift = false` and `ElapsedTicks` returns `null` (`AccessSqlExpressionConvertVisitor.cs:78-105`), because `DateDiff` is 32-bit and a tick-scaled amount overflows. Queries shifting a date by an interval, or measuring sub-second / tick totals, are refused with a named error (or fall back to client-side evaluation in a projection). Sub-second `DateTime` constants always travel as parameters since literals have second precision (`AccessSqlBuilderBase.cs:270-290`). The LibRed flavour lifts both limits.
 
@@ -470,5 +471,9 @@ Read (this run -- delta, sha 50e1a763f, previous cursor 1732302e2):
 - `Internal/DataProvider/Access/AccessSqlOptimizer.cs` -- `CorrectExistsAndIn` made `protected virtual`.
 - `Internal/DataProvider/Access/Translation/AccessLibRedMemberTranslator.cs` (new) -- LibRed translator, about 190 lines.
 - `Internal/DataProvider/Access/Translation/AccessMemberTranslator.cs` -- virtual `Power` helper used by `Pow` and precision rounding; citations after line 213 shifted by +7; `isEven` literal `2` defect (item 8) still present, now at line 244.
+
+Read (this run -- delta, sha 1db51060c, previous cursor 50e1a763f):
+- `Internal/DataProvider/Access/AccessDataProvider.cs` (M) -- read in full diff: `IsAccessBuggyLeftJoinConstantNullability` now `provider != AccessProvider.LibRed` (was `true`); new `IsFromRequiredForSubQueryColumn = provider != AccessProvider.LibRed`.
+- `Internal/DataProvider/Access/Translation/AccessMemberTranslator.cs` (M) -- read in full diff and file: removed the `TranslateDateTimeOffsetDatePart` override (identical to the base default); all citations in Member translation and Known issues re-pointed (-5 lines below DatePart).
 
 </details>

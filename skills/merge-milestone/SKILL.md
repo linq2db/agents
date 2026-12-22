@@ -13,10 +13,11 @@ by driving each open PR through sync → gate → merge → baselines-merge in s
 
 **Isn't:**
 
-- Not a review. It does not read diffs or assess whether a PR should merge — the milestone membership is
-  the decision, and the user made it. If a PR looks like it needs review, say so and let the user decide;
-  don't review it inline.
-- Not a way to merge red CI. The gate is a gate.
+- Not a review. It does not read diffs or assess whether a PR should merge. Milestone membership picks the
+  set; each PR still has to pass the merge gate ([`merge-gates.md`](../../docs/merge-gates.md)), and one
+  that fails it is skipped and reported, never merged on the batch authorization. If a PR looks like it
+  needs review, say so and let the user decide; don't review it inline.
+- Not a way to merge red CI, or shipped code without the approvals the gate asks for.
 - Not authorized to touch PRs outside the milestone, or baselines PRs whose source PR is not in the set
   (see *Don'ts*).
 
@@ -58,8 +59,11 @@ gh pr list --repo linq2db/linq2db.baselines --state open --json number,title,hea
 Pair each source PR with its baselines PR by head ref `baselines/pr_<n>`. Not every PR has one — a change
 that emits no SQL (CLI, build, docs) produces none, and its absence is not a problem to investigate.
 
-Report the set as a table before doing anything: PR, title, `mergeStateStatus`, `reviewDecision`,
-baselines PR. Note any PR still `isDraft` — those need the user's call on whether they belong in the run.
+Run `.claude/scripts/merge-gate.ps1 -Pr <n> -NoCi` for each PR. Report the set as a table before doing
+anything: PR, title, `mergeStateStatus`, gate result (the `missing[]` codes), baselines PR. A PR missing
+`approval`, `approval-engine`, `changes-requested` or `draft` is out of the run until that changes; say so
+in the table. A missing `milestone` can't happen here (the set is the milestone), and `baselines` is fixed
+in step 2d.
 
 Then read the protection shape once, because it determines whether the whole run needs `--admin`:
 
@@ -71,11 +75,10 @@ gh api repos/linq2db/linq2db/branches/master/protection --jq '{strict: .required
 
 Ask in a single turn, with the survey table already shown:
 
-1. **Merge authorization.** State plainly which PRs lack a live approval *and* that syncing dismisses the
-   approvals the rest have, so the run needs `gh pr merge --squash --admin`. Offer "stop on any red leg"
-   as a distinct option — bypassing a review requirement and bypassing a failed check are different
-   things and the user may want only the first.
-2. **Gate depth.** The six GH legs (~15 min/PR) vs also `/azp run test-all` per PR (hours/PR) vs
+1. **Merge authorization** for the PRs that pass the gate. State that syncing dismisses their approvals, so
+   the run needs `gh pr merge --squash --admin`; the gate still counts an approval whose shipped code
+   didn't change, so `--admin` here bypasses only `strict` + dismissal, never a missing approval.
+2. **Gate depth.** The GH legs `wait-pr-checks.ps1` gates on (~15 min/PR) vs also `/azp run test-all` per PR (hours/PR) vs
    test-all only for engine-touching PRs. Give the per-PR cost of each so the choice is real.
 
 Do **not** ask per PR afterwards. One authorization covers the run; a *new* question only arises if the
@@ -121,8 +124,10 @@ On non-green, read the failure before touching anything:
 `detailsUrl`. Fix, verify locally, push, re-gate. Cap re-attempts per
 [`agent-rules.md`](../../docs/agent-rules.md) → *Cap same-failure retry loops*.
 
-**c. Merge.** `gh pr merge <n> --repo linq2db/linq2db --squash --admin`, then confirm it actually landed
-(`gh pr view <n> --json state,mergeCommit`) — the merge command is often silent on success.
+**c. Merge.** Once the checks are green, run `.claude/scripts/merge-gate.ps1 -Pr <n>` on the synced head; a
+failure skips the PR (report it, move on). On a pass,
+`gh pr merge <n> --repo linq2db/linq2db --squash --match-head-commit <gated head>`, plus `--admin` only when
+`mergeStateStatus` is `BLOCKED`, then confirm it actually landed (`gh pr view <n> --json state,mergeCommit`) — the merge command is often silent on success.
 
 **A PR in a GitHub stack refuses `gh pr merge`** with *"This pull request is part of a stack and must be merged
 using the asynchronous merge REST API"*. Check before merging: `gh api repos/linq2db/linq2db/pulls/<n> --jq .stack`
@@ -156,7 +161,8 @@ Use the `merge-async` recipe from step c against `repos/linq2db/linq2db.baseline
 that the conflicting files are ones master updated after the PR's last test run, then run it without `-DryRun` and
 merge. (#6133 / baselines #2350, 2026-12-08: one file conflicted, next to 1,389 new ones.)
 
-Then move to the next PR. Report each PR's outcome as it completes rather than saving a summary for the
+Then `.claude/scripts/merge-gate.ps1 -Pr <n> -Post` must pass (no baselines PR left open) before the next
+PR. Report each PR's outcome as it completes rather than saving a summary for the
 end — the run is long and the user needs to see it progressing.
 
 ### 3. Verify the milestone is clear
@@ -181,8 +187,8 @@ upstream the merge deleted, and any baselines PR left open because its source PR
   the authorization. Name it and leave it.
 - **Do not review inline.** If something about a PR looks wrong, surface it as a one-line note and let
   the user decide whether to pause the run; don't turn the merge into a review walk.
-- **Do not bypass a red gate on the strength of the `--admin` authorization.** That authorization was
-  about the review requirement. A failed leg needs its own decision.
+- **Do not bypass a red gate on the strength of the `--admin` authorization.** That authorization covers
+  the `strict` + dismissal mechanics only. A failed leg or a failing merge gate needs its own decision.
 - **Do not delete the local branches or worktrees the run leaves behind without asking.** Squash-merge
   means `git branch -d` refuses them, and they are the only local handle on the conflict-resolution
   commits.
