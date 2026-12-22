@@ -171,6 +171,10 @@ Derive any `ErrorMessage` you write from the trx's — or the log's — raw mess
 
 **Capture caveat — `Console`/`TestContext.Progress` output is only captured from a test's *body*.** Traces emitted from `[OneTimeSetUp]`/`[OneTimeTearDown]`, a custom `IWorkItemDispatcher`, the LinqService server, or any other non-test thread are **not** reliably surfaced by the console logger — they can come back empty and mislead you into a wrong "this code never ran" conclusion. Under MTP that includes a passing test's own body: `--output Detailed` showed no `TestContext.Progress` line from a green `CreateDatabase` (#6233 probe). For those, write the diagnostic to a **file** (e.g. under `AppContext.BaseDirectory`) and `Read` it back. (For live *run progress* — current test, completed/total, pass/fail — rather than engine tracing, use the `LINQ2DB_TEST_PROGRESS` heartbeat instead; see *Monitoring a long run* below.)
 
+## `AssertQuery` computes its expected rows through the member map
+
+`AssertQuery` exposes the query with the context's mapping before it runs it in memory (`Internals.ExposeQueryExpression`, `Tests/Base/TestBase.AssertQuery.cs:475`), so for a member that has an `Expressions` map entry the expected side runs the *mapped* expression's client body, not the member's own. A red on master that a change to the map removes can therefore be the harness, not the SQL: compare the server SQL in both arms' logs before calling it a result change. (#6724: `RightInRange`'s zero-length row was red on master on PostgreSQL and SqlCe because the mapped `Sql.Substring("John", 5, 0)` answers NULL on the client, while the server SQL was the same `Substring(…)` on both arms and answered `''`.)
+
 ## Report a test verdict only from an observed artifact
 
 A test verdict must come from something you actually observed — parsed pass/fail counts, the real exception, a captured log line — never from inference that the code "should" pass. Use an honest four-way vocabulary and never collapse the last two into an implied pass:
