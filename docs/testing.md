@@ -1538,8 +1538,13 @@ A repro run usually has to answer several questions — did it throw, what was t
 
 - **`--output Detailed`** — without it MTP hides a *passing* test's stdout, which is the usual reason a second run happens (the SQL and the row dump are both `TestContext.Out`).
 - **Persist it** — `$o = dotnet test … 2>&1; $o | Set-Content <path>` from the PowerShell tool, then filter the file. Filtering the live variable is fine too, as long as it's the same run.
+- **Write the probe with `TestContext.Out`, not `TestContext.Progress`.** A local MTP run drops `Progress` lines, even with `--output Detailed`: the `[parallel]` setup line is absent too. The GitHub test legs do print them (`run-provider-tests.ps1`), so a `Progress` diagnostic in `TestsInitialization` is fine for CI and invisible locally. (#6726: a probe's location and module lines came back empty and the run was repeated.)
 
 (Surfaced 2026-08-25 on the set-operation concat regression: one playground test was run four times — pass/fail, then the exception message, then the row values, then the SQL — and the pre-regression baseline worktree four more, for seven avoidable build cycles.)
+
+#### The test host loads any DLL in its output folder by name
+
+Under the NUnit MTP runner on .NET, `Assembly.Load("<simple name>")` finds a DLL that sits in the test output folder but is missing from `deps.json` (copied as a `None` item, say). NUnit's `TestAssemblyResolver` falls back to `<base path>\<name>.dll` on `AssemblyLoadContext.Resolving`. So a provider assembly dropped into the output becomes loadable for every test, including reflection-driven sweeps such as `MappingSchemaTests.ProviderNameScopedMappingApplies`, whether or not anything registers it. Don't reason from "not in `deps.json`, so it can't load": it held for a plain console app and failed in the test host. (#6726 plan, critic round 9 refuted it; measured with a scratch NUnit MTP project, net11.0.)
 
 #### Which `SqlErrorExpression` site raised it
 

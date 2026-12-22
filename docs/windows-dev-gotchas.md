@@ -427,6 +427,10 @@ With "Use Unicode UTF-8 for worldwide language support" enabled (`ACP`/`OEMCP` =
 
 Symptom: `DB2Exception: ERROR - no error information available` at `DB2ConnPool.Open`, no `SqlState`, nothing in either `db2diag.log`. Isolate IBM from linq2db with `clidriver\bin\db2cli.exe validate -connstring "…" -connect` — `Failed to alloc env handle` without the variable, `[SUCCESS]` with it. Driver version, `clidriver` placement and the server image are **not** the cause. With connections working, `A codepage conversion problem occurred creating this message` hides the real server error — treat it as unknown and get the real message from CI (Linux).
 
+## .NET Framework: a GAC identity wins over the app-base copy, even under `LoadFile`
+
+When an assembly with the same strong-name identity is in the GAC, a net462 process gets the GAC copy from both `Assembly.Load("<simple name>")` and `Assembly.LoadFile(<path to the app-base copy>)`. A test-side preload cannot force the local copy on a machine that has the vendor installer. Measured with SQL CE: the `Microsoft.SqlServer.Compact` package's `System.Data.SqlServerCe.dll` (4.0.0.0, file 4.0.8876.1) next to the exe, and the MSI's GAC copy (4.0.0.0, file 4.0.8902.1) won both ways. Only a machine without the installer (CI) runs the package copy on net462. On .NET there is no GAC, so `LoadFrom` / `LoadFile` load the file named. (#6726.)
+
 ## Iterative-build gotchas
 
 Failure modes that surface when running `dotnet build` (or `/test`, or `/release-verify`) in a session:
