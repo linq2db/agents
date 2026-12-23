@@ -101,7 +101,7 @@ The `git status` check catches unauthorized *side effects*; it says nothing abou
 
 Trigger: [`agent-rules.md`](agent-rules.md) → *Frame subagent prompts to allow failure*. Make "report what's missing / blocked" an explicit, valid outcome — *"if you can't reproduce / locate / verify X, return what's missing rather than producing a plausible-looking result."* An open-ended "do X and report success" prompt invites the obliging clerk who fabricates a green result; the repo's agents have structured `blocked` / `needDisambiguation` outputs, and the prompt has to invite them.
 
-**Don't let progress artifacts outpace real work** ([`agent-rules.md`](agent-rules.md) → *Don't let progress artifacts outpace real work*). Same root as the obliging clerk: in a given turn, the process artifacts you touch — a `TaskUpdate`, a checked-off plan item, a step reported "done" — shouldn't exceed the substantive changes you made.
+**Don't let progress artifacts outpace real work**. Same root as the obliging clerk: in a given turn, the process artifacts you touch — a `TaskUpdate`, a checked-off plan item, a step reported "done" — shouldn't exceed the substantive changes you made.
 
 ## Capability self-assessment
 
