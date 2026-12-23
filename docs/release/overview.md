@@ -44,6 +44,7 @@ prep                publish              postpublish
 Reused as-is from outside this set:
 
 - [`version-bump`](../../skills/version-bump/SKILL.md) — Directory.Build.props version edits.
+- [`year-bump`](../../skills/year-bump/SKILL.md) — copyright year. Invoked by `/release-verify` step 2 when the prep tree's year is behind.
 - [`api-baselines`](../../skills/api-baselines/SKILL.md) — CompatibilitySuppressions.xml regeneration (**distinct** from PublicAPI.Shipped/Unshipped — different file family, different tool). Invoked by `/release-verify` step 4.
 - [`profile-analyzers`](../../skills/profile-analyzers/SKILL.md) — Roslyn analyzer build-time profiling. Invoked by `/release-verify` step 1 when an analyzer package was bumped this release.
 - [`test`](../../skills/test/SKILL.md), [`test-providers`](../../skills/test-providers/SKILL.md), [`review-pr`](../../skills/review-pr/SKILL.md).
