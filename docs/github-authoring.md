@@ -1,6 +1,6 @@
 ## GitHub content authoring — rules and mechanics
 
-Full reference for editing, posting, and replying to content on `linq2db/linq2db`. The summary in [`agent-rules.md`](agent-rules.md) → *GitHub content authoring* keeps one-line triggers; this doc is what you load when one of those triggers fires.
+Full reference for editing, posting, and replying to content on `linq2db/linq2db`. The summary in [`AGENTS.md`](../AGENTS.md) → *GitHub content authoring* keeps one-line triggers; this doc is what you load when one of those triggers fires.
 
 ### Never edit content authored by others
 

@@ -630,7 +630,7 @@ dotnet build Tests/Linq/Tests.csproj -c Debug -f net462
 .build/bin/Tests/Debug/net462/linq2db.Tests.exe --provider SqlServer.2022 --test-progress --filter "FullyQualifiedName~CreateData.CreateDatabase|FullyQualifiedName~<Fixture>.<Test>" --settings .runsettings
 ```
 
-`--provider` supplies the connection string from `DataProviders.json` without editing the enabled-providers list; the net462 exe runs x86. This is the runtime sibling of the compile-time `agent-rules.md` → *TFM API availability* rule.
+`--provider` supplies the connection string from `DataProviders.json` without editing the enabled-providers list; the net462 exe runs x86. This is the runtime sibling of the compile-time `AGENTS.md` → *TFM API availability* rule.
 
 **Second cause: the expression tree itself differs.** C# 14 binds `array.Contains(x)` to `MemoryExtensions.Contains(ReadOnlySpan<T>, T)` on net8+ but to `Enumerable.Contains` on net462, and linq2db translates the two differently: `MemoryExtensions` is never queryable, so it goes to the IN-list predicate or the client, while `Enumerable.Contains` over a non-constant array can reach `ContainsBuilder` and become a `VALUES` subquery. A query over `new[] { col, … }.Contains(…)` can therefore build different SQL per TFM, and a local net10 green says nothing about the net462 legs — reproduce on net462 as above. (#5983: green locally on net10, red on every net462 leg.)
 
