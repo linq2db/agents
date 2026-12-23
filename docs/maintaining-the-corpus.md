@@ -47,6 +47,8 @@ When enforcing the above across the corpus (a genericization or stale-reference 
 
 **A new skill gets its `/chores` catalogue row in the same commit.** The catalogue holds one row per skill ([`claude-setup.md`](claude-setup.md)): give it a staleness signal, or make it opt-in (`—`) when it runs over several sessions or ends in outward writes. (2026-12-17, `/regression-sweep`: pushed without one, added after the user asked.)
 
+**When a skipped chore would ship something wrong, also check it in the workflow that ships it.** A `/chores` row only helps when somebody runs `/chores`. (2026-12-23, `/year-bump`: planned with a `/chores` row only; the user added the `/release-verify` check.)
+
 **A new `.claude/agents/<name>.md` can't be dispatched by name straight away.** The registry refreshes some minutes after the file is written, and until then `Agent(subagent_type: <name>)` fails with *"Agent type not found"*. To exercise the agent sooner, dispatch `general-purpose` on the target model and tell it to `Read` the agent file and follow it exactly. Tools are not restricted on that path, so put any read-only limit in the prompt.
 
 ## Proposed: evals for the agent tooling
