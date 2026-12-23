@@ -257,7 +257,7 @@ Use the comparison to locate candidate changes. Prove equivalence through emitte
 This covers SQL generation only; rows still need a test run. (#6333: three providers on both builds, with 11 jobs waiting in the local queue.)
 
 **The same recipe can run the queries on a real server, which settles "works on master, throws on the PR" without a build.** Differences from the SQL-only form:
-- **Both sides from CI:** `gh run download <run> -n nugets -D <new empty dir>` from the PR's `build` run and from master's latest `build` push run, then take `lib/net10.0/linq2db.dll` out of each `linq2db.<version>.nupkg`. Print the DLL's `ProductVersion` in every run: it ends with the commit.
+- **Both sides from CI:** `.claude/scripts/ci-linq2db-lib.ps1 -RunId <run> -OutDir <dir>` for the PR's `build` run and for master's latest `build` push run. It reads only the `linq2db` package out of the ~1 GB `nugets` artifact and prints the commit CI built with its parents. Print the DLL's `ProductVersion` in every run: it ends with the commit.
 - **Compile** with `-ReferencedAssemblies` set to every DLL in `$PSHOME/ref` plus `linq2db.dll`. The runtime's own assembly list fails with `CS1069` on `List<>`.
 - **Driver:** `pwsh` ships `System.Data.SqlClient`, so SQL Server needs nothing more. Load others from the NuGet cache.
 - **Tables:** put a random suffix on the names and drop them in a `finally`, so that the runs can go in parallel.
