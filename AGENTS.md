@@ -34,7 +34,7 @@ Runner, config, patterns, and debugging are in [.claude/docs/testing.md](.claude
 
 ## Architecture & codebase design
 
-- Core query pipeline (LINQ → SQL AST → SQL → provider) and directory layout: [.claude/docs/architecture.md](.claude/docs/architecture.md). Read before touching `Source/LinqToDB/`.
+- Core query pipeline (LINQ → SQL AST → SQL → provider) and directory layout: [.claude/docs/architecture.md](.claude/docs/architecture.md). **Before the first edit under `Source/LinqToDB/`, read the one-page [.claude/rules/engine-edits.md](.claude/rules/engine-edits.md)**, then the `architecture.md` section that matches the change.
 - Design invariants that define what linq2db *is* — public-API contract, cross-cutting internals, SQL AST namespace placement, intentional column-aligned formatting: [.claude/docs/code-design.md](.claude/docs/code-design.md). Read before changing namespaces, public types, or AST nodes.
 
 **Load-bearing invariants (don't violate, even for a local fix):**

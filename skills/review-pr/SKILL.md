@@ -692,6 +692,14 @@ Per `review-orchestration.md` → **Classifying public-API surface changes**.
 
 `code-reviewer` already verifies its own line numbers (see its spec's **Line-number verification** section). Trust that output — do not re-run verification here, and in particular do not `git show origin/pr/<n>:path` to spot-check snippets. The subagent's first `diff-reader.ps1` call with `writeDir: .build/.agents/pr<n>` persisted every changed file's full HEAD body, base-ref body, and per-file diff to disk — if parent-skill reasoning ever needs to look at a file, `Read` / `Grep` it directly at the paths listed in `.claude/docs/pr-context-prep.md` → **`writeDir` directory layout**. Do **not** `ls` the directory to discover the shape; the layout is fixed and documented. Re-fetching via `git show ref:path | sed -n` pipes costs a permission prompt each and is forbidden. Post-subagent sanity is limited to: each `line` is a positive integer, `line_end >= line` when present, and `file` points to a path that actually appears in the PR's changed-file list from step 2. Findings that fail those lightweight checks go straight to body-section — no disk caching, no second pass.
 
+### 7a. Load the finding-handling rules
+
+Run this before proving, dispositioning or walking any finding, observation or audited thread, and on `/review-pr resume <n>` before the preview. Skip it only when there is nothing to disposition.
+
+1. List the rules: `Grep` with `pattern: ^\*\*.+?\*\*`, `path: .claude/docs/acting-on-findings.md`, `output_mode: content`, `-o: true`. Don't `Read` the file whole.
+2. For each rule that fits an item in this review, `Read` its paragraph by line number (`offset`, `limit: 1`).
+3. Before building the first probe or mutant, do the same with `.claude/docs/evidence-discipline.md`.
+
 ### 7b. Out-of-scope disposition gate
 
 **A defect the PR body itself reports as not covered joins the observation set, even when no pass raised it.** Scan the body for a *Not covered* or *Known limitation* paragraph, or one saying a shape "still fails", and search for an existing issue. When none exists, add the defect as an observation and recommend **track** after probing it on master and PR HEAD. Say in the issue when the PR unmasks it: a fix that clears an earlier error turns the self-reported defect into the visible failure for those shapes. (Surfaced on #6091: the body described a `NullReferenceException` for a `Union` with a `(T?)null` branch. The probe confirmed it on the PR and showed master failing earlier with the fixed error, so it was filed as #6094.)

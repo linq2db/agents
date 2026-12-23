@@ -1,0 +1,24 @@
+---
+paths:
+  - "Source/LinqToDB/**/*.cs"
+---
+
+# Editing the engine (`Source/LinqToDB`)
+
+Before the first edit:
+
+- **List the existing tests that exercise the path**, and read the KB area's `issues.md` / `tech-debt.md`.
+- **Offer the root-cause fix** next to a prescribed mechanical one, with its trade-offs.
+- **Repairing dead or broken code:** its body and its conditions are both in scope.
+- **A fix in shared core gets a provider-agnostic core test**, not only the consumer's repro.
+
+Facts that wrong fixes here have missed:
+
+- **Async DML builds the sync expression.** Matching the sync `Update` / `Insert` / `Delete` method infos already covers the async overloads.
+- **`SqlExpressionConvertVisitor` runs twice**, the second time per select clause with no enclosing statement. It visits children first, so a provider hook sees operands already lowered.
+- **The query-cache key is taken before any builder runs.** A captured value that a builder evaluates needs `MarkAsValue` or `[SqlQueryDependent]`, or the next execution reuses the old value.
+- **`BuildSequenceResult.Error` inside a projection is a fallback signal, not a failure.** Throw when the fallback would lose information.
+- **A computed expression's `DataType` comes from the mapping schema**, not from its operands.
+- **A join's context carries the first source's mapping schema.** Ask the table's own context instead.
+
+Details and more cases: `Grep` `^### ` in [`../docs/architecture.md`](../docs/architecture.md), and *Before coding — situational checklist* in [`../docs/bug-investigation.md`](../docs/bug-investigation.md).
