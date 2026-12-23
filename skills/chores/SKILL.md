@@ -40,6 +40,7 @@ Each row is one maintenance task the skill knows about. The **Signal** column sa
 | Context budget (always-loaded set) | `audit-agents` | total bytes of `CLAUDE.md` + every doc reachable via the `@import` chain from it (the root trampoline plus its three imports: `.claude/AGENTS.md`, `.claude/CLAUDE.md`, `.claude/docs/agent-rules.md`). ≥ 90 KB → 🔴, ≥ 60 KB → 🟡. Every conversation pays this on startup; hands off to `audit-agents` (its refactor-candidate check proposes the section relocations). |
 | Bump versions for next release _(opt-in)_ | `version-bump` | never auto-flagged. Surfaced with a `—` in the **Overdue?** column. The user picks it explicitly when prepping a release |
 | Regression tests for untested bugs _(opt-in)_ | `regression-sweep` | never auto-flagged: a sweep runs over several sessions and ends in GitHub writes. **Last** shows the open issues it would cover: `gh issue list --repo linq2db/linq2db --state open --search '(type:Bug OR no:type) -label:"status: has-tests"' --limit 1000 --json number --jq length` (132 on 2026-12-17, after #6587) |
+| Measure startup tokens _(opt-in)_ | `audit-agents` (check 2g, measured startup only) | never auto-flagged: it sends two short paid requests. **Last** shows the date and repo total recorded in [`audit-agents-checks.md`](../../docs/audit-agents-checks.md) → §2g. Covers what the byte count above misses: skills, agents, connectors, the memory index and the account's own share |
 
 If a signal can't be computed (KB not present, corpus submodule not populated, transcript path unknown), the row's **Overdue?** column shows `?` and **Note** explains. The chore is still pickable, but the skill doesn't push it.
 
@@ -72,6 +73,7 @@ The probes are read-only and should complete in seconds. If any probe takes more
 | 6 | Tighten permission allowlist       | `fewer-permission-prompts`  | —            | ?         |
 | 7 | Bump versions for next release     | `version-bump`              | —            | —         |
 | 8 | Regression tests for untested bugs | `regression-sweep`          | 132 open     | —         |
+| 9 | Measure startup tokens             | `audit-agents` (2g)         | 2026-12-23 (61.5 k) | —  |
 
 ## Notes
 - <one short line per row whose signal needs explanation, e.g. "row 6: transcript path unreadable" or "row 4: KB not built — run /kb-build first">

@@ -94,6 +94,8 @@ For each always-loaded oversize finding, propose a concrete split (which section
 
 **Aggregate always-loaded footprint (info, fixKind: manual-only):** independent of any single-file threshold, also compute and **report** the total size of the always-loaded payload — `CLAUDE.md` plus every doc reachable via the `@import` chain from it (currently the root `CLAUDE.md` trampoline + `.claude/AGENTS.md` + `.claude/CLAUDE.md` + `.claude/docs/agent-rules.md`) — in both lines and KB. Every conversation pays this on startup, so the cumulative number is the signal even when each file is individually under budget. Emit an info finding when the total exceeds **60 KB** (🟡) and a warning when it exceeds **90 KB** (🔴) — these match the `chores` *Context budget* thresholds. (2026-10-10: ~86 KB across the four files after a shrink from 97 KB — watch, not green.) The fix is the same per-section relocation as the single-file findings, applied across whichever always-loaded file is the largest contributor; surface the number so growth is trackable run-over-run, don't propose a specific diff.
 
+**Measured startup tokens (info, opt-in: two short paid requests).** Only when the user picks it, here or in `/chores`. Run `.claude/scripts/startup-tokens.ps1`, compare with the record below, name what grew, and propose replacing the record with the new numbers. Compare runs on the same model only. `-Settings '<json>'` shows what a settings change would save before making it. The totals include the user's own memory index and skills. (2026-12-23, `claude-opus-5-6`: repo 61,504, empty folder 26,833, repo adds 34,671.)
+
 **Skill / agent description budget (info, fixKind: creative).** Every skill's and agent's `description` is in the always-loaded listing, so it is paid like `CLAUDE.md`. Run `pwsh -NoProfile -File .claude/scripts/skill-descriptions.ps1`: report the total (chars and estimated tokens) beside the always-loaded footprint above, and list each description over **300 characters** with a proposed shortening that keeps what the skill does, when to use it, and its trigger phrases. A sub-skill dispatched by name from an orchestrator (the `release-*` set) needs no trigger phrasing. (2026-10-13: 17.6 k chars, ≈6.8 k tokens, 28 over budget, after the release set went 6,965 → 2,250.)
 
 **Per-skill / per-script (info, fixKind: manual-only):**
@@ -191,6 +193,19 @@ Prompt **form** written for older models, which current models follow more liter
 A corpus edit that documents a linq2db PR waits until that PR merges, and the parked edit is easily forgotten. `Grep` `deferred: corpus` in `.claude/plans/*/plan.md`; a row that landed reads `deferred: landed …` and does not match. For each plan find its PR (the plan key is the branch name with `/` as `-`) and read its state from the KB's `github/prs-index.json` or `gh pr view`. A row whose PR has merged is a finding. Name the files the row lists, and whether the edit already landed under another commit: then only the row needs updating.
 
 **Severity:** warning. **fixKind:** creative: the parked text is checked against master before it lands ([`pr-and-push.md`](pr-and-push.md) → *On PR merge*).
+
+## 2o. Ineffective always-loaded rule
+
+Scope: the always-loaded set only (§2g), where every line is paid for in every conversation. A rule is a candidate when removing it would probably change nothing:
+
+- **Default behaviour.** The agent does it without being told, or the harness prompt already says it (§2d).
+- **Bare pointer.** The line only names a rule in another always-loaded file and adds nothing to it.
+- **Outdated premise.** The stated reason no longer holds (a prompt that no longer appears, a tool that changed). Check the premise by running it.
+- **Pointer nobody follows.** Count, in recent transcripts, the sessions that met the trigger and those that opened the target. A low rate for a rule that matters means moving its key lines to where the work happens (a `paths:` rule, a skill step), not deleting it.
+
+**Do not flag** a rule that cites an incident. Look at the commit that added it too (`git -C .claude log -S '<phrase>'`), because the incident is often recorded only there.
+
+**Severity:** info. **fixKind:** creative. "The agent does this anyway" is a judgement, not a measurement: say so in the finding, and give the bytes saved.
 
 ## 2k. Stale-memory-reference check
 

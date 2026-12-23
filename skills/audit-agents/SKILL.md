@@ -54,6 +54,7 @@ The check categories, reported with a per-finding severity (**error** / **warnin
 | **Stale command** | error | A documented `.claude/scripts/<name>.ps1` call names a script or a `-Param` the script does not declare, or a `Skill('<name>')` names no corpus skill — the instruction fails when followed. Mechanical: `check-corpus-commands.ps1`. **fixKind:** mechanical when the script's param block has one plausible match. See [`audit-agents-checks.md`](../../docs/audit-agents-checks.md) → §2l. |
 | **Older-model prompting style** | info | Prompt *form* written for older models, which current models follow too literally: all-caps MUST / NEVER / CRITICAL emphasis, "be thorough / double-check / verify twice" rituals, forced "reason step by step first" scratchpads, one rule repeated across files for emphasis, stale few-shot examples. Distinct from §2j, which keys on a rule's stated *rationale*. **fixKind:** creative. See [`audit-agents-checks.md`](../../docs/audit-agents-checks.md) → §2m. |
 | **Overdue corpus edit** | warning | A plan of a merged linq2db PR still carries a `deferred: corpus …` row: the edit was parked until the merge and never landed. **fixKind:** creative. See [`audit-agents-checks.md`](../../docs/audit-agents-checks.md) → §2n. |
+| **Ineffective always-loaded rule** | info | A rule in the always-loaded set whose removal would probably change nothing: default behaviour, a bare pointer to another always-loaded file, an outdated premise, or a pointer nobody follows. **fixKind:** creative. See [`audit-agents-checks.md`](../../docs/audit-agents-checks.md) → §2o. |
 | **Stale memory reference** | info | An auto-memory entry names a file / function / flag / path / identifier that no longer exists in the repo. Read-only: surface so the user can re-validate or `/forget` — the audit never edits memory. **fixKind:** manual-only. See [`audit-agents-checks.md`](../../docs/audit-agents-checks.md) → §2k. |
 
 Out-of-scope non-findings (deliberately skipped): grammar / typos, stylistic preferences (active vs passive), formatting nits that don't affect rendered output. If the user wants those too, they can ask mid-audit; otherwise skip.
@@ -77,7 +78,7 @@ Checks are mostly independent; run their searches in parallel where you can. Eac
 {
   "id": "<category>-<short-slug>",
   "severity": "error|warning|info",
-  "category": "dead-reference|trampoline-drift|template-gap|duplicated-rule|retired-path|terminology-drift|refactor-candidate|memory-promotion-candidate|wordiness|stale-model-workaround|stale-command|older-model-prompting|overdue-corpus-edit|stale-memory-reference",
+  "category": "dead-reference|trampoline-drift|template-gap|duplicated-rule|retired-path|terminology-drift|refactor-candidate|memory-promotion-candidate|wordiness|stale-model-workaround|stale-command|older-model-prompting|overdue-corpus-edit|ineffective-rule|stale-memory-reference",
   "location": "<file>:<line-range or section>",
   "summary": "<one line>",
   "details": "<2–5 lines of context>",
@@ -91,7 +92,7 @@ Checks are mostly independent; run their searches in parallel where you can. Eac
 - **creative** — the fix involves a judgment call (how to merge two duplicated rules, which section to promote to the canonical doc). Surface the finding, propose an approach, let the user direct.
 - **manual-only** — the fix needs non-local work (reorganize three files, split a skill). Log the finding, don't auto-patch.
 
-Per-check rules (2a Dead-reference, 2b Trampoline-drift, 2c Template-gap, 2d Duplicated-rule, 2e Retired-path, 2f Terminology-drift, 2g Refactor-candidate, 2h Memory-promotion, 2i Wordiness, 2j Stale-model-workaround, 2k Stale-memory-reference, 2l Stale-command, 2m Older-model prompting style, 2n Overdue-corpus-edit) live in [`audit-agents-checks.md`](../../docs/audit-agents-checks.md). Run them in parallel where possible; each emits zero or more finding records of the shape above.
+Per-check rules (2a Dead-reference, 2b Trampoline-drift, 2c Template-gap, 2d Duplicated-rule, 2e Retired-path, 2f Terminology-drift, 2g Refactor-candidate, 2h Memory-promotion, 2i Wordiness, 2j Stale-model-workaround, 2k Stale-memory-reference, 2l Stale-command, 2m Older-model prompting style, 2n Overdue-corpus-edit, 2o Ineffective always-loaded rule) live in [`audit-agents-checks.md`](../../docs/audit-agents-checks.md). Run them in parallel where possible; each emits zero or more finding records of the shape above.
 
 ### 3. Assemble the report
 
