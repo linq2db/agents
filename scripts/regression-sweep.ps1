@@ -401,6 +401,8 @@ switch ($Action) {
     $missingLogs = @()
     foreach ($f in $runs) {
         $r = Get-Content $f -Raw | ConvertFrom-Json
+        # a cancelled or running sweep: its file names the providers that have no result yet
+        foreach ($name in $r.pending) { $out.Add([pscustomobject]@{ test = '*'; context = $name; outcome = 'no-run'; message = "not run yet: $($f.Name) is incomplete" }) }
         foreach ($p in $r.providers) {
             $res = $p.result
             if (-not $res.summary) { $out.Add([pscustomobject]@{ test = '*'; context = $p.provider; outcome = 'no-run'; message = "$($res.hint)" }); continue }
