@@ -27,8 +27,9 @@ Every action reads and writes under -Dir (the sweep's scratch folder, `.build/.a
                         and its reviewNote / extraFiles / pendingPr fields.
   open-pr-overlap       For each `testable` row with an open linked PR: does that PR's diff already add a test
                         citing the issue? A row whose PR does becomes class `pending-pr` (with `pendingPr`) in
-                        manifest.json; openpr-overlap.json keeps the detail. A diff that cannot be read is listed
-                        under `diffFailed` and the row is left alone.
+                        manifest.json; openpr-overlap.json keeps the detail. A PR that adds a test without citing the
+                        issue is listed under `uncitedTest`, and a diff that cannot be read under `diffFailed`; both
+                        rows are left alone.
   write-batches         `testable` rows -> write/wBB-C.json. All rows of one target file land in one chunk, so
                         parallel writers never share a file; Tests/Linq first, other projects last.
   filter                written/<Batch>-*.json (+ -Extra "Fixture.Test,...") -> filter-<Batch>.txt, the MTP
@@ -306,19 +307,23 @@ switch ($Action) {
     $out = foreach ($r in $rows) {
         $n = [int]$r.number
         $prs = @($r.linkedPrs | Where-Object { "$($_.state)" -match 'OPEN' } | ForEach-Object { [int]$_.number } | Sort-Object -Unique)
+        $uncited = @()
         $withTest = foreach ($p in $prs) {
             if (-not $diffs.ContainsKey($p)) {
                 $d = Invoke-GhRead -ArgumentList @('pr', 'diff', "$p", '--repo', $Repo, '--patch')
                 $diffs[$p] = if ($d.ok) { $d.stdout } else { $diffFailed += $p; $null }
             }
             if ($null -eq $diffs[$p]) { continue }
-            $inTest = $false
+            $inTest = $false; $cites = $false; $addsTest = $false
             foreach ($line in $diffs[$p] -split "`n") {
                 if ($line -like 'diff --git*') { $inTest = $line -match ' b/Tests/'; continue }
-                if ($inTest -and $line.StartsWith('+') -and $line -match "(issues/$n\b|ActiveIssue\(\s*$n\b|#$n\b)") { $p; break }
+                if (-not $inTest -or -not $line.StartsWith('+')) { continue }
+                if ($line -match "(issues/$n\b|ActiveIssue\(\s*$n\b|#$n\b)") { $cites = $true; break }
+                if ($line -match '^\+\s*\[(.*\W)?Test(Case|CaseSource)?\b') { $addsTest = $true }
             }
+            if ($cites) { $p } elseif ($addsTest) { $uncited += $p }
         }
-        [pscustomobject]@{ number = $n; openPrs = $prs; prWithTest = @($withTest) }
+        [pscustomobject]@{ number = $n; openPrs = $prs; prWithTest = @($withTest); prWithUncitedTest = @($uncited) }
     }
     Write-JsonFile @($out) (Join-Path $Dir 'openpr-overlap.json')
 
@@ -330,7 +335,14 @@ switch ($Action) {
         $marked += [ordered]@{ number = $o.number; prs = $o.prWithTest }
     }
     if ($marked.Count) { Write-JsonFile @($manifest) $manifestPath }
-    Write-JsonOutput ([ordered]@{ openPrRows = @($out).Count; markedPendingPr = $marked; diffFailed = @($diffFailed | Sort-Object -Unique) })
+
+    $testable = @($manifest | Where-Object class -eq 'testable' | ForEach-Object { [int]$_.number })
+    $uncitedTest = @($out | Where-Object { $_.prWithUncitedTest.Count -and $_.number -in $testable } |
+        ForEach-Object { [ordered]@{ number = $_.number; prs = $_.prWithUncitedTest } })
+    Write-JsonOutput ([ordered]@{
+        openPrRows = @($out).Count; markedPendingPr = $marked; uncitedTest = $uncitedTest
+        diffFailed = @($diffFailed | Sort-Object -Unique)
+    })
 }
 
 'write-batches' {
