@@ -23,5 +23,8 @@ Facts that wrong fixes here have missed:
 - **A join's context carries the first source's mapping schema.** Ask the table's own context instead.
 - **An inlined parameter is written as a bare literal, and its value is not known at build time.** "It may be an integer in SQL" is enough to add a redundant cast, not to type a result.
 - **`DbDataType.WithPrecisionScale` and `WithDataType` keep `DbType`**, and the SQL builder writes `DbType` first. When the type comes from the mapping schema, clear it with `WithDbType(null)`.
+- **`Select.IsDistinct` is not only `Distinct()`.** `DistinctByBuilder` sets it together with `DistinctOn`, and `SetOperationBuilder` sets it for an emulated `Except` / `Intersect`. List the writers before keying on it.
+- **Unwrapping a column down to a `SqlField` does not prove a plain column.** A column read through a correlated `FirstOrDefault()` ends in one too.
+- **A context that answers `BuildPurpose.Traverse` with its own path stops every walk that steps only through `PassThroughContext`**, such as `IsReferenceTo`.
 
 Details and more cases: `Grep` `^### ` in [`../docs/architecture.md`](../docs/architecture.md), and *Before coding — situational checklist* in [`../docs/bug-investigation.md`](../docs/bug-investigation.md).
