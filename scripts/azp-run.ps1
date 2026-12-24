@@ -98,6 +98,11 @@ refused the pipeline's YAML (the reason is on stderr).
 `surface=[all]`, before posting. The `tests (comment)` run uses master's copy of the
 workflow, so a branch that changes the matrix, the TFMs or the SDK pin (#5942 and its
 stack) is exercised only by that second run.
+
+When the PR changes `tests.yml` itself, the comment run tests the PR's code with a workflow
+that doesn't fit it. Then the dispatched run also gets the PR's baselines branch and number,
+and the comment run is cancelled as soon as it is found. Its `tests [all]` status on the PR
+stays red until the merge. (#6755: master's copy still published net462 after the bump to net47.)
 #>
 
 param(
@@ -164,10 +169,22 @@ if (-not $AllowStale) {
     }
 }
 
+$ownWorkflow = $false
+
 # The comment path runs master's tests.yml; a branch that changes the matrix or the SDK needs its own copy run.
 if ($BranchMatrix -and $Pipeline -contains 'test-all') {
     $headRef = gh pr view $Pr --repo $Repo --json headRefName --jq .headRefName
-    $url     = gh workflow run tests.yml --repo $Repo --ref $headRef -f 'surface=[all]' 2>&1
+    $files   = @(gh api --paginate "repos/$Repo/pulls/$Pr/files?per_page=100" --jq '.[].filename')
+    if ($LASTEXITCODE -ne 0) {
+        [Console]::Error.WriteLine("azp-run: could not list the files of PR #$Pr, nothing was started.")
+        exit $LASTEXITCODE
+    }
+    $ownWorkflow = $files -contains '.github/workflows/tests.yml'
+
+    $inputs = @('-f', 'surface=[all]')
+    # Only one of the two runs may push baselines: the comment run does, unless it gets cancelled below.
+    if ($ownWorkflow) { $inputs += @('-f', "baselines_branch=baselines/pr_$Pr", '-f', "pr=$Pr") }
+    $url = gh workflow run tests.yml --repo $Repo --ref $headRef @inputs 2>&1
     if ($LASTEXITCODE -ne 0) {
         [Console]::Error.WriteLine("azp-run: branch-matrix dispatch on '$headRef' failed: $url")
         exit $LASTEXITCODE
@@ -242,6 +259,20 @@ function Get-DispatchRun([datetime]$since) {
     return @($runs)[0]
 }
 
+# Cancels the comment run of a PR that changes tests.yml; the dispatched run replaces it.
+function Stop-CommentRun([string]$name, [datetime]$since, [object]$run) {
+    if (-not $ownWorkflow -or $name -ne 'test-all') { return }
+    if (-not $run) { $run = Get-DispatchRun $since }
+    if ($run) {
+        gh run cancel $run.databaseId --repo $Repo 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Output "azp-run: cancelled GitHub run $($run.databaseId): it uses master's tests.yml, which this PR changes."
+            return
+        }
+    }
+    [Console]::Error.WriteLine("azp-run: the 'tests (comment)' run was not cancelled. Cancel it by hand: it uses master's tests.yml and pushes to the same baselines branch.")
+}
+
 foreach ($name in $Pipeline) {
     $body = if ($name -eq 'list') { '/azp list' } else { "/azp run $name" }
     $postedAt = (Get-Date).ToUniversalTime().AddSeconds(-5)
@@ -289,6 +320,7 @@ foreach ($name in $Pipeline) {
         else {
             Write-Output "azp-run: '$name' no GitHub 'tests (comment)' run found yet - check gh run list --workflow tests-comment.yml."
         }
+        Stop-CommentRun $name $postedAt $dispatch
     }
     else {
         $refused = Get-RefusedBuild $name $postedAt
@@ -299,9 +331,11 @@ foreach ($name in $Pipeline) {
         }
         elseif ($queued = Get-QueuedBuild $name $postedAt) {
             Write-Output "azp-run: '$name' started (buildId $($queued.id)); its PR check has not registered yet - do not re-run."
+            Stop-CommentRun $name $postedAt $null
         }
         elseif (Test-BotStarted $postedAt) {
             Write-Output "azp-run: '$name' started (azure-pipelines confirmed); no build id or PR check yet - do not re-run."
+            Stop-CommentRun $name $postedAt $null
         }
         else {
             $notStarted += $name

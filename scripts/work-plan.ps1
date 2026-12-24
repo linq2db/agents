@@ -1376,7 +1376,7 @@ function Get-RowPaths {
 
     # a `{a,b}` brace list names several paths; -Reconcile matches literal paths only (#5956: 98 false "unplanned")
     $tokens = @([regex]::Matches($Row, '`([^`]+)`') | ForEach-Object { Expand-BraceList $_.Groups[1].Value })
-    $paths  = @($tokens | Where-Object { $_ -match '/' -or $_ -match '^[\w.\-]+\.(cs|csproj|fsproj|vbproj|props|targets|json|md|slnx|slnf|txt|yml|yaml|ps1|xml)(:.*)?$' })
+    $paths  = @($tokens | Where-Object { $_ -match '/' -or $_ -match '^[\w.\-]+\.(cs|csproj|fsproj|vbproj|props|targets|json|md|slnx|slnf|txt|yml|yaml|ps1|xml|cmd)(:.*)?$' -or $_ -match '^\.(editorconfig|gitattributes|gitignore|gitmodules|runsettings)$' })
     if ($paths.Count -gt 0) { return $paths }
     if ($tokens.Count -gt 0) { return @($tokens[0]) }
     return @()

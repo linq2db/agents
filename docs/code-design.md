@@ -247,6 +247,14 @@ A change that removes or raises a modern TFM in `<TargetFrameworks>`, or narrows
 3. **Sweep**: run `Tests/Linq` on SQLite with `-LinqToDBAsset netstandard2.0`. A `MissingMethodException` is a feature-parity gap (the tests call net-only API); any other red is a candidate hard fail.
 4. **Record** the result (classified hard fails and provider items, or "none") in the PR body, and file each actionable item as its own issue.
 5. **Sweep the non-code places that name the TFM**, which no build fails on: `docs/source/docfx.json` and `toc.yml` (a metadata entry for a deleted project fails the docs build's `-WarningsAsErrors`), every packed `readme.md` (`git grep -n -E "net(8|9)\.0|\.NET (8|9)" -- "*.md"`, with the TFM's numbers), the buckets of `Data/Setup Scripts/UserDataProviders.json` and `UserDataProviders.json.template`, and comments in `Directory.Packages.props`. The PR's `docs` workflow must be green, not only `build`. (#5942: all three were found by review, the docfx one after the docs job had been red for days.)
+6. **Ignore the dropped TFM in package validation, and regenerate the API baselines in the same PR.** CI packs with validation, so this can't wait for the release. Add the TFM to `PackageValidationBaselineFrameworkToIgnore` in every project whose pack reports it, then run `/api-baselines`. EF3, EF10 and EF11 share one `CompatibilitySuppressions.xml`, so a row only one of them needs fails the other two: ignore the TFM in that project instead of keeping the row. Until a release with the new TFM becomes `BaselineVersion`, the new asset is compared only with the package's other assets. (#6755)
+
+**Raising the .NET Framework floor does the same to .NET Framework apps below it**: they move from the .NET Framework asset to ns2.0. Steps 2 and 4–6 apply, with these differences:
+
+- The gates to list are `#if NETFRAMEWORK`, `#if !NETFRAMEWORK` and `#if !NETSTANDARD2_0`: `git grep -n -E "NETFRAMEWORK|NETSTANDARD2_0" -- Source`.
+- Provider discovery is the likely loss, because .NET Framework clients have their own assembly names and are often installed on the machine only. `Assembly.Load` with a short name doesn't search the GAC, and the `DbProviderFactories` fallback in `Tools.TryLoadAssembly` is compiled out of ns2.0.
+- Prove it with the released package: a small .NET Framework program that creates each provider adapter, run once with the `lib/net4x` DLL and once with the `lib/netstandard2.0` one. It needs no database. (#6756: SAP HANA and DB2 worked on the first and failed on the second.)
+- A package whose only target is .NET Framework stops installing (`NU1202`). Name it in the PR body.
 
 #### Adding a .NET major TFM: re-check the ban lists
 
