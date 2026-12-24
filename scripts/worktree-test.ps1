@@ -40,7 +40,9 @@ Input (named parameters):
   -Provider      <list>    optional; passed through to --provider (comma list). Base names
                            only: a provider's run includes its `.LinqService` cases, and a
                            `.LinqService` name is refused (see testing.md -> "pass the BASE
-                           provider name").
+                           provider name"). A name without a connection string in the config
+                           section the run reads (NETFX / NET100 / NET110) is refused too,
+                           before anything builds or runs.
   -Configuration <string>  optional; default Debug. Testing builds only $(LatestTargetFramework), so
                            Testing with another -Tfm is refused (exit 1)
   -LogPath       <path>    optional; absolute path for the captured output.
@@ -143,9 +145,11 @@ Input (named parameters):
                            feature, never recognition of unchanged source".
   -PerProvider             optional; with a -Provider list, runs each provider as its own
                            invocation - its own log and summary - one after another, and
-                           prints `{ ok, summary: [ { provider, ok, exitCode, total,
-                           failed, failedMethods } ], providers: [ { provider, result } ] }` with
-                           each `result` the single-run JSON below. A failure message is
+                           prints `{ ok, complete, pending, summary: [ { provider, ok, exitCode,
+                           total, failed, failedMethods } ], providers: [ { provider, result } ] }`
+                           with each `result` the single-run JSON below. With -OutFile the file is
+                           rewritten after every provider: until the last one `complete` and `ok`
+                           are false and `pending` names the providers still to run. A failure message is
                            cut to -FailureLines lines (8); raise it when an AssertQuery
                            diff's failing rows sit further down. The first run builds (unless
                            -NoBuild); the rest pass -NoBuild. For a probe or sweep across
@@ -293,6 +297,70 @@ if (-not $NoCreateDatabase -and $Filter -and $Provider.Count -gt 0 -and
     $createDatabaseAdded = $true
 }
 
+# Connection names the test host would see for the section, merged as Tests/Base/Tools/SettingsReader.cs does it: both files,
+# then the BasedOn chain, a user BasedOn winning. $null when the files or the section can't be read: the host reports that.
+function Get-DefinedConnection([string]$Root, [string]$Section) {
+    $options = [System.Text.Json.JsonDocumentOptions]@{ CommentHandling = 'Skip'; AllowTrailingCommas = $true }
+    $configs = @(foreach ($name in 'UserDataProviders.json', 'DataProviders.json') {
+        # the host takes the nearest file at or above its output directory, so a parent of the worktree counts too
+        for ($dir = $Root; $dir; $dir = Split-Path -Parent $dir) {
+            $path = Join-Path $dir $name
+            if (Test-Path -LiteralPath $path -PathType Leaf) {
+                try { [System.Text.Json.JsonDocument]::Parse([System.IO.File]::ReadAllText($path), $options).RootElement } catch { return $null }
+                break
+            }
+        }
+    })
+
+    $names = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $seen  = [System.Collections.Generic.HashSet[string]]::new()
+    while ($Section) {
+        if (-not $seen.Add($Section)) { return $null }
+        $next  = $null
+        $found = $false
+        foreach ($config in $configs) {
+            $node = $config.EnumerateObject() | Where-Object { $_.Name -ceq $Section } | Select-Object -Last 1
+            if (-not $node) { continue }
+            $found = $true
+            foreach ($p in $node.Value.EnumerateObject()) {
+                if ($p.Name -ceq 'BasedOn' -and -not $next)                          { $next = $p.Value.GetString() }
+                if ($p.Name -ceq 'Connections' -and $p.Value.ValueKind -eq 'Object') { foreach ($c in $p.Value.EnumerateObject()) { [void]$names.Add($c.Name) } }
+            }
+        }
+        if (-not $found) { return $null }
+        $Section = $next
+    }
+    return , $names
+}
+
+# A provider without a connection string fails every test with "Configuration '<name>' is not defined", which reads like a
+# broken change; in a -PerProvider list it surfaces only once its turn comes (#6749: Oracle.23.Managed, after a long queue).
+if ($Provider.Count -gt 0 -and (Test-Path -LiteralPath $RepoRoot -PathType Container)) {
+    $configRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
+    $configTfm  = $Tfm
+    if (-not $configTfm -and $Configuration -eq 'Testing') {
+        $propsFile = Join-Path $configRoot 'Build/TargetFrameworks.props'
+        if ((Test-Path -LiteralPath $propsFile) -and (Get-Content -Raw -LiteralPath $propsFile) -match '<LatestTargetFramework>([^<]+)</LatestTargetFramework>') { $configTfm = $Matches[1] }
+    }
+
+    # the section names of TestUtils.GetConfigName; without a TFM the run covers several, so only a name no section has is refused
+    $sections = @(if ($configTfm -match '^net4\d')              { 'NETFX' }
+                  elseif ($configTfm -match '^net(\d+)\.(\d+)') { "NET$($Matches[1])$($Matches[2])" }
+                  elseif (-not $configTfm)                      { 'NETFX', 'NET100', 'NET110' })
+    $defined  = @(foreach ($section in $sections) { $set = Get-DefinedConnection $configRoot $section; if ($null -ne $set) { , $set } })
+
+    if ($defined.Count -gt 0) {
+        $undefined = @($Provider | Where-Object { $name = $_; -not ($defined | Where-Object { $_.Contains($name) }) })
+        if ($undefined.Count -gt 0) {
+            # the closest names: same family, e.g. Oracle.19.Managed for Oracle.23.Managed
+            $families = @($undefined | ForEach-Object { $_.Split('.')[0] } | Select-Object -Unique)
+            $similar  = @($defined | ForEach-Object { $_ } | Where-Object { $_.Split('.')[0] -in $families } | Sort-Object -Unique)
+            Exit-WithError -Message "no connection string for $($undefined -join ', ') in section $($sections -join ' / ') of UserDataProviders.json / DataProviders.json" `
+                -NextAction $(if ($similar.Count) { "pass a defined provider: $($similar -join ', ')" } else { 'define the connection (/test-providers), or drop the provider' })
+        }
+    }
+}
+
 if ($PerProvider) {
     if ($Provider.Count -lt 1) { Exit-WithError -Message '-PerProvider needs -Provider' -NextAction 'pass -Provider a,b,c' }
     if ($LogPath)             { Exit-WithError -Message '-PerProvider writes one log per provider; drop -LogPath' -NextAction 'omit -LogPath' }
@@ -305,7 +373,40 @@ if ($PerProvider) {
         else { $passThrough += "-$($kv.Key)"; $passThrough += [string]$kv.Value }
     }
 
+    # `complete` is false until every provider ran, and `ok` with it, so a partial file never reads as a green sweep.
+    function Get-PerProviderResult([object[]]$Done) {
+        $complete = $Done.Count -eq $Provider.Count
+        [ordered]@{
+            ok        = $complete -and -not ($Done | Where-Object { -not $_.result.ok })
+            complete  = $complete
+            pending   = @($Provider | Select-Object -Skip $Done.Count)
+            # One line per provider, so a sweep reads at a glance without walking every result.
+            summary   = @($Done | ForEach-Object {
+                [ordered]@{
+                    provider      = $_.provider
+                    ok            = [bool]$_.result.ok
+                    exitCode      = $_.result.exitCode
+                    total         = $_.result.summary.total
+                    failed        = $_.result.summary.failed
+                    failedMethods = @($_.result.failedTests | ForEach-Object { $_ -replace '\(.*$', '' } | Select-Object -Unique)
+                }
+            })
+            providers = $Done
+        }
+    }
+
+    # Saved before the first run, over a previous run's file, and after each one: a sweep that is cancelled keeps the
+    # providers it finished (#6749: nine results had to be read from the logs).
+    function Save-PartialResult([object[]]$Done) {
+        if (-not $OutFile) { return }
+        $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutFile)
+        [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($full))
+        [System.IO.File]::WriteAllText("$full.tmp", ((Get-PerProviderResult $Done) | ConvertTo-Json -Depth 100), [System.Text.UTF8Encoding]::new($false))
+        [System.IO.File]::Move("$full.tmp", $full, $true)
+    }
+
     $runs = @()
+    Save-PartialResult $runs
     for ($i = 0; $i -lt $Provider.Count; $i++) {
         # @() around the whole if: a one-element result unrolls to a string, and splatting a string into a native
         # command passes it character by character.
@@ -319,30 +420,15 @@ if ($PerProvider) {
         if ($json) { try { $run = $json | ConvertFrom-Json } catch { $run = $null } }
         if ($null -eq $run) { $run = [pscustomobject]@{ ok = $false; exitCode = $code; error = $(if ($json) { $json } else { 'no JSON output - see the error on stderr above' }) } }
         $runs += [pscustomobject]@{ provider = $Provider[$i]; result = $run }
+        Save-PartialResult $runs
         if ($i -eq 0 -and $run.buildFailed) { break }
     }
 
-    # One line per provider, so a sweep reads at a glance without walking every result.
-    $rollup = @($runs | ForEach-Object {
-        [ordered]@{
-            provider      = $_.provider
-            ok            = [bool]$_.result.ok
-            exitCode      = $_.result.exitCode
-            total         = $_.result.summary.total
-            failed        = $_.result.summary.failed
-            failedMethods = @($_.result.failedTests | ForEach-Object { $_ -replace '\(.*$', '' } | Select-Object -Unique)
-        }
-    })
-
     # The compact -OutFile line's own `ok` means "file written"; override it with the runs' verdict, or a provider whose
     # test host was stopped (test-cap hook, exit -1/255) still reads ok:true there (#6617: 2 of 1022 tests ran).
-    $allOk = -not ($runs | Where-Object { -not $_.result.ok })
-    Write-JsonOutput -OutFile $OutFile -Summary @{ ok = $allOk; summary = $rollup } -InputObject ([ordered]@{
-        ok        = $allOk
-        summary   = $rollup
-        providers = $runs
-    })
-    exit ($(if ($allOk) { 0 } else { 1 }))
+    $all = Get-PerProviderResult $runs
+    Write-JsonOutput -OutFile $OutFile -Summary @{ ok = $all.ok; summary = $all.summary } -InputObject $all
+    exit ($(if ($all.ok) { 0 } else { 1 }))
 }
 
 if (-not (Test-Path -LiteralPath $RepoRoot -PathType Container)) {

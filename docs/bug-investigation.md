@@ -83,6 +83,8 @@ Delphi and C++Builder start with FP overflow, divide-by-zero and invalid-operati
 
 And certainly before offering a choice between fixes. A remedy chosen from a symptom encodes whatever the symptom suggested, and a fix menu built that way asks the user to pick between options that may all answer the wrong question. Write the causal chain out first — what ran, in what order, in which process, and why that made the operation fail — then let the scope of the fix fall out of it. The same explanation that justifies a fix usually deletes half the candidates. (#5786)
 
+A mechanism offered as the basis for the user's choice is traced to the code that produces the observed result. One inferred from a nearby call site is labelled reasoned in the question itself. (#6268 round 3: a cause guessed from an `isSingleConvert` call site led the user to pick a redesign; the real cause was an `Sql.Alias` wrapper, and the question had to be asked again.)
+
 **When the chain names a malformed input, remove it; don't reroute it.** If the explanation ends at "X is built wrong, and consumer Y then misreads it", fix how X is built. Pointing X at a different consumer that happens not to misread it passes the tests, but it is a workaround: the next consumer that does read it hits the same defect. Test the fix by asking whether it still holds if the new target gains the behaviour the old one had. (#6220: a mistyped `ContextRefExpression` was moved from a projecting `SelectContext` to a non-projecting `TableContext`. The review rejected it, and the fix was to stop creating the reference.)
 
 ## A fix in cross-cutting core gets a core-layer regression test

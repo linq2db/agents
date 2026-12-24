@@ -11,7 +11,7 @@ description: Orchestrator for linq2db release prep — surveys release state, re
 
 **Isn't:**
 
-- Not the actual worker — every checklist item dispatches to a dedicated skill (`/release-deps`, `/release-publicapi`, `/release-milestone-check`, `/release-test-matrix`, `/release-notes` + `/release-notes-validate`, `/release-publish`, `/release-postpublish`, plus existing `/version-bump` and `/api-baselines`).
+- Not the actual worker — every checklist item dispatches to a dedicated skill (`/release-deps`, `/release-publicapi`, `/release-milestone-check`, `/release-test-matrix`, `/release-notes` + `/release-notes-validate`, `/release-publish`, `/release-postpublish`, plus existing `/version-bump`, `/year-bump` and `/api-baselines`).
 - Not for a fresh repo-wide maintenance scan — that's `/chores`.
 - Not silent — every push, merge, milestone-create, force-reset, and nuget-publish trigger is an explicit user-confirmed step.
 

@@ -7,13 +7,14 @@ description: Release-prep task 6 — one Release build over the cumulative prep 
 
 ## What this skill is (and isn't)
 
-**Is:** the single verification gate at the end of release prep. Owns the **only** Release build of the release-prep cycle (every prior sub-skill is forbidden from running its own verification build). Combines five things into one pass so the build+fix loop happens once, not per-task:
+**Is:** the single verification gate at the end of release prep. Owns the **only** Release build of the release-prep cycle (every prior sub-skill is forbidden from running its own verification build). Combines six things into one pass so the build+fix loop happens once, not per-task:
 
 1. Release build of `linq2db.slnx`.
 2. Reactive analyzer-rule catch-up — for any new analyzer error the build surfaces, ask user fix-or-disable per rule (the equivalent of step 4a in the new `/release-deps` for analyzer rules that escaped the predictive audit).
 3. (Conditional) `/profile-analyzers` perf check if analyzer packages were bumped this release — **run only once the build from step 2 is clean**, so the measurement reflects the shipping rule set rather than a half-fixed tree.
 4. `/api-baselines` refresh — regenerate `CompatibilitySuppressions.xml` files.
 5. Docs build — `docs/build.ps1 -WarningsAsErrors` over the same tree, so the site the release will deploy is known to build.
+6. Copyright-year check — runs first, before the build (step 2), so the packages carry the right year.
 
 All consequent edits (`.editorconfig` rule disables, `CompatibilitySuppressions.xml` regenerations, code fixes) batch into a single follow-up commit on the prep PR.
 
@@ -46,6 +47,12 @@ Read the deps state (`release-state.ps1 -Action load`). If `state.deps.applied[]
 Tell the user the plan and the total wall-clock estimate: 3-8 min for the verification build, plus 10-25 min for the profiling pass if one is owed, plus step 4b's docs build. Wait for explicit go-ahead — never auto-launch a build inside `/release-verify`.
 
 ### 2. Run the build (loop until clean)
+
+**Copyright year first.** Read `<Copyright>` from `Directory.Build.props` in the **prep worktree** (not `origin/master`) and compare its year with today's:
+
+- **Below the current year** — release-blocking. Run `Skill('year-bump', 'in <prep worktree>')` before building.
+- **Equal to the current year, in December** — offer the same bump, since the release may ship in January. The user may decline.
+- **Otherwise** — continue.
 
 Run the chosen build. If it fails, classify the errors:
 
@@ -168,6 +175,7 @@ Release-notes (per /release-notes-validate):
 Ad-hoc tasks: <list>
 
 Final verification (per /release-verify):
+- copyright year: <already <year> | bumped to <year>>
 - analyzer rules disabled: <list>
 - analyzer rules enabled (post-bump): <list>
 - code fixes for new errors: <list>

@@ -122,6 +122,10 @@ Per `review-orchestration.md` → **Spawning the subagents in parallel**. This s
 
 Per `review-orchestration.md` → **Classifying public-API surface changes**, against the fresh `api_changes` (not the prior one). Produces the new set of notes and any fresh BLK findings.
 
+### 6b. Load the finding-handling rules
+
+Same as [`/review-pr` step 7a](../review-pr/SKILL.md), and on `/verify-review resume <n>` before the preview: `Grep` with `pattern: ^\*\*.+?\*\*`, `path: .claude/docs/acting-on-findings.md`, `output_mode: content`, `-o: true`, then `Read` the paragraph of each rule that fits an item. Do the same with `.claude/docs/evidence-discipline.md` before building the first probe or mutant.
+
 ### 7. Plan the updates
 
 **A finding that says "do it the way X does" is `fixed` only when the code goes through X**, not when it copies what X does. Open X's entry point and check that the new code calls it. A parallel copy is `partial`: the follow-up names the API to use. (#6652 MIN002 asked to load a keyword list "as `ReservedWords.cs` does"; the author copied the read loop into the builder, the round marked it fixed, and the maintainer reopened it as MIN003 just before approval.)

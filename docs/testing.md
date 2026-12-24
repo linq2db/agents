@@ -353,6 +353,8 @@ A test that builds a statement by hand and counts or renders it can measure a di
 - **Constant chains fold before they render.** To exercise the builder or the convert pass on a long chain, start it from an opaque leaf (`new SqlFragment("x")`), not a `SqlValue`.
 - **A `SqlCaseExpression` with one `WHEN` becomes a `SqlConditionExpression`** (`SqlExpressionOptimizerVisitor.VisitSqlCaseExpression`) before an enclosing comparison is folded, so it tests the two-way branch. Give a multi-branch case two `WHEN`s with different conditions: a repeated condition is removed and collapses the CASE again. (#6713 MIN001.)
 - **Each `[Values]` arm of such a test gets its own mutation.** A mutation that reddens one arm says nothing about the others: on #6713 the `useCase` arm never reached the code it was named for. A test of a comparison fold also covers `<>`, not only `=`: the two take different branches of every fold.
+- **Members such a test can't reach directly.** `SqlParameter.AccessorId` has an internal setter: set it by reflection (`typeof(SqlParameter).GetProperty(nameof(SqlParameter.AccessorId))!.SetValue(p, id)`). `SqlSearchCondition.IsTrue` / `IsFalse` are internal C# 14 extension members: spell the check out (`Predicates is [] or [{ ElementType: QueryElementType.TruePredicate }]`). `Enumerable.Append` / `Prepend` don't exist on net462, which the Release test build compiles: use `Concat([x])`.
+- **An offline `DataConnection` for rendering must not detect its provider version.** `UseAccess(connectionString)` (and other `Use…` overloads without a version) open the database to detect it and fail with "Could not find file". Pass the provider: `new DataOptions().UseConnectionString(AccessTools.GetDataProvider(AccessVersion.Ace, AccessProvider.OleDb), "Data Source=x.accdb")`.
 
 ## Repro blocked by a separate, known engine bug — gate on the blocker, defer the fix
 
@@ -630,7 +632,7 @@ dotnet build Tests/Linq/Tests.csproj -c Debug -f net462
 .build/bin/Tests/Debug/net462/linq2db.Tests.exe --provider SqlServer.2022 --test-progress --filter "FullyQualifiedName~CreateData.CreateDatabase|FullyQualifiedName~<Fixture>.<Test>" --settings .runsettings
 ```
 
-`--provider` supplies the connection string from `DataProviders.json` without editing the enabled-providers list; the net462 exe runs x86. This is the runtime sibling of the compile-time `agent-rules.md` → *TFM API availability* rule.
+`--provider` supplies the connection string from `DataProviders.json` without editing the enabled-providers list; the net462 exe runs x86. This is the runtime sibling of the compile-time `AGENTS.md` → *TFM API availability* rule.
 
 **Second cause: the expression tree itself differs.** C# 14 binds `array.Contains(x)` to `MemoryExtensions.Contains(ReadOnlySpan<T>, T)` on net8+ but to `Enumerable.Contains` on net462, and linq2db translates the two differently: `MemoryExtensions` is never queryable, so it goes to the IN-list predicate or the client, while `Enumerable.Contains` over a non-constant array can reach `ContainsBuilder` and become a `VALUES` subquery. A query over `new[] { col, … }.Contains(…)` can therefore build different SQL per TFM, and a local net10 green says nothing about the net462 legs — reproduce on net462 as above. (#5983: green locally on net10, red on every net462 leg.)
 
