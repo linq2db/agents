@@ -455,3 +455,75 @@ their SQL rather than assuming the gate was removed carelessly.
 Commit `5c6ab212`. The matrix in flight at the time (Azure 26956, GHA
 [48338688960](https://github.com/linq2db/linq2db/actions/runs/48338688960)) predates it, so `test-all`
 was re-triggered on the new head.
+
+## CI round 3 (2026-12-23) — the batch shape the FROM-side rule also refuses
+
+`tests #5900` run [51322652175](https://github.com/linq2db/linq2db/actions/runs/51322652175) on head
+`08e2e58ec2` is red on one leg with exactly one failing fixture:
+`QueryBatchTests.ExplicitBatchReadsEachPart` on `Sybase.Managed` and `Sybase.Managed.LinqService` — 710
+cases over 226 sites in the `Lin u_YdbSybase` log, one `failure` group, the other 706 sites gate-holds.
+`LinqToDBException: The LINQ expression could not be converted to SQL`, additional details `Feature not
+supported by database: database has issue with JOIN to limited recordset`, raised out of
+`QueryBatch.ExecuteAsync` (`QueryBatch.cs:305`).
+
+**Attributed against an artifact, not by reasoning.** `git log -S 'ExplicitBatchReadsEachPart'` puts the
+test in `b7df54065a` (#6299). The same `Lin u_YdbSybase` leg of run
+[51314686639](https://github.com/linq2db/linq2db/actions/runs/51314686639) — a round on a branch without
+`D-2` — is `success`, and the test appears there neither as failed nor as skipped while the fixture's
+sources are in that branch, so it passes on master and the red is this branch's. MTP lists only failed and
+skipped tests, so absence from a green log *is* what passing looks like — but it only means that once the
+fixture has been confirmed present, which is the step that turns the inference into evidence.
+
+**Mechanism.** `QueryBatch.BuildQuery` (`QueryBatch.cs:504`) projects every part into one nested
+`ValueTuple`, so a batch is a single statement. Two parts that read one entity with `First()` therefore
+stand as two limited derived tables side by side in one `FROM` — `element.Tables.Count > 1`, exactly
+`D-2`'s `hasSiblingSource` branch, and a shape `VisitSqlJoinedTable` never saw. No eager loading is
+involved: the batch root is FROM-less, which is why the test already excluded `AllNativeAccess`.
+
+**Not narrowed, declared.** For this shape the escalated `TOP` is demonstrably harmless — `TOP 1` beside
+`TOP 1` in a FROM-less root is a one-row cross product, and the master-green leg above shows the asserted
+values coming back. The validator still cannot act on that: it reads a `FROM` clause, not cardinalities,
+and the same shape with an inner `ORDER BY` or a `TOP n` changes *which* rows survive. Narrowing the rule
+to "harmless pairs" means re-deriving #5895's defect from inside the validator, so the refusal stands and
+the test declares it with `[ThrowsForProvider]`, beside the sibling `StrictValueReadsReadAsThePartAlone`
+that already declared the join form. `QueryBatch`'s own XML doc (`QueryBatch.cs:218`, `:282`) already names
+`LinqToDBException` for "the provider cannot translate the parts as one statement", so no published
+contract moved. The capability loss — a Sybase batch with two or more entity parts — is carried by
+[#6757](https://github.com/linq2db/linq2db/issues/6757) (Task, Backlog), which proposes running the refused
+parts as round-trips of their own and records both fix candidates with their costs.
+
+Local verification stopped half-way on purpose: `SQLite.MS` is 5/5 on the fixture; the Sybase half was left
+to CI because the Docker daemon on this machine would not start, and that was said rather than papered over.
+
+## Review round 3 (2026-12-23, igor-tkachev, agentic and self-declared non-authoritative)
+
+Two nits, both accepted:
+
+- **NIT001 — a comment named the wrong flag.** `JoinTests.cs:1872` read `IsDerivedTableTakeSupported is
+  cleared`; the rule this branch adds keys off `IsJoinDerivedTableWithTakeInvalid`, which is *set*.
+  Corrected.
+- **NIT002 — nine of the forty Access exclusions are idle.** Round 2 left the `narrowedWithoutReason`
+  warnings on the bare `[DataSources(TestProvName.AllNativeAccess)]` lines alone; a later round filled all
+  forty sites with one scripted reason line ("the keyed strategy builds the parent keys as a FROM-less
+  `SELECT … UNION ALL`, which native Access rejects"). Measured against the ACE run taken with the
+  exclusions lifted, that reason holds for 31 members and is idle for 9 — the `Fallback` / `EmptyMaster` /
+  `NestedTwoLevel` / orphan-FK cases, where the keyed strategy never writes the key table at all. Exclusion
+  *and* reason line removed on those nine by script (`drop-idle-access-exclusion.ps1`: bottom-up, BOM and
+  CRLF preserved explicitly, throwing rather than guessing on an unrecognised attribute form);
+  `narrowedSets` 40 → 31.
+
+**A reason line is a claim about a gate, and a gate nobody measured may not be doing anything.** The nine
+idle exclusions are the cost of round 2's decision to annotate rather than measure — the annotation made
+the sweep green while leaving nine tests excluded from a provider they pass on. The order that works is
+measure, then annotate what the measurement says.
+
+That measurement has a stated limit: it covers **ACE through ODBC only** — the Jet ODBC driver is absent
+locally (`IM002`) — while `AllNativeAccess` also covers MDB and both OLE DB variants. The four Access legs
+of the next round were named as the confirmation, with the rule that a red leg gets its exclusion back
+carrying the reason that actually applies. They came back green.
+
+Commits `d13060a45c` (the batch refusal) and `fa002a1a84` (both nits). The round on `fa002a1a84` — Azure
+[27604](https://dev.azure.com/linq2db/linq2db/_build/results?buildId=27604), GHA `build`
+[51395790496](https://github.com/linq2db/linq2db/actions/runs/51395790496), `tests #5900`
+[51396264473](https://github.com/linq2db/linq2db/actions/runs/51396264473) — is green throughout, with
+`tests [all]` reporting *All legs passed*. The PR sits at `MERGEABLE / BLOCKED`, blocked on review alone.
