@@ -21,5 +21,7 @@ Facts that wrong fixes here have missed:
 - **`BuildSequenceResult.Error` inside a projection is a fallback signal, not a failure.** Throw when the fallback would lose information.
 - **A computed expression's `DataType` comes from the mapping schema**, not from its operands.
 - **A join's context carries the first source's mapping schema.** Ask the table's own context instead.
+- **An inlined parameter is written as a bare literal, and its value is not known at build time.** "It may be an integer in SQL" is enough to add a redundant cast, not to type a result.
+- **`DbDataType.WithPrecisionScale` and `WithDataType` keep `DbType`**, and the SQL builder writes `DbType` first. When the type comes from the mapping schema, clear it with `WithDbType(null)`.
 
 Details and more cases: `Grep` `^### ` in [`../docs/architecture.md`](../docs/architecture.md), and *Before coding — situational checklist* in [`../docs/bug-investigation.md`](../docs/bug-investigation.md).
