@@ -236,6 +236,15 @@ public static class NuGetCache
         return tfm.StartsWith("net") && Version.TryParse(tfm.Substring(3), out var v) && v.Major >= 5 && v.Major <= Environment.Version.Major ? 10 + v.Major : 0;
     }
 }
+
+public static class ProbeError
+{
+    public static string Describe(Exception ex)
+    {
+        while (ex.InnerException != null) ex = ex.InnerException;
+        return "RUN FAILED " + ex.GetType().Name + ": " + ex.Message + Environment.NewLine + ex.StackTrace;
+    }
+}
 '@
 [NuGetCache]::Resolve($cache)
 
@@ -279,7 +288,8 @@ try
 			{
 				'^SqlServer\..*\.MS$'                 { 'Microsoft.Data.SqlClient.SNI.runtime', 'Microsoft.Data.SqlClient'; break }
 				'^SqlServer\.'                        { 'runtime.win-x64.runtime.native.System.Data.SqlClient.sni', 'System.Data.SqlClient'; break }
-				'^(MySqlConnector|MariaDB)\.'         { 'MySqlConnector'; break }
+				'^(MySqlConnector\.|MariaDB\.|ClickHouse\.MySql$)' { 'MySqlConnector'; break }
+				'^ClickHouse\.Driver$'                { 'ClickHouse.Driver'; break }
 				'^MySql\.'                            { 'MySql.Data'; break }
 				'^PostgreSQL\.'                       { 'Npgsql'; break }
 				'^Oracle\..*Managed$'                 { 'Oracle.ManagedDataAccess.Core'; break }
@@ -365,10 +375,8 @@ public static class ProbeHost
 catch
 {
 	$exitCode = 1
-	$ex = $_.Exception
-	while ($ex.InnerException) { $ex = $ex.InnerException }
-	"RUN FAILED $($ex.GetType().Name): $($ex.Message)"
-	$ex.StackTrace
+	# In C#: PowerShell can't read any property of FbException, whose SqlState and SQLSTATE differ only in casing.
+	[ProbeError]::Describe($_.Exception)
 }
 finally
 {
