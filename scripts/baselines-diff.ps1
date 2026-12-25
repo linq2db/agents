@@ -88,7 +88,9 @@ Output (stdout, single JSON object): { status, pr, branch, baseRef,
 branchTip, baseTip, baselineRepo, baselineBranchUrl, baselineCompareUrl,
 baselineReview, counts, summary, testGroupSummary[], changePatterns[],
 sizeOutliers[], regressionCandidates[], orphanCheck, orphans[], sql[],
-metrics[], unknown[], testGroups }. When
+metrics[], unknown[], testGroups }.
+`status` is `changed`, `empty` (the branch exists but changes no file against the merge-base:
+nothing to review, same fields as `changed`) or `branch_missing`. When
 status == "branch_missing", only the header fields plus an all-zero
 `counts` are emitted; the rest are omitted.
   `branchTip` — { sha, committed }: the commit of `origin/<branch>` this run
@@ -247,6 +249,7 @@ if ($From) {
         $base = if ($doc.baseTip) { "@ $($doc.baseTip.sha)" } else { '' }
         "# $($doc.branch) $tip vs $($doc.baseRef) $base"
         "# status: $($doc.status)"
+        if ($doc.status -eq 'empty' -and $doc.baselineReview) { "# review: $($doc.baselineRepo)#$($doc.baselineReview.number) $($doc.baselineReview.state) $($doc.baselineReview.url)" }
         if ($doc.status -ne 'changed') { return }
         $c = $doc.counts
         $s = $doc.summary
@@ -1105,8 +1108,10 @@ $summary = [pscustomobject]@{
     branchWriteWindow = [pscustomobject]@{ first = $branchWindow.oldest; last = $branchWindow.newest }
 }
 
+$resultStatus = if ($entries.Count -eq 0) { 'empty' } else { 'changed' }
+
 Write-JsonOutput ([pscustomobject]@{
-    status = 'changed'
+    status = $resultStatus
     pr = $pr
     branch = $branch
     baseRef = $baseRef
@@ -1133,7 +1138,7 @@ Write-JsonOutput ([pscustomobject]@{
     unknown = @($unknown)
     testGroups = [pscustomobject]$testGroups
 }) -OutFile $outFile -Summary ([ordered]@{
-    status            = 'changed'
+    status            = $resultStatus
     branchTip         = $branchTipSha
     counts            = [pscustomobject]$counts
     testGroups        = $testGroups.Keys.Count
