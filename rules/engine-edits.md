@@ -17,8 +17,14 @@ Facts that wrong fixes here have missed:
 - **Async DML builds the sync expression.** Matching the sync `Update` / `Insert` / `Delete` method infos already covers the async overloads.
 - **`SqlExpressionConvertVisitor` runs twice**, the second time per select clause with no enclosing statement. It visits children first, so a provider hook sees operands already lowered.
 - **The query-cache key is taken before any builder runs.** A captured value that a builder evaluates needs `MarkAsValue` or `[SqlQueryDependent]`, or the next execution reuses the old value.
+- **Letting a command be cached also removes its render per execution.** That render turned `= @p` into `IS NULL` for a parameter bound as NULL. Run each affected query once with a value and once with NULL, and include a non-nullable CLR type that binds NULL: an enum member with `[MapValue(null)]`, or a `ValueConverter` that returns null.
 - **`BuildSequenceResult.Error` inside a projection is a fallback signal, not a failure.** Throw when the fallback would lose information.
 - **A computed expression's `DataType` comes from the mapping schema**, not from its operands.
 - **A join's context carries the first source's mapping schema.** Ask the table's own context instead.
+- **An inlined parameter is written as a bare literal, and its value is not known at build time.** "It may be an integer in SQL" is enough to add a redundant cast, not to type a result.
+- **`DbDataType.WithPrecisionScale` and `WithDataType` keep `DbType`**, and the SQL builder writes `DbType` first. When the type comes from the mapping schema, clear it with `WithDbType(null)`.
+- **`Select.IsDistinct` is not only `Distinct()`.** `DistinctByBuilder` sets it together with `DistinctOn`, and `SetOperationBuilder` sets it for an emulated `Except` / `Intersect`. List the writers before keying on it.
+- **Unwrapping a column down to a `SqlField` does not prove a plain column.** A column read through a correlated `FirstOrDefault()` ends in one too.
+- **A context that answers `BuildPurpose.Traverse` with its own path stops every walk that steps only through `PassThroughContext`**, such as `IsReferenceTo`.
 
 Details and more cases: `Grep` `^### ` in [`../docs/architecture.md`](../docs/architecture.md), and *Before coding — situational checklist* in [`../docs/bug-investigation.md`](../docs/bug-investigation.md).

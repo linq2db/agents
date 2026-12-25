@@ -40,7 +40,8 @@ Input (stdin, JSON)
       "PRRT_kwDOAB09RM58JUqw"                         //   bare strings OR { "threadId": "...", "label": "MIN001" }
     ],
     "checkboxFlips": [                                 // optional — tick a body finding's checkbox
-      { "reviewId": 4138820911, "findingId": "MIN007", "mark": "x" }   // mark: "x" (fixed) or "~" (partial)
+      { "reviewId": 4138820911, "findingId": "MIN007", "mark": "x" },  // mark: "x" (fixed) or "~" (partial)
+      { "reviewId": 4138820911, "item": "Merge order.", "mark": "x" }  // an unnumbered item: the start of its text
     ],
     "reviewBodyEdits": [                               // optional — PUT prior review body
       { "reviewId": 4138820911, "newBody": "<full replacement body>" }
@@ -52,6 +53,9 @@ checkboxFlips fetch the review body and replace `- [ ] **<findingId>**` (initial
 review) or `- [ ] <findingId>` (verification body), which must occur exactly once
 at a line start (leading whitespace allowed, so a nested item flips too), so the caller never rebuilds a full body; flips on one
 review go out as one PUT. A flip whose box already carries the mark is skipped.
+`item` instead of `findingId` ticks an unnumbered item: the literal start of its text after `- [ ] `, without the bold
+markers around it, up to the end of a word, and also found exactly once. (#6677: ticking four such items took a full
+`newBody`.)
 A review may appear in checkboxFlips or reviewBodyEdits, not both.
 
 A transient GitHub error (a 5xx, gh's "unexpected end of JSON input" for an
@@ -146,12 +150,16 @@ if ($m.checkboxFlips) {
     foreach ($entry in @($m.checkboxFlips)) {
         $obj = if ($entry -is [hashtable]) { [pscustomobject]$entry } else { $entry }
         if (-not (Test-IsInteger $obj.reviewId)) { Exit-WithError "checkboxFlips: reviewId (integer) required" }
-        if (-not ([string]$obj.findingId -match '^(BLK|MAJ|MIN|SUG|NIT)\d{3}$')) { Exit-WithError "checkboxFlips[$($obj.reviewId)]: findingId like MIN007 required" }
-        if ([string]$obj.mark -notin @('x', '~')) { Exit-WithError "checkboxFlips[$($obj.findingId)]: mark must be 'x' or '~'" }
+        $item = ([string]$obj.item).Trim()
+        if ([bool]$obj.findingId -eq [bool]$item) { Exit-WithError "checkboxFlips[$($obj.reviewId)]: exactly one of findingId / item required" }
+        if ($item -match '[\r\n]') { Exit-WithError "checkboxFlips[$($obj.reviewId)]: item must be a single line" }
+        if (-not $item -and -not ([string]$obj.findingId -match '^(BLK|MAJ|MIN|SUG|NIT)\d{3}$')) { Exit-WithError "checkboxFlips[$($obj.reviewId)]: findingId like MIN007 required; for an unnumbered item pass item" }
+        $label = if ($item) { $item } else { [string]$obj.findingId }
+        if ([string]$obj.mark -notin @('x', '~')) { Exit-WithError "checkboxFlips[$label]: mark must be 'x' or '~'" }
         $rid = [long]$obj.reviewId
         if (@($reviewBodyEditJobs | Where-Object { $_.reviewId -eq $rid }).Count -gt 0) { Exit-WithError "review $rid is in both checkboxFlips and reviewBodyEdits" }
         if (-not $byReview.Contains($rid)) { $byReview[$rid] = @() }
-        $byReview[$rid] += [pscustomobject]@{ findingId = [string]$obj.findingId; mark = [string]$obj.mark }
+        $byReview[$rid] += [pscustomobject]@{ label = $label; isItem = [bool]$item; mark = [string]$obj.mark }
     }
     foreach ($rid in $byReview.Keys) { $checkboxFlipJobs += [pscustomobject]@{ reviewId = $rid; flips = @($byReview[$rid]) } }
 }
@@ -285,20 +293,22 @@ if ($checkboxFlipJobs.Count -gt 0) {
             foreach ($flip in $job.flips) {
                 # Initial reviews write `- [ ] **MIN007** — …`; verification bodies list `- [ ] MIN007 — …`. Either can be
                 # nested under a review note (`  - [ ] **MAJ001** — …`, #5913), so leading whitespace is kept.
-                $id      = [regex]::Escape($flip.findingId)
-                $done    = '(?m)^[ \t]*- \[' + [regex]::Escape($flip.mark) + '\] (\*\*)?' + $id + '(\*\*)?(?=\s|$)'
-                $anchor  = '(?m)^(?<indent>[ \t]*)- \[ \] (?<id>(\*\*)?' + $id + '(\*\*)?)(?=\s|$)'
+                $id      = [regex]::Escape($flip.label)
+                # An unnumbered item is matched by the start of its text, so punctuation may follow; a finding ID may not be a prefix.
+                $end     = if ($flip.isItem) { '(?!\w)' } else { '(?=\s|$)' }
+                $done    = '(?m)^[ \t]*- \[' + [regex]::Escape($flip.mark) + '\] (\*\*)?' + $id + '(\*\*)?' + $end
+                $anchor  = '(?m)^(?<indent>[ \t]*)- \[ \] (?<id>(\*\*)?' + $id + '(\*\*)?)' + $end
                 $count = ([regex]::Matches($body, $anchor)).Count
 
                 # The open box decides; the done form only explains a missing one. A ticked review note that starts
                 # with the same id (`- [x] MIN001 was measured …`) must not hide an open `- [ ] MIN001 —` (#6444).
-                if ($count -eq 0 -and [regex]::IsMatch($body, $done)) { $skipped += $flip.findingId; continue }
+                if ($count -eq 0 -and [regex]::IsMatch($body, $done)) { $skipped += $flip.label; continue }
                 if ($count -ne 1) {
-                    return [pscustomobject]@{ reviewId = $rid; ok = $false; error = "'- [ ] $($flip.findingId)' (bold or plain) occurs $count times; expected exactly once" }
+                    return [pscustomobject]@{ reviewId = $rid; ok = $false; error = "'- [ ] $($flip.label)' (bold or plain) occurs $count times; expected exactly once" }
                 }
                 $mark  = $flip.mark
                 $body  = [regex]::Replace($body, $anchor, { param($m) $m.Groups['indent'].Value + "- [$mark] " + $m.Groups['id'].Value })
-                $flipped += $flip.findingId
+                $flipped += $flip.label
             }
 
             if ($flipped.Count -eq 0) {
