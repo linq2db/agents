@@ -14,6 +14,8 @@ asks the user to resolve before ticking checklist item 3:
   3. Closed items that contribute nothing to the release — PRs closed
      unmerged, issues closed as not_planned / duplicate. Flagged for
      removal from the milestone.
+  4. Closed items left on the open milestones that never ship (Backlog,
+     In-progress, <major>.x), which hold open items only.
 
 Read-only — never closes, merges, or edits anything. The orchestrator
 surfaces results and asks the user to act.
@@ -26,7 +28,8 @@ Action:
               Output:  {
                 ok, milestone: { title, number, open_issues, closed_issues, html_url },
                 openIssues[], openPRs[], mergedPRs[], staleBaselinesPRs[], noContribution[],
-                counts: { openIssues, openPRs, mergedPRs, staleBaselines, noContribution }
+                strayClosed[],
+                counts: { openIssues, openPRs, mergedPRs, staleBaselines, noContribution, strayClosed }
               }
 
 Conventions: `.claude/docs/script-authoring.md`.
@@ -132,6 +135,34 @@ function Get-NoContributionItems {
     return $rows.ToArray()
 }
 
+# Closed items on the open milestones that aren't a release (title is not
+# x.y.z: Backlog, In-progress, 6.x). The fixing PR may be linked only from a
+# comment, so the target milestone is left to the caller.
+function Get-StrayClosedItems {
+    param([string]$Repo)
+    $r = Invoke-GhJson -ArgumentList @(
+        'api', "repos/$Repo/milestones?state=open&per_page=100", '--paginate'
+    )
+    if (-not $r.ok) { Exit-WithError "milestone lookup failed: $($r.error)" }
+    $rows = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($m in @($r.data)) {
+        if ($m.title -match '^\d+\.\d+\.\d+' -or $m.closed_issues -eq 0) { continue }
+        foreach ($it in @(Get-MilestoneItems -Repo $Repo -MilestoneNumber $m.number -State 'closed')) {
+            if (-not $it) { continue }
+            $rows.Add([ordered]@{
+                number    = $it.number
+                kind      = if ($it.pull_request) { 'pr' } else { 'issue' }
+                reason    = if (-not $it.pull_request) { $it.state_reason } elseif ($it.pull_request.merged_at) { 'merged' } else { 'closed unmerged' }
+                milestone = $m.title
+                title     = $it.title
+                html_url  = $it.html_url
+                closed_at = $it.closed_at
+            }) | Out-Null
+        }
+    }
+    return $rows.ToArray()
+}
+
 # -- baselines stale-PR detection --------------------------------------------
 
 # Linq2db.baselines auto-generates one PR per source-repo PR. Head ref
@@ -214,6 +245,8 @@ function Do-Audit {
     $baselinesPRs = Get-OpenBaselinesPRs -Repo $BaselinesRepo
     $stale = Find-StaleBaselinesPRs -BaselinesPRs $baselinesPRs -MergedSourcePRNumbers $mergedNumbers
 
+    $strayClosed = Get-StrayClosedItems -Repo $Repo
+
     Write-JsonOutput @{
         ok        = $true
         action    = 'audit'
@@ -230,12 +263,14 @@ function Do-Audit {
         mergedPRs           = $merged
         staleBaselinesPRs   = $stale
         noContribution      = $noContribution
+        strayClosed         = @($strayClosed)
         counts              = @{
             openIssues     = $openIssues.Count
             openPRs        = $openPRs.Count
             mergedPRs      = @($merged).Count
             staleBaselines = @($stale).Count
             noContribution = @($noContribution).Count
+            strayClosed    = @($strayClosed).Count
         }
     }
 }

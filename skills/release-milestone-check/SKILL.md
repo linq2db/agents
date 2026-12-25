@@ -13,6 +13,7 @@ description: Release-prep task 3 — confirm the release milestone has no open i
 2. **Open baselines PRs on `linq2db.baselines`** for source PRs that already merged to milestone. The baselines repo auto-generates a PR per source PR; when the source PR merges, the baselines PR isn't auto-merged — it needs deliberate action.
 3. **Milestone-consistency drift** — merged milestone PRs whose closed issues are on a different (or no) milestone. Skews this audit and the release-notes coverage check. Surfaced + offered for `assign` (step 4b).
 4. **Closed items that ship nothing** — PRs closed unmerged, issues closed as `not_planned` / `duplicate`. They contribute nothing to the release, so they are flagged for removal from the milestone (step 4a).
+5. **Closed items on milestones that never ship** — `Backlog`, `In-progress`, `<major>.x` hold open items only (step 4a2).
 
 **Isn't:**
 
@@ -45,7 +46,7 @@ The script:
 - For each merged PR, checks `linq2db.baselines` for an open PR whose head ref is `baselines/pr_<n>` (or `baselines/pull_<n>`) — those are the auto-generated baselines PRs that linger after their source merges.
 - Excludes the release-prep PR itself (the prep PR is on the milestone but is the very thing we're auditing; don't count it as "blocking").
 
-Output: structured JSON with `openIssues[]`, `openPRs[]`, `mergedPRs[]`, `staleBaselinesPRs[]`, `noContribution[]`.
+Output: structured JSON with `openIssues[]`, `openPRs[]`, `mergedPRs[]`, `staleBaselinesPRs[]`, `noContribution[]`, `strayClosed[]`.
 
 ### 2. Render results
 
@@ -89,6 +90,16 @@ User can pick `merge <n>` or `close <n>`. User runs the action themselves:
 
 List `noContribution[]` (number, kind, reason, title) and propose removing each from the milestone — they skew the milestone's counts and the release-notes coverage check (6.5.1: closed-unmerged #6015). Milestone removal is visible metadata: propose, and act only on the user's confirmation (`gh issue edit <n> --repo linq2db/linq2db --remove-milestone`; works for PRs too), or let the user do it.
 
+### 4a2. Clear closed items from the milestones that never ship
+
+`strayClosed[]` lists what is closed on `Backlog`, `In-progress` and `<major>.x`. Step 4b can't see an issue that no PR formally closes. Decide each target:
+
+- **Fixed by a merged PR** (the issue's closing event or linked PR) → that PR's milestone, even when it is already released.
+- **Closed by hand** → find the fixing PR from the closing comment, and confirm in its diff that it covers the issue. (#6731: closed with a comment naming #6642, left on `Backlog`.)
+- **Duplicate, not planned, closed unmerged** → no milestone.
+
+Propose the list with its targets; act only on the user's confirmation. Set one with `gh api -X PATCH repos/linq2db/linq2db/issues/<n> -F milestone=<milestone-number>` (`-F milestone=null` clears it).
+
 ### 4b. Milestone consistency (PR ↔ closed issues)
 
 For each merged milestone PR (the `mergedPRs[]` from step 1), check that the issues it closes share its milestone:
@@ -111,7 +122,7 @@ PRs merged by the user without the agent have no release-notes draft. Those are 
 
 ### 5. Tick the checklist
 
-If after user actions the open-items, stale-baselines and no-contribution lists are all empty:
+If after user actions the open-items, stale-baselines, no-contribution and stray-closed lists are all empty:
 
 ```
 pwsh -NoProfile -File .claude/scripts/release-state.ps1 -Action update -Version <ver> -TaskId 3 -Status done -Annotation "<N items resolved>"
