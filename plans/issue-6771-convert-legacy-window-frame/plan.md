@@ -15,6 +15,8 @@ Two sets of chains with a frame are not converted (measured by calling the conve
 
 Related symptom, same cause (measured on SQLite): without a frame the old pipeline renders the first set, but marks the column as an aggregate, and the query loses its own `ORDER BY`: `table.OrderBy(r => r.Id).Select(r => Sql.Ext.Max(r.DN).Over().PartitionBy(r.B).ToValue())` has no `ORDER BY` on master and returns rows in another order. `Sql.Ext.Max` over `int` keeps it. With paging the result is wrong: `OrderByDescending(r => r.Id).Select(r => Sql.Ext.Max(r.S).Over().OrderBy(r.Id).ToValue()).Take(2)` returns `s1,s2` on master and `s3,s2` after the conversion. A comparison with a parameter also ignores the column's `ValueConverter` and finds nothing.
 
+A-3 adds three more regressions of [#5468](https://github.com/linq2db/linq2db/pull/5468) in the same converter (measured with the NuGet packages: 6.3.0 works, 6.4.0 to 6.6.0 fail). `Sql.Ext.NTile` is generic over its argument, the converter passes it to `Sql.Window.NTile(int, …)`, so any other type throws `ArgumentException`. `Sql.Ext.Lag` / `Lead` over `object` with a default of another type throws, because the two arguments no longer bind to one `T`. A value function over `(object)r.Int` reads NULL back as 0, because the converted call is typed by the non-nullable column.
+
 ## P2 Success criteria
 
 - SC-1 `Sum` / `Min` / `Max` over types without a `Sql.Window` overload of their own (for `Sum`: `byte`, `sbyte`, `short` and the unsigned numbers) return the right values for ROWS frames: both-boundary form, short form, value offsets before and after, an empty frame over a non-nullable type, with and without PARTITION BY.  → TO-1
@@ -27,6 +29,10 @@ Related symptom, same cause (measured on SQLite): without a frame the old pipeli
 - SC-9 A chain that this change converts still works inside `Concat` / `Union`, as on the old pipeline (A-2).  → TO-9
 - SC-10 KEEP over a type without an overload returns the right values where the provider has KEEP, and is refused elsewhere (A-2).  → TO-10
 - SC-11 A refusal or an untranslatable argument under a widened `Sum` / `Average` reaches the user, and nothing renders as `!!!` or as an empty column (A-2, round 4).  → TO-1, TO-10, TO-11
+- SC-12 `Sql.Ext.NTile` over an argument of any type (`long`, `short`, nullable, `string`, `object`; constant, variable, column) returns the right buckets, as in 6.3.0, and the argument reaches the server without a CAST and without losing digits (A-3).  → TO-12
+- SC-13 `Sql.Ext.Lag` / `Lead` over `object` with a number of another type as the default return the value and the default unchanged, on every provider with a LAG default; `Sql.Window.Lag` / `Lead` keep their behaviour (A-3).  → TO-14
+- SC-14 A value function over `object` returns NULL where the window has no row (A-3).  → TO-13
+- SC-15 A variable under `Sql.NoConvert` does not make a query of its own for each value (A-3).  → TO-15
 
 ## P3 Constraints & anti-goals (M/L)
 
@@ -47,6 +53,10 @@ Related symptom, same cause (measured on SQLite): without a frame the old pipeli
 - U-4 Can `Filter`, `ArrayAggregate` (PostgreSQL), ranking functions, `Lead` / `Lag` or KEEP carry a frame? — resolved-by scout (read `AnalyticFunctions.cs:145-224`): no, `IAnalyticFunctionWithoutWindow.Over()` returns `IOverMayHavePartitionAndOrder` and KEEP's `Over()` returns `IOverMayHavePartition`; neither has `Rows` / `Range`.
 - U-5 Does a comparison over the converted value keep its meaning? — resolved-by probe (measured): `Sql.Ext.Max(r.D).Over().ToValue() == r.D` returns True,False,False before and after; SQL loses a redundant `CASE`.
 - U-6 (superseded by A-1) Is a user-defined function flagged `IsAggregate` safe as an argument (no implicit grouping)? — resolved-by probe (measured): the argument is rebuilt with `SqlFlags.IsPure` only; `MyAgg` with `IsAggregate = true` renders `MAX([r].[S]) OVER (… ROWS …)` and three rows come back.
+- U-11 What did 6.3.0 send for `NTile` over a `long` or `short`? — resolved-by probe (measured, NuGet 6.3.0, PostgreSQL dialect): `NTILE(3)`, `NTILE(:l)` with an `Int64` parameter, `NTILE(r_1."L")`. PostgreSQL has no `ntile(bigint)`, so a `long` variable was refused by the server in 6.3.0 as well; ClickHouse refuses every signed `NTILE(toInt64(3))`.
+- U-12 Why does `Sql.NoConvert((int)longVariable)` throw or recompile? — resolved-by reading and probe (measured): `ConvertExtension` marks every argument that was not translated as such as a value of the cache key. `NoConvert` translates its argument without the conversion, so the argument was evaluated on the client: `InvalidCastException` for a boxed `long`, a cache miss for each value otherwise.
+- U-13 What did 6.3.0 return for a default of another type? — resolved-by probe (measured, NuGet 6.3.0, SQLite): `Lag` over `int` with 4294967298 or 1.5 gives the default as it is; `Lead` with 1.5 gives 1, `Lead` with `"none"` gives 0, `Lag` over `decimal` 1.5 with a default 0 gives 1, `Lag` over text with a default 7 gives 0 for the texts: the reader takes the type of the first row. A default in an `object` variable that does not fit the column throws. On the branch `"none"` over `int` is an error on all nine servers measured: a conversion error of the server, or `LinqToDBConvertException` on SQLite and MySQL. ClickHouse got `NTILE(toInt64(3))` for `NTile(3L)`, as on this branch.
+- U-14 Can `Sql.NoConvert` widen the value of `Lag`, as it does for `Sum`? — resolved-by probe (measured, ten servers): no. The bare column still describes the default and the result: 4294967298 comes back as 2, 1.5 as 1. With a cast in SQL both are right everywhere. The same probe has a `double`, a `uint` and a `ulong` default over `int`: right on all of them, except that `ulong` meets the `Decimal(18, 10)` overflow of D-4 on SQL Server, DB2 and Firebird, with 2000000000 in the column.
 
 ## P5 Decisions (M/L; rejected alternatives mandatory at L)
 
@@ -64,6 +74,20 @@ Related symptom, same cause (measured on SQLite): without a frame the old pipeli
 - **why this:** the documented extension point covers the case. Measured on SQLite: a translator that builds the function with `factory.Function(…, frameClause: …)` renders `MAX([r].[V]) OVER (ORDER BY [r].[Id] ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)` and returns 5,5,9 for 5,3,9.
 - **failure mode of the choice:** a user-defined function with a frame worked in 6.3.0 and has to be rewritten.
 
+### D-3 — How NTile over any type reaches the new pipeline (A-3)
+
+- **chosen:** the converter calls public `Sql.Window.NTile(int, …)` with the argument and the result under `Sql.NoConvert`, as D-1 does for `Sum`. SQL gets the argument as it is.
+- **rejected:** an internal generic `NTile<T, TResult>` registered in the translator — the first form, uncommitted; the same pattern the user rejected in A-2. A plain conversion to `int` — a CAST in SQL that 6.3.0 did not have, and 4294967298 becomes 2. A checked conversion of client values only — PostgreSQL and ClickHouse would accept a `long` variable, which 6.3.0 did not give either, at the price of a second rule for one function.
+- **why this:** the SQL equals 6.3.0's up to `OVER (`.
+- **failure mode of the choice:** a server that takes only its own integer type refuses the rest, as in 6.3.0 (U-11).
+
+### D-4 — A default of another type in Lag / Lead (A-3)
+
+- **chosen:** the converter gives the value and the default the first type that holds both: the value's, the default's, `long`, `decimal`, `double`. The value is cast in SQL when it is widened. Other pairs go to `Sql.Window` as `object`.
+- **rejected:** a rule in the translator that stops writing the default in the terms of the value's column — implemented first and measured: `Sql.Window.Lag((object)r.Decimal, 1, (object)0)` returned 1 for 1.5 on SQLite, and an `object` column with a `ValueConverter` lost its converter (critic round 6, O-22). `Sql.NoConvert` in place of the cast — silent 2 for 4294967298 (U-14).
+- **why this:** every such chain throws on master, so the cast changes no working query, and the public `Lag` / `Lead` keep their behaviour.
+- **failure mode of the choice:** `int` with a `decimal` default casts to linq2db's default `Decimal(18, 10)` on SQL Server, DB2 and Firebird; values from 100 million fail there with the server's overflow error. The same cast is used for `ulong` with a signed number, in either order. A 64 bit integer with a `double` or `float` on the other side is read as `double` and loses digits beyond 2^53. A `float` column with a 32 or 64 bit integer default is read as `double` too, which is exact.
+
 ## P6 Edit-points
 
 - E-1 `Source/LinqToDB/Internal/DataProvider/Translation/LegacyMemberConverterBase.cs:TryConvertAnalyticFunction` — return the error for a user-defined function under a framed `Over()`; return the error for a framed chain that has no `Sql.Window` overload.
@@ -75,6 +99,10 @@ Related symptom, same cause (measured on SQLite): without a frame the old pipeli
 - E-7 `Tests/Linq/Linq/IntervalTranslationTests.ClickHouse.cs:ExtensionAnalyticFunctionOverASecondPrecisionColumnIsCoerced` — add a user-defined function without a frame, because `Sql.Ext.Max` no longer reaches the path the test is about.
 - E-8 `Source/LinqToDB/Sql/Sql.ExpressionAttribute.cs:PrepareArguments`, `Source/LinqToDB/Sql/Sql.ExtensionAttribute.cs`, `Source/LinqToDB/Sql/Sql.cs:NoConvertBuilder` — carry the translation error of an argument out (A-2, round 4).
 - E-9 `Tests/Linq/Linq/SqlExtensionsTests.cs` — TO-11.
+- E-2 (A-3) also `BuildNTile`, `BuildLag`, `BuildLead`; `LegacyMemberConverterBase.cs:TryConvertAnalyticFunction` (E-1) lifts an unboxed value type to nullable when the function returns `object`.
+- E-12 `Source/LinqToDB/Internal/Extensions/ReflectionExtensions.cs:IsWidenedTo` — the implicit numeric conversions of C#, from the table `CanConvertTo` already has, without `char` (text in a database) and without `float` for 32 and 64 bit integers (A-3).
+- E-10 `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuildVisitor.cs:ConvertExtension` — no cache-key registration for a `Sql.NoConvert` call (A-3).
+- E-11 `Tests/Linq/Linq/CachingTests.cs` — TO-15 (A-3).
 
 ## P7 Impact map (M/L)
 
@@ -91,6 +119,11 @@ Related symptom, same cause (measured on SQLite): without a frame the old pipeli
 - `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuildVisitor.cs:1440` — the only caller of `ExpressionAttribute.GetExpression`: a server-side-only member passes the error on, any other one still falls back to the client — covered by E-8 (A-2)
 - `Source/LinqToDB/Sql/Sql.TableExpressionAttribute.cs:71`, `Source/LinqToDB/Sql/Sql.TableFunctionAttribute.cs:72` — the other callers of `PrepareArguments`; an untranslatable argument behaves as on 6.6.0 (measured, both attributes) — out-of-scope (A-2)
 - `linq2db.baselines` — no baseline of SQLite.MS, SQL Server 2022, PostgreSQL 16 or Oracle 23 holds `!!!`, so no test there relies on the lost error (searched on master) — covered by E-8 (A-2)
+- `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuildVisitor.cs:2762` — `IsPassThroughCall` is true for `Sql.NoConvert` and for its private helper `ConvertRemover`, the only holder of `REMOVE_CONVERT` (`Source/LinqToDB/Sql/Sql.cs:198`); both are server-side only and translate their single argument whole, so no client value stays unregistered; the second was never registered on master either (critic round 6, O-26) — covered by E-10 (A-3)
+- `Source/LinqToDB/Internal/Linq/Builder/MethodChainBuilder.cs:150`, `Source/LinqToDB/Internal/Linq/Builder/TableBuilder.TableContext.cs:180` — the other callers of `RegisterExtensionAccessors`, for query-level and table extensions; `NoConvert` cannot be either — out-of-scope (A-3)
+- `Source/LinqToDB/PublicAPI/PublicAPI.Shipped.txt:14939` — `WindowFunctionHelpers.BuildNTile` is shipped; its signature stays, the new one is an internal overload — covered by E-2 (A-3)
+- `Source/LinqToDB/Internal/SqlQuery/QueryHelper.cs:636` — `GetColumnDescriptor` reads through LAG / LEAD to the value's column, for the default and for the result; a cast between them ends that, which D-4 relies on — covered by E-2 (A-3)
+- `Source/LinqToDB/Internal/Extensions/ReflectionExtensions.cs` — `CanConvertTo` also accepts `op_Explicit` (`decimal` → `int`), so it cannot say what widens; its callers do not change — covered by E-12 (A-3)
 
 ## P8 Test obligations (M/L)
 
@@ -104,6 +137,13 @@ Related symptom, same cause (measured on SQLite): without a frame the old pipeli
 - TO-9 `LegacyAnalytic_TypeWithoutOverloadInSetOperation`: `Max` over a date and `Sum` over `byte` concatenated with plain columns — providers: all with window functions — proof: characterization on master, red with `UseWindow` in place of the inline window
 - TO-10 `LegacyAnalytic_KeepOverTypeWithoutOverload` (KEEP LAST over a date) and `LegacyAnalytic_KeepOverNarrowNumber` (KEEP FIRST over `uint`, the only aggregate in the query) — providers: Oracle returns values, the rest refuse as `KeepFirstBasic` does — proof: characterization on Oracle; the second is red without E-8
 - TO-11 `SqlExtensionsTests.UntranslatableArgumentIsReported`: a `[Sql.Function]` with `ArgIndices` and `Sql.NoConvert`, with and without a conversion, over a client-only method — providers: all — proof: red→green
+- TO-12 `NTileArgumentOfAnyType` (eleven shapes, one of them beyond `int`, no CAST in SQL) — providers: SQLite and DuckDB, which take any integer or text; `LegacyAnalytic_NTileOverLongAndShort` (constants) — providers: all with window functions; ClickHouse and Firebird 3 refuse — proof: red→green
+  - separates: 4294967298 buckets give 1,2,3 and 2 buckets give 1,1,2, so a truncated argument is seen
+- TO-13 `ValueFunctionsOverObject`: `Lag`, `Lead`, `FirstValue`, `LastValue`, `NthValue`, `Max`, `Sum` over `(object)` with an empty window for the first or last row — providers: SQLite and DuckDB; the change is in the converter and in how the result is read — proof: red→green
+- TO-14 `LegacyAnalytic_LagLeadDefaultOfAnotherNumberType`: 4294967298 and 1.5 over `int`, 0 over `decimal`, `Lag` and `Lead` — providers: all with window functions; SQL Server 2008, MariaDB and YDB refuse a LAG or its default — proof: red→green
+  - separates: 4294967298 truncated is 2, 1.5 truncated is 1; the `decimal` values have a fraction
+  - `LagLeadDefaultNeedsAWiderType`: 16777217 with a `float` default, `uint` and `ulong` defaults over `int`, an `int` default over `long`, `char` with a number — providers: SQLite and DuckDB, the rule is in the converter — proof: red→green
+- TO-15 `NoConvertArgumentOfOtherValue`: NULL, 1, 3 and NULL again in a `short?` under `Sql.NoConvert`, compared with a nullable column that holds NULLs — providers: all; `LegacyNTileArgumentOfOtherValue`: three `long` bucket counts through the converter — providers: SQLite and DuckDB, see U-11. Both with parameters and inlined, right rows and one cache miss — proof: red→green
 
 ## P9 Verification gates
 
@@ -117,15 +157,21 @@ Related symptom, same cause (measured on SQLite): without a frame the old pipeli
   - TO-9: `LegacyAnalytic_TypeWithoutOverloadInSetOperation`
   - TO-10: `LegacyAnalytic_KeepOverTypeWithoutOverload`, `LegacyAnalytic_KeepOverNarrowNumber`; mutation: E-8 reverted — the second goes red on SQLite and SQL Server 2022
   - TO-11: `UntranslatableArgumentIsReported`; mutation: E-8 reverted — red on SQLite and SQL Server 2022
+  - A-3, on SQLite, DuckDB, SQL Server 2022, PostgreSQL 16, MySQL 8, MariaDB 11, Firebird 5, ClickHouse (three drivers), Oracle 23, DB2, Informix, YDB and Access LibRed (Accdb and Mdb), direct and LinqService, 199 cases with `CreateDatabase`, and the all-provider tests in the SQL Server 2008 dialect on a 2022 server, 10 cases:
+    - TO-12: `NTileArgumentOfAnyType`, `LegacyAnalytic_NTileOverLongAndShort`; mutation: E-10 reverted — both red on DuckDB
+    - TO-13: `ValueFunctionsOverObject`; mutation: no lift to nullable — red
+    - TO-14: `LegacyAnalytic_LagLeadDefaultOfAnotherNumberType`, `LagLeadDefaultNeedsAWiderType`; mutations: `Sql.NoConvert` in place of the cast — both red; no `long` / `decimal` / `double` in the list, `char` admitted, `float` admitted for `int` — the second red each time
+    - TO-15: `NoConvertArgumentOfOtherValue`, `LegacyNTileArgumentOfOtherValue`; mutation: E-10 reverted — both red
+    - TO-7 again: `AnalyticTests`, `WindowFunctionsTests`, `SqlExtensionsTests`, `CachingTests` on SQLite, DuckDB, SQL Server 2022, PostgreSQL 16, Oracle 23 and ClickHouse: 4631 cases, 0 failures. The whole `Tests.Linq` suite on SQLite.MS ran on the form before D-4: 16062 cases in four processes, 8 failures, the same as after A-2 and passing on a filled database
   - `test-diff-sweep.ps1` on the tree committed as `dbb1c5e26`, over #6623's head: 0 `chains`, 1 `nestedChains`, 1 `localModels` (both from master), 8 `throwsGates`; the full list is in the conventions line of A-2 in P11
-- G-02: pass — the SQL of 8326 baseline files of the G-01 runs against baselines master `4de41bbd8a3`: 8143 equal, 179 new (tests of this branch, of #6623 and one of master), 4 changed: the test of E-7 on three ClickHouse drivers, and `ParameterTestsNullable`, which depends on the machine's time zone.
+- G-02: pass — the SQL of 8326 baseline files of the G-01 runs against baselines master `4de41bbd8a3`: 8143 equal, 179 new (tests of this branch, of #6623 and one of master), 4 changed: the test of E-7 on three ClickHouse drivers, and `ParameterTestsNullable`, which depends on the machine's time zone. After A-3: 2062 files of the fixtures in TO-7 on six databases against `1ef88b0397`: 1872 equal, 189 new, 1 changed (`ParameterTestsNullable`).
 - G-03: pass — two internal constants in `PublicAPI.Unshipped.txt`; Release builds with `RunApiAnalyzersDuringBuild=true` are clean.
 - G-04: n/a — no shipped member changes.
-- G-05: pass — after A-2: Release build with analyzers of `LinqToDB` net462 and netstandard2.0 and of `Tests/Linq` net10.0, 0 warnings.
-- G-06: pass — diff read, only added or directly affected lines.
+- G-05: pass — after A-2: Release build with analyzers of `LinqToDB` net462 and netstandard2.0 and of `Tests/Linq` net10.0, 0 warnings. Repeated after A-3 with the same result.
+- G-06: pass — diff read, only added or directly affected lines (A-3 included).
 - G-07: pass — nothing under `Tests/Tests.Playground`.
-- G-08: pass — no change to the SQL AST, `IDataProvider` or translator interfaces.
-- G-09: pass — covers: A-2. Adversarial read (`plan-critic`, round 5) of the diff over `85a707bffe` before it was committed as `cc4430f04` and `dbb1c5e26`, E-8 and the tests included: `holds`. Only its own item O-19, a column type for Access in a test entity, was added after the read.
+- G-08: pass — no change to the SQL AST, `IDataProvider` or translator interfaces (A-3 included).
+- G-09: pass — covers: A-2, A-3. A-3: adversarial read (`plan-critic`, round 8) of the diff over `dbb1c5e26` before it was committed as `4b5cfae550`, unchanged since: `holds`. A-2: Adversarial read (`plan-critic`, round 5) of the diff over `85a707bffe` before it was committed as `cc4430f04` and `dbb1c5e26`, E-8 and the tests included: `holds`. Only its own item O-19, a column type for Access in a test entity, was added after the read.
 
 ## P10 Adjudicated (M/L)
 
@@ -133,6 +179,7 @@ Related symptom, same cause (measured on SQLite): without a frame the old pipeli
 - `Sum` / `Average` with a frame over a type that `Sql.Window` cannot take is refused (A-2).
 - `Sql.Ext.Min/Max/Sum/Average` with `Distinct` over the first set now meets the DISTINCT gate, as `int` does since 6.4.0. Most servers reject DISTINCT in OVER (measured: SQLite).
 - A user-defined `IsAggregate` function **without** a frame still loses the query's ORDER BY, as in 6.3.0 and on master (measured). It stays on the old pipeline.
+- `Sql.Ext.Lag` / `Lead` over `object` with a default that is neither the value's type nor a number for a number is passed on as it is: the server or the reader refuses it, or SQLite returns it in its own type (U-13). `Sql.Window.Lag` / `Lead` over `object` do the same on master (A-3).
 
 ## P11 Amendments (M/L)
 
@@ -148,10 +195,16 @@ Related symptom, same cause (measured on SQLite): without a frame the old pipeli
   - merges: `4bc089142` (master) and `85a707bff` (#6623's head) came into the branch. Neither brings an `[ActiveIssue]` gate for a defect this branch fixes; the second replaces the translator's file, see E-3.
   - known limits: `Sum` / `Average` with a frame over a type that is not a number, or over a type of the user's own, is refused; 6.3.0 rendered it. Without a frame it stays on the old pipeline and still loses the ORDER BY of the query.
   - conventions: `testing.md` → *Test layout*, *narrowed provider set*, *Gating an assertion failure* and *A new test in an existing fixture copies its sibling's capability idioms* applied; `test-diff-sweep.ps1` over the tree committed as `dbb1c5e26` against #6623's head: chains 0, nestedChains 1, narrowedSets 0, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 1, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 8, continuationChains 0, oneLineQueries 0, dbLessFixtures 0. `nestedChains` (`ParameterDependenceTests.cs:29`) and `localModels` (`StringFunctionTests.cs:1277`) came with the merge of master and are not touched here. The `throwsGates` are the provider refusals of TO-1, TO-2 and TO-10, in the form of the sibling tests.
+- A-3 (2026-12-25, user's decision on the open PR; critic rounds 6 to 8) — adds three regressions of [#5468](https://github.com/linq2db/linq2db/pull/5468) in the same converter: `NTile` over any type but `int`, `Lag` / `Lead` over `object` with a default of another type, and NULL read as 0 over `object`. They come from a side session that fixed them on a branch of its own with an internal `NTile` in the translator; the user moved them into this PR, because both changes edit the same helpers and the fix here follows D-1.
+  - re-derives: P1, P3, E-1, E-2, P7 (six rows of A-3), P10, G-01, G-02, G-05, G-06, G-08, G-09. Adds SC-12 to SC-15, U-11 to U-14, D-3, D-4, E-10, E-11, E-12 and TO-12 to TO-15. Unchanged: D-1, D-2 and their obligations.
+  - engine fix the design needs: `ConvertExtension` marked the argument of `Sql.NoConvert` as a value of the cache key (U-12, E-10). Visible without window functions, so it is separable; it stays here, because without it `NTile` over a `long` variable throws (TO-12) and compiles a query for each value (TO-15).
+  - known limits: P10 for a default that is not a number; D-4 for the casts to `Decimal(18, 10)` and `double`; U-11 for `NTile` over a type the server does not take.
+  - found on the way, not changed: `Sql.Window.NTile` over an `int` variable is refused by Firebird 5, because the parameter gets a CAST; 6.3.0 writes the same CAST for `Sql.Ext`.
+  - conventions: `testing.md` → *Test layout*, *narrowed provider set*, *Gating an assertion failure* and *A new test in an existing fixture copies its sibling's capability idioms* applied; `test-diff-sweep.ps1` over the tree committed as `4b5cfae550` against #6623's head: chains 0, nestedChains 1, narrowedSets 4, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 1, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 14, continuationChains 0, oneLineQueries 0, dbLessFixtures 0. `nestedChains` and `localModels` came with master. The four `narrowedSets` test the converter or the cache on the two servers that take every argument type, each with its reason above it; `LegacyAnalytic_NTileOverLongAndShort`, `LegacyAnalytic_LagLeadDefaultOfAnotherNumberType` and `NoConvertArgumentOfOtherValue` run everywhere. Six of the `throwsGates` are new: `NTile` on Firebird 3 (not run, no database file here) and on the three ClickHouse drivers (run), `Lag` / `Lead` in the SQL Server 2008 dialect, on MariaDB and on YDB (run).
 
 ## P12 Critic verdict (M/L)
 
-**Current verdict: holds** (round 5)
+**Current verdict: holds** (round 8)
 
 **Round 1 (2026-12-25, `plan-critic` on fable): `weak`.** Read the plan, the uncommitted prototype and the engine readers; no disproof of D-1 or D-2, the plan was incomplete. Objections:
 
@@ -187,3 +240,28 @@ Related symptom, same cause (measured on SQLite): without a frame the old pipeli
 
 - O-19 Access LibRed runs the window tests and was not in the list of G-01 — confirmed: an MDB file cannot store the `ulong` column of the new test entity; fixed with an Access-only column type, as in `WindowFunctionTestEntity`, and run
 - O-20 SAP HANA executes the ROWS query and was not run — open, no server here; named in G-01 and in the PR
+
+**Round 6 (2026-12-25, `plan-critic` on fable, the first form of A-3): `weak`.** Items:
+
+- O-21 the translator rule for a default of another type was tested on SQLite only — the rule is gone (D-4); its replacement runs on every provider with a LAG default
+- O-22 the rule also fired for a genuine `object` column and dropped its `ValueConverter` — confirmed by probe (`pa` in place of `a`), and it changed `Sql.Window.Lag` over a `decimal`; removed, `WindowFunctionsMemberTranslator.cs` equals #6623's (D-4)
+- O-23 a default in an `object` variable that does not fit the column throws — measured: 6.3.0 throws as well (U-13)
+- O-24 the claim about ClickHouse in 6.3.0 was not measured — measured (U-13)
+- O-25 no arm with a cache hit for a converted `NTile`, none with NULL — accepted: TO-15
+- O-26 the exemption covers `ConvertRemover`, which was never registered — accepted: P7
+
+**Round 7 (2026-12-25, `plan-critic` on fable, the converter form of A-3): `weak`.** No chain that worked on master changes. Items:
+
+- O-27 a `float` default over `int` cast the column to `float`: 16777217 became 16777216 — accepted: `double` is used (E-12), TO-14; `long` with a `double` default is recorded in D-4
+- O-28 a `char` column with a number as the default was cast to an integer — accepted: `char` is not a number here (E-12), TO-14
+- O-29 no arm for the `long` and `decimal` candidates and for a narrower default — accepted: `LagLeadDefaultNeedsAWiderType`
+- O-30 a default that is not a number had no recorded outcome — accepted: U-13 and P10
+- O-31 the NULL arm compared a column without NULLs and never built the query from NULL — accepted: TO-15 compares a nullable column, NULL first; same rows and one cache miss, as for the variable without `Sql.NoConvert` (measured)
+- O-32 the comment called the table the rule of C# — accepted: reworded
+
+**Round 8 (2026-12-25, `plan-critic` on fable, the final diff of A-3): `holds`.** No pair of types gives a wrong value or an error that D-4 or P10 does not record. Items:
+
+- O-33 the tests cover the `double`, `uint` and `ulong` defaults on SQLite and DuckDB only — measured by the probe of U-14 on ten databases; recorded there
+- O-34 a `float` column with an integer default is read as `double` — accepted: D-4
+- O-35 two claims were wider than the measurements (Firebird versions, the reverse order of `ulong`) — accepted: narrowed
+- O-36 the verdict line and G-09 described the state before A-3 — accepted: refreshed
