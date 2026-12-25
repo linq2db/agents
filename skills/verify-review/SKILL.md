@@ -195,8 +195,8 @@ Manifest rules:
 
 - `commentPatches[]` entries may be bare integers (use top-level `appendNote`) or `{ commentId, appendNote }` (per-entry override — rarely needed). The script fetches the current comment body, appends `\n\n<appendNote>`, and `PATCH`es. Idempotent: if the note already appears in the body the write is skipped.
 - `threadResolves[]` entries may be bare strings or `{ threadId, label }`. `label` surfaces in the output so per-finding pass/fail is identifiable.
-- `checkboxFlips[]` covers the step-7 body rows: `mark` is `x` for fixed and `~` for partial. The script requires `- [ ] **<findingId>**` (a review's body) or `- [ ] <findingId>` (a verification body) to occur exactly once at a line start in the current body, sends one PUT per review, and skips a box that already carries the mark.
-- `reviewBodyEdits[]` (a **full new body**) is only for a body edit that is not a checkbox flip. A review can appear in one of the two arrays, not both.
+- `checkboxFlips[]` covers the step-7 body rows: `mark` is `x` for fixed and `~` for partial. The script requires `- [ ] **<findingId>**` (a review's body) or `- [ ] <findingId>` (a verification body) to occur exactly once at a line start in the current body, sends one PUT per review, and skips a box that already carries the mark. For an unnumbered item (a review note such as merge order or the title), pass `item` instead of `findingId`: the start of its text without the bold markers.
+- `reviewBodyEdits[]` (`{ reviewId, newBody }`, a **full new body**) is only for a body edit that is not a checkbox flip. A review can appear in one of the two arrays, not both.
 
 The script exits 0 on full success, 2 when at least one item failed (per-item `ok: false` in the JSON output). On failure, report which items failed and stop — do not attempt rollback (these are human-reviewable state changes; partial progress is preferable to silently losing work).
 
