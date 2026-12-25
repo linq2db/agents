@@ -103,6 +103,12 @@ Input (named parameters):
                            hand-run test exe it replaces loses this script's parsed
                            summary. Exclusive with -SerialBuild. A run against a stale
                            or missing build fails or tests old code; it does not rebuild.
+  -LockWaitMinutes <n>     optional, default 30. Two runs over one test output kill each other: every run's startup
+                           deletes and re-copies the output's Database folder. So a run waits while another run of
+                           this script has the same project, configuration and TFM, reports the wait as
+                           `waitedForRunSeconds`, and gives up after <n> minutes with an error naming that run.
+                           With -PerProvider each provider takes its own turn. (#6749: two sweeps started side by side
+                           locked each other's TestData.MS.sqlite, and three providers ran nothing.)
   -NoCreateDatabase        optional; by default a Tests/Linq or Tests.Playground run with -Filter and
                            -Provider gets `FullyQualifiedName~CreateData.CreateDatabase|` prepended to
                            the filter (reported as `createDatabaseAdded`), since without it every
@@ -204,6 +210,7 @@ Output (stdout, single JSON object):
                                      // -FailureLines (8) message lines - stack frames and the
                                      // captured DataConnection trace dropped; read logPath for the SQL
     "missingTests": [ ... ],         // only with -ExpectTests; names that did not run
+    "waitedForRunSeconds": 42,       // only when the run waited for another one on the same test output (-LockWaitMinutes)
     "staleBuild": "C:/.../X.cs",     // only with -NoBuild -Tfm; a source newer than every assembly in the test output (stale run)
     "touched": [ "Tests/Tests.Playground/TestTemplate.cs" ],
                                      // Tests.Playground without -NoBuild: modified / untracked sources whose timestamp was
@@ -256,6 +263,7 @@ param(
     [int]$FailureLines = 8,
     [int]$MaxFailures  = 20,
     [switch]$PerProvider,
+    [int]$LockWaitMinutes = 30,
     [string]$OutFile
 )
 
@@ -484,6 +492,26 @@ if ($Configuration -eq 'Testing' -and $Tfm) {
     }
 }
 
+# One run at a time per test output (see -LockWaitMinutes). A Testing build has one TFM, so -Tfm doesn't separate two outputs there.
+$lockName   = (@($Project, $Configuration) + @(if ($Tfm -and $Configuration -ne 'Testing') { $Tfm })) -join '-' -replace '[^\w.-]', '_'
+$lockPath   = Join-Path $repoFull ".build/.agents/worktree-test-$lockName.lock"
+$lockHolder = "$lockPath.txt"
+[void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($lockPath))
+$runLock    = $null
+$lockClock  = [System.Diagnostics.Stopwatch]::StartNew()
+while (-not $runLock) {
+    try { $runLock = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
+    catch [System.IO.IOException] {
+        if ($lockClock.Elapsed.TotalMinutes -ge $LockWaitMinutes) {
+            $holder = if (Test-Path -LiteralPath $lockHolder) { (Get-Content -Raw -LiteralPath $lockHolder).Trim() } else { 'unknown' }
+            Exit-WithError -Message "another run still uses this test output after $LockWaitMinutes minutes: $holder" -NextAction 'wait for that run, or pass a longer -LockWaitMinutes'
+        }
+        Start-Sleep -Seconds 2
+    }
+}
+$waitedSeconds = [int]$lockClock.Elapsed.TotalSeconds
+[System.IO.File]::WriteAllText($lockHolder, "pid $PID, started $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), provider $($Provider -join ','), filter $Filter")
+
 # On by default (see the header). Skipped for the analyzer-fixture projects, whose bare MTP
 # runner does not register the extension and answers the flag with its help text + exit 5.
 $useTestProgress = (-not $NoTestProgress) -and ($Project -notmatch 'Tests\.Analyzers|Tests\.LinqToDB\.CLI')
@@ -540,6 +568,7 @@ if ($SerialBuild -or $BuildProperty.Count) {
             failedTests  = @()
         } | ConvertTo-Json -Depth 5
 
+        $runLock.Dispose()
         exit 1
     }
 
@@ -595,6 +624,7 @@ if ($LinqToDBAsset) {
                     summary       = $null
                     failedTests   = @()
                 } | ConvertTo-Json -Depth 5
+                $runLock.Dispose()
                 exit 1
             }
         }
@@ -815,6 +845,9 @@ if ($buildFailed -and -not $NoBuild) {
     }
 }
 
+# A caller can run this script in its own process (ab-probe.ps1), so the lock doesn't wait for the process to end.
+$runLock.Dispose()
+
 $missingTests = @($ExpectTests | Where-Object { $_ -and -not $ranTests.Contains($_) })
 
 $result = [ordered]@{
@@ -837,6 +870,7 @@ if ($buildFailed -and -not $NoBuild) { $result['buildErrors'] = $buildErrors }
 if ($GroupFailures) { $result['failureGroups'] = @($failureGroups.Values) }
 if ($LinqToDBAsset) { $result['linqToDBAsset'] = $LinqToDBAsset }
 if ($touched.Count) { $result['touched'] = $touched }
+if ($waitedSeconds -ge 2) { $result['waitedForRunSeconds'] = $waitedSeconds }
 if ($staleBuild)  { $result['staleBuild']   = $staleBuild; if (-not $hint) { $hint = "-NoBuild ran an assembly older than $staleBuild; rebuild (or check the last build log) before trusting this result." } }
 if ($hint)        { $result['hint']         = $hint }
 
