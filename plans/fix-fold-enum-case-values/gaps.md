@@ -36,3 +36,19 @@ Not reviewed yet: dd712baf2 itself.
 Aggregate: GAP-02 × 4, GAP-03 × 2. Same dominant class as round 1.
 
 Accepted: six fuzz cases of a negated ordering against an inlined NULL under LikeSqlExceptParameters return all rows (master: none), as the parameterized form does on master.
+
+## Round 3 — reviewed HEAD 41664a0f4 (covers dd712baf2), fixed in 9833c0568
+
+- **NULL rows lost under an outer NOT** (regression, LikeClr) — GAP-02 — the round-1 probe with the compared column as a `CASE` result, under an outer NOT: `!((p.V == 3 ? null : p.V) != p.V)` — — — preventable: yes
+- **Comparison used as a value** (enum: regression; int: pre-existing) — GAP-03 — a `P7` row for `IsInsidePredicate`: `Visit` resets it for every non-predicate node, so a comparison inside a `CASE` result, an `== false` operand or an `IN` list folded UNKNOWN to FALSE; found by the critic — — — preventable: yes
+- **String-mapped enum ordering** (regression) — GAP-02 — a probe of `<` / `>` whose collation order differs from the .NET order; found by the critic — — — preventable: yes
+- **Enum null mark in `ConvertEnumConversion`** (pre-existing; exposed by the PR for `== false`) — GAP-03 — a `P7` row for the producers of `UnknownAsValue`; the plan of the fold looked only at its consumers — — — preventable: partly
+- **`CASE` condition that can be UNKNOWN through another `CASE`** (pre-existing; one shape was a regression of this round's first fix) — GAP-02 — the critic's grid of comparisons × contexts — — — preventable: partly
+- **`_foldCopyVisitor` not reset** (would fail master's new `PooledVisitorCleanupTests`) — GAP-03 — a `P7` row for `Cleanup` when a field moves to a pooled or owned visitor — — — preventable: yes
+- **Untested branches** (test) — GAP-05 — a `TO-n` with a mutation for each: the constant branch of `ConvertEnumConversion` and the ordering refusal in `TryReconcileEnumOperands`, both found by the critic; the `IN` list and a kept fold inside a `CASE` condition — — — preventable: yes
+
+Aggregate: GAP-02 × 3, GAP-03 × 3, GAP-05 × 1. GAP-02 again, as in rounds 1 and 2, now with the context of the comparison (value, NOT, `IN`) as the missing dimension.
+
+Not re-read by a reviewer: the `CASE` clause in `CanConditionBeUnknown`, the `Cleanup` reset and the last test queries. Tests and nine mutations cover them.
+
+Accepted: under LikeClr a multi-branch `CASE` compared with an inlined constant inside `(c ? … : false) == false` can give longer SQL than master, with the same rows.
