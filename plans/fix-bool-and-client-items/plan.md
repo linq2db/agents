@@ -20,8 +20,8 @@ Split from [#6185](https://github.com/linq2db/linq2db/pull/6185) (its plan's A-5
 
 ## P9 Verification gates
 
-- G-01: blocked — CI `test-all`, for every provider but SQLite.MS. Local 2026-12-19 over 2b8fa60ae, SQLite.MS direct + `.LinqService`: `WhereTests.LogicalAndOverClientValues` without E-1 2/2 red at its first assertion (`[2]` instead of no rows), with E-1 2/2 green. `test-diff-sweep.ps1 -Base origin/master -IncludeWorkingTree`: 0 in every category
-- G-02: blocked — CI; expected: new files for the new test only
-- G-05: blocked — CI `build`, for the portable TFMs. Local 2026-12-19: `Tests/Linq` Release net10.0 with analyzers, 0 warnings, 0 errors
+- G-01: pass — `test-all` green on 48c1af7d1 (Azure 27465, GitHub run 50533145827). Local 2026-12-19 over 2b8fa60ae, SQLite.MS direct + `.LinqService`: `WhereTests.LogicalAndOverClientValues` without E-1 2/2 red at its first assertion (`[2]` instead of no rows), with E-1 2/2 green. `test-diff-sweep.ps1 -Base origin/master -IncludeWorkingTree`: 0 in every category
+- G-02: pass — baselines PR 2434: 71 new files, all for the new test, none modified or deleted. Every file has `1 = 0` for the first query and `PersonID = 2` for the second
+- G-05: pass — `build` green on 48c1af7d1 (Azure 27464, GitHub run 50532958004), portable TFMs included. Local 2026-12-19: `Tests/Linq` Release net10.0 with analyzers, 0 warnings, 0 errors
 - G-06: pass — one changed line in `ExpressionBuildVisitor.cs`, one added test
 - G-07: pass — no playground files
