@@ -34,6 +34,8 @@ Usage
               not, are part of the fix: the other arms run without them. Deleted or renamed Source/ files are refused with it:
               commit first. Mutations then run on top of the fix: each mutant arm is the fix plus its one mutation, and
               the mutated file goes back to the fix's copy afterwards, not to HEAD (#6584: loose commit objects stood in for it).
+              Uncommitted changes under Tests/ only are not a `worktree` arm, and the script refuses it: use `head`, which
+              runs them as they are. (#6695: found out only after the job's turn in the build queue.)
   -Mutate     optional; one more arm, `mutant`, on the current tree with the literal text replaced
               in <file> (relative to the worktree). <old> must occur exactly once.
   -MutateFile optional; a JSON array of named mutations, one arm each, run after -Arms (and -Mutate):
@@ -69,6 +71,7 @@ Usage
               pass -Tfm only with -Configuration Debug. (#6438: the old net10.0 default ran no test on any arm.)
               To measure time or memory pass -Configuration Release: `Testing` defines BUGCHECK, which renders
               every statement as debug text. (2026-12-18: 25 heap failures of a growth test were only that.)
+              After a Release build of the same tree, -Configuration Release -Tfm net10.0 reuses its output. (#6695)
 
 Prints one JSON object: { ok, summary: [ … ], arms: [ { name, ok, buildFailed, tests, failed, succeeded, skipped, total,
 failedTests, missingTests, failures, failedAt, runLog, probeLog } ] }. `summary` compares every arm with the first one:
@@ -124,7 +127,7 @@ $fixDir   = Join-Path $OutDir 'worktree-source'
 
 if ($armList -contains 'worktree')
 {
-	if ($dirty.Count -eq 0)      { Exit-WithError "arm 'worktree' needs uncommitted changes under Source/" -NextAction 'drop the arm, or use head' }
+	if ($dirty.Count -eq 0)      { Exit-WithError "arm 'worktree' needs uncommitted changes under Source/" -NextAction 'for a change under Tests/ only, pass -Arms head: it runs the tree as it is, uncommitted test edits included' }
 
 	$other = @($dirty | Where-Object { $_ -notmatch '^( M|M |MM|\?\?|A |AM) ' })
 	if ($other.Count -gt 0) { Exit-WithError "arm 'worktree' handles modified and new files only: $($other -join '; ')" -NextAction 'commit the deleted / renamed Source/ files first' }
