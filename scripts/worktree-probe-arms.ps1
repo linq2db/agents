@@ -35,6 +35,8 @@ Usage
               not, are part of the fix: the other arms run without them. Deleted or renamed Source/ files are refused with it:
               commit first. Mutations then run on top of the fix: each mutant arm is the fix plus its one mutation, and
               the mutated file goes back to the fix's copy afterwards, not to HEAD (#6584: loose commit objects stood in for it).
+              Uncommitted changes under Tests/ only are not a `worktree` arm, and the script refuses it: use `head`, which
+              runs them as they are. (#6695: found out only after the job's turn in the build queue.)
   -Mutate     optional; one more arm, `mutant`, on the current tree with the literal text replaced
               in <file> (relative to the worktree). <old> must occur exactly once.
   -MutateFile optional; a JSON array of named mutations, one arm each, run after -Arms (and -Mutate):
@@ -56,6 +58,13 @@ Usage
   -ProbeLog   optional; a file the tests write. Removed before each arm and copied to OutDir.
               Test cases run in parallel, so serialise the writes (a static lock around the append):
               an unguarded File.AppendAllText throws IOException and ends that case early (#5913).
+              A test that only logs always passes, so its pass count proves nothing. Log the result and the expectation,
+              and read `probe`:
+                ### <provider> | <shape> | <result>
+                ### <provider> | <shape>/EXPECTED | <expected result>
+              Other lines (the SQL) are ignored. `probe.differs` names every `<provider> | <shape>` whose result is not
+              its expectation, `probe.noResult` the ones that logged an expectation and no result. (#6677: "73 of 73
+              passed" was reported first, and nine shapes did not match.)
   -ExpectTests optional; comma list of test METHOD names (no class, no arguments) every arm must run. A name the first arm
               did not run stops the run there, before the other arms build: the filter missed it, and no arm would say so.
               On a later arm it goes into that arm's `missingTests` (a mutant can crash the host) and `ok` is false. Name
@@ -74,11 +83,13 @@ Usage
               pass -Tfm only with -Configuration Debug. (#6438: the old net10.0 default ran no test on any arm.)
               To measure time or memory pass -Configuration Release: `Testing` defines BUGCHECK, which renders
               every statement as debug text. (2026-12-18: 25 heap failures of a growth test were only that.)
+              After a Release build of the same tree, -Configuration Release -Tfm net10.0 reuses its output. (#6695)
 
 Prints one JSON object: { ok, summary: [ … ], arms: [ { name, commit, headMoved, ok, buildFailed, tests, failed, succeeded,
-skipped, total, failedTests, missingTests, failures, failedAt, runLog, probeLog } ] }. `summary` compares every arm with the first
-one: { name, commit, headMoved, ok, buildFailed, tests, redBeyondFirst, greenButRedOnFirst }, so put the tree the mutations change
-first (`head`). `commit` is the one the arm's Source/ came from (for `worktree` and the mutants, the one under the change); Tests/
+skipped, total, failedTests, missingTests, failures, failedAt, runLog, probeLog, probe } ] }. `summary` compares every arm with the
+first one: { name, commit, headMoved, ok, buildFailed, tests, probe, redBeyondFirst, greenButRedOnFirst }, so put the tree the
+mutations change first (`head`). `probe` is { expected, matched, differs, noResult }, or null when the arm's -ProbeLog has no
+`/EXPECTED` line. `commit` is the one the arm's Source/ came from (for `worktree` and the mutants, the one under the change); Tests/
 always comes from the worktree. `headMoved` means the worktree changed commit during the run: that arm proves nothing, no further
 arm is run, and the top-level `ok` is false.
 `failedAt` lists the `<file>:<line>` test frames of the run log's stack traces, harness frames under Tests/Base left out: in a test with several assertion arms it names the
@@ -143,7 +154,7 @@ $fixDir   = Join-Path $OutDir 'worktree-source'
 
 if ($armList -contains 'worktree')
 {
-	if ($dirty.Count -eq 0)      { Exit-WithError "arm 'worktree' needs uncommitted changes under Source/" -NextAction 'drop the arm, or use head' }
+	if ($dirty.Count -eq 0)      { Exit-WithError "arm 'worktree' needs uncommitted changes under Source/" -NextAction 'for a change under Tests/ only, pass -Arms head: it runs the tree as it is, uncommitted test edits included' }
 
 	$other = @($dirty | Where-Object { $_ -notmatch '^( M|M |MM|\?\?|A |AM) ' })
 	if ($other.Count -gt 0) { Exit-WithError "arm 'worktree' handles modified and new files only: $($other -join '; ')" -NextAction 'commit the deleted / renamed Source/ files first' }
@@ -173,6 +184,41 @@ function Reset-Source
 {
 	git -C $Worktree restore --source=HEAD --staged --worktree -- Source
 	foreach ($file in $newFiles) { Remove-Item -LiteralPath (Join-Path $Worktree $file) -Force -ErrorAction Ignore }
+}
+
+# Compares each logged result with its `/EXPECTED` line; the format is in the header, -ProbeLog.
+function Get-ProbeComparison([string] $path)
+{
+	$logged = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[string]]]::new([System.StringComparer]::Ordinal)
+	foreach ($line in [System.IO.File]::ReadLines($path))
+	{
+		if ($line -notmatch '^### (.+?) \| (.+?) \| (.*)$') { continue }
+		$key = "$($Matches[1]) | $($Matches[2])"
+		if (-not $logged.ContainsKey($key)) { $logged[$key] = [System.Collections.Generic.List[string]]::new() }
+		$logged[$key].Add($Matches[3].TrimEnd())
+	}
+
+	$suffix   = '/EXPECTED'
+	$expected = @($logged.Keys | Where-Object { $_.EndsWith($suffix, [System.StringComparison]::Ordinal) } | Sort-Object)
+	if ($expected.Count -eq 0) { return $null }
+
+	$differs  = [System.Collections.Generic.List[string]]::new()
+	$noResult = [System.Collections.Generic.List[string]]::new()
+	foreach ($expectedKey in $expected)
+	{
+		$key = $expectedKey.Substring(0, $expectedKey.Length - $suffix.Length)
+		if (-not $logged.ContainsKey($key)) { $noResult.Add($key); continue }
+		# A shape logged more than once has to match every time.
+		$values = @(@($logged[$key]) + @($logged[$expectedKey]) | Sort-Object -Unique -CaseSensitive)
+		if ($values.Count -ne 1) { $differs.Add($key) }
+	}
+
+	return [ordered]@{
+		expected = $expected.Count
+		matched  = $expected.Count - $differs.Count - $noResult.Count
+		differs  = $differs.ToArray()
+		noResult = $noResult.ToArray()
+	}
 }
 
 function Invoke-Arm([string] $name, [string] $commit = $startHead)
@@ -255,6 +301,7 @@ function Invoke-Arm([string] $name, [string] $commit = $startHead)
 		failedAt    = $failedAt
 		runLog      = $runLog
 		probeLog    = $kept
+		probe       = if ($kept) { Get-ProbeComparison $kept } else { $null }
 	}
 }
 
@@ -394,6 +441,7 @@ $summary  = @(foreach ($arm in $results)
 		ok                 = $arm.ok
 		buildFailed        = $arm.buildFailed
 		tests              = $arm.tests
+		probe              = $arm.probe
 		redBeyondFirst     = @($red | Where-Object { $_ -notin $firstRed })
 		# An arm that did not build has no failed tests either, which is not the same as green.
 		greenButRedOnFirst = @(if (-not $arm.buildFailed) { $firstRed | Where-Object { $_ -notin $red } })
