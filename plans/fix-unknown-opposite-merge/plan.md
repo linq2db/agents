@@ -27,9 +27,10 @@ Cause: `SimilarityMerger.TryMerge` turns `P` and `NOT P` into TRUE for OR and FA
 - SC-1 In the two SQL modes, an OR of a nullable comparison and its opposite returns no row with a NULL operand. → TO-1, TO-2, TO-4, TO-8
 - SC-2 In the two SQL modes, a negated AND of a nullable comparison and its opposite returns no row with a NULL operand. → TO-1
 - SC-6 The same holds when the condition is selected first and negated by an outer filter. → TO-7
+- SC-7 (A-2) SC-1 and SC-2 also hold when the NULL sits in a `BETWEEN` bound or an `IN` list value that is a row, and when an operand is a condition used as a value: a conditional with comparison branches, also a selected one, and a cast. A selected plain comparison is a known value (U-14), so its pair returns every row. → TO-12, TO-13, TO-15, TO-16
 - SC-3 With a NULL parameter, `LikeSqlExceptParameters` still returns every row (`IS NULL OR IS NOT NULL`), and `LikeSql` returns none. → TO-3
 - SC-4 `LikeClr` returns the same rows with the same SQL as before. → TO-5, TO-9
-- SC-5 The pair is still folded where neither operand can be NULL: a NOT NULL column, or a column guarded by `IS NOT NULL` in the same condition. → TO-6
+- SC-5 The pair is still folded where neither operand can be NULL: a NOT NULL column, a column guarded by `IS NOT NULL` in the same condition, a condition used as a value that can't be UNKNOWN, or an operand declared with `Sql.AsNotNull`. → TO-6, TO-14
 
 ## P3 Constraints & anti-goals (M/L)
 
@@ -50,6 +51,9 @@ Cause: `SimilarityMerger.TryMerge` turns `P` and `NOT P` into TRUE for OR and FA
 - U-9 `Select(p => !(p.V == 3 && p.V != 3))` materialized on the client gives true for a NULL row. The control without an opposite pair gives the same, because a selected condition is read as two-valued. — resolved-by probe
 - U-10 Does the second prototype return the expected rows for the shapes of `q1`-`q4`, with the `LikeClr` SQL identical to master and `V == null || V == 3 || V != 3` still without a `WHERE`? Yes, on SQLite.MS: every filter shape is right in both SQL modes, the `LikeClr` output of all four probes is identical to master, and that query has no `WHERE`. — resolved-by probe
 - U-11 Do a condition compared with a condition (`(V <> 3) = (Id = 1)`) and a row comparison lose their filter too? Yes, on master and on the second prototype; both render directly on SQLite. D-1 covers them. Does the third prototype return the right rows for `q1`-`q5`, with the `LikeClr` SQL unchanged? Yes, on SQLite.MS: every filter shape is right in both SQL modes, and the `LikeClr` output of all five probes is identical to master. — resolved-by probe
+- U-12 Do the shapes of A-2 reach the optimizer with the condition kept as a value, and are they wrong before it? Yes, on SQLite.MS and PostgreSQL 18 at `38d16e1fb`: a conditional renders `CASE WHEN Id = 1 THEN V = 3 ELSE … END`, `Convert.ToInt32(V == 3)` a cast over the comparison, and a pair over each of them, or over a selected conditional, returned all six rows. A pair over `V == 3 ? Id == 2 : Id == 1` folds, and both halves together return all six rows. — resolved-by probe
+- U-13 Does the delegate make a chain of selected conditions exponential? — resolved-by probe, result in G-01
+- U-14 Can a selected `V == 3` be UNKNOWN for the outer filter? No. It is selected as `CASE WHEN V = 3 THEN 1 ELSE 0 END` on SQLite, also below a `Distinct`, in a CTE and in a `Concat`, and as `True` / `False` on PostgreSQL, so `G || !G` is true for a NULL `V`, and `G || (!G && Id > 0)`, which isn't folded, returns the same six rows. A selected conditional over comparisons stays NULL on both, and on SQLite the two forms differed before D-3 and agree with it. — resolved-by probe
 - U-7 Do the modes reach providers other than SQLite the same way? ClickHouse and YDB run most of the test suite in `LikeSql` (`TestExtensions.cs:13`), so their baselines can change. — resolved-by scout
 
 ## P5 Decisions (M/L; rejected alternatives mandatory at L)
@@ -70,15 +74,31 @@ Cause: `SimilarityMerger.TryMerge` turns `P` and `NOT P` into TRUE for OR and FA
 - **rejected:** folding it only directly under `WHERE` / `HAVING` / `ON` — correct, but needs new state in the visitor for a query that can't return a row anyway.
 - **why this:** one rule for both operators, with no position to get wrong.
 - **failure mode of the choice:** a plain `WHERE V = 3 AND V <> 3` renders as written instead of `1 = 0`. The rows are the same (none).
+### D-3 — a condition used as a value reports its nullability only to this check
+
+- **chosen:** `SqlSearchCondition.CanBeNullable` is always false, and columns, casts, conditionals, set operators and functions pass that on. `IsUnknownLost` now asks through a `NullabilityContext` that carries the check as a delegate; under it `SqlSearchCondition.CanBeNullable` answers whether the condition can be UNKNOWN. The delegate context keeps the conditions it found can't be UNKNOWN, so that a chain of selected conditions that read each other twice isn't walked again on every read.
+- **a selected comparison that loses UNKNOWN:** `WrapBooleanExpression` selects `V == 3` as `CASE WHEN V = 3 THEN TRUE ELSE FALSE END`, so a column over it isn't nullable for the check either (U-14). The column asks the same question in the same kind of context, one without the delegate. A condition with a NOT is asked as before: the NOT is inverted before it is selected, and `V <> 3` is selected as it is. So is a column read from inside another selected condition: `!G` over a selected `V == 3` inlines it and becomes `V <> 3`. `V != 3` and a conditional are selected as they are, so they stay nullable.
+- **rejected:** `SqlSearchCondition.CanBeNullable` answering that for every caller — about 40 callers decide on null checks, `COALESCE` and column types with it, in all modes.
+- **rejected:** a walker in `IsUnknownLost` over columns, set operators, CTE fields, casts and conditionals — it repeats `NullabilityContext.CanBeNull` with its cycle guard, and misses every node type it doesn't name.
+- **rejected:** overruling a `SqlNullabilityExpression` marked not nullable when only the conditions in it are nullable — nothing creates such a wrapper over a condition (searched `new SqlNullabilityExpression(`, `ApplyNullability(` and `.NotNull(` over `Source/`), and it could overrule a `Sql.AsNotNull` of the user.
+- **rejected:** keeping the pair whenever an operand contains a condition — longer SQL for conditions that can't be UNKNOWN.
+- **why this:** the existing nullability code does the walk, and nobody else sees a difference.
+- **failure mode of the choice:** an expression declared not nullable, like `Sql.Expr<bool>` over a condition, still hides it (P10).
+
 ## P6 Edit-points
 
 - E-1 `Source/LinqToDB/Internal/SqlProvider/SqlExpressionOptimizerVisitor.cs:OptimizeSimilarFlat` — reject the merge per D-1, through one private helper `IsUnknownLost`.
+- E-3 `Source/LinqToDB/Internal/SqlQuery/NullabilityContext.cs` — the delegate of D-3, internal members only.
+- E-4 `Source/LinqToDB/Internal/SqlQuery/SqlSearchCondition.cs:CanBeNullable` — ask the context (D-3).
 - E-2 `Tests/Linq/Linq/CompareWithNullTests.cs` — the tests of P8.
 
 ## P7 Impact map (M/L)
 
 - `SqlExpressionOptimizerVisitor.cs:927-928` — only live caller of `TryMerge` (searched `TryMerge(` and `SimilarityMerger` over `Source/` and `Tests/`) — covered by E-1
 - `SqlExpressionOptimizerVisitor.cs:1040,1073` `OptimizeSimilarForSearch` — public, no live caller (U-1) — deferred: dead in this repo; its fold has the same flaw and has to be fixed before the commented-out call is enabled
+- Every other caller of `CanBeNullable` / `CanBeNull` (searched `CanBeNullable(` over `Source/`) — no delegate, so `SqlSearchCondition` still answers false — covered by E-3, E-4
+- `NullabilityContext` copies made by `WithQuery`, `WithJoinSource`, `WithTransformationInfo` and the override constructor — they carry the delegate, and so does the parent of an override context — covered by E-3
+- PR #6754 — edits the CTE arm of `NullabilityContext.CanBeNull` and calls `WithQuery` there, which carries the delegate — out-of-scope
 - `SqlExpressionConvertVisitor` — derives from the optimizer visitor and runs the same method at render time, so it gets the guard — covered by E-1
 - Provider `*SqlExpressionConvertVisitor` classes — inherit it; none overrides `OptimizeSimilarFlat`, which is private — covered by E-1
 - `SimilarityMerger.cs:27-60` `IS NULL` with `IS NOT NULL` — `IsNull.CanBeUnknown` is always false, so it keeps folding — out-of-scope
@@ -102,6 +122,11 @@ Each test uses a local table with a nullable and a NOT NULL `int` column, and co
 - TO-8 `string.Compare(S, "a") > 0 || string.Compare(S, "a") <= 0` and, for a nullable mapped enum, `E == A || !(E == A)` return no row with a NULL operand, in both SQL modes. Mutation: `CanBeUnknown(…, false)` instead of the operand check. — providers: all (`[DataSources]`) — proof: red→green
 - TO-10 `(V != 3) == (Id == 1) || (V != 3) != (Id == 1)` returns no row with a NULL `V`, in both SQL modes. — providers: SQLite, where the comparison renders without a `CASE` — proof: red→green
 - TO-11 `Sql.Row(V, Id) == Sql.Row(3, 1) || Sql.Row(V, Id) != Sql.Row(3, 1)` doesn't return the row `(NULL, 1)`, in both SQL modes. — providers: SQLite and PostgreSQL, which compare rows natively — proof: red→green
+- TO-12 The TO-10 test also covers a pair over `Id == 1 ? V == 3 : V == 5`, over a conditional with one nullable branch, and over `Convert.ToInt32(V == 3) == 1`, the last also beside `W == null ||` and `W != null &&`. Mutations: ask without the delegate; drop it from the override constructor; drop it from the parent of an override context. — providers: SQLite and PostgreSQL, which render a condition as a value without a `CASE` — proof: red→green
+- TO-13 The TO-11 test also covers a pair over a row in either `BETWEEN` bound, over a row value of an `IN` list inside a group, and over a nullable row on the left of both. Mutations: send `BETWEEN`, or `IN`, to `CanBeUnknown(…, true)`; skip the left operand of either. — providers: SQLite and PostgreSQL — proof: red→green
+- TO-14 SQL shape, both SQL modes: no `WHERE` for a pair over a selected `Id == 3`, over `V == 3 ? Id == 2 : Id == 1`, and over `Sql.AsNotNull(V) == 3`; the second also returns every row. No `CASE` for a pair over a selected `V == 3`, which is known. Mutations: ignore the declared not null; no selected condition is known. — providers: SQLite — proof: control
+- TO-15 For eight selected conditions (`V == 3`, `V != 3`, a selected `V == 3` negated by the next `Select`, `V > 3`, `V != W`, a group, a conditional, and a conditional compared with a condition), the filter `G || !G` returns the same rows as `G || (!G && Id > 0)`, which isn't an opposite pair, in both SQL modes. Expected rows are not literal, because a provider can select UNKNOWN as NULL or as false (U-14). Mutations: every selected condition is known; one with a NOT is known; one read from inside another condition is known; decide it in the context with the delegate. — providers: all (`[DataSources]`) — proof: red→green
+- TO-16 The TO-15 pair over the selected conditional, with literal rows, when its column stays in a subquery: below a `Distinct`, in a CTE, and in the second branch of a `Concat` whose first branch selects a condition over `Id`. Mutations: ask without the delegate; drop it from the `WithQuery` copy. — providers: SQLite and PostgreSQL; other providers can select a known value for UNKNOWN — proof: red→green
 - TO-9 SQL shape in `LikeClr`: `V == 3 || V != 3` and the group condition of TO-1 render no `WHERE`. Mutation: drop the `LikeClr` early return. (`StartsWith` is no use here: that pair keeps its `WHERE` on SQLite on master too.) — providers: SQLite — proof: control
 
 Not exercised by a test, measured by the probe only: `HAVING`, `EXISTS`, `Count(predicate)`, a selected condition, a string column. They reach the same method.
@@ -114,11 +139,21 @@ Not exercised by a test, measured by the probe only: `HAVING`, `EXISTS`, `Count(
   - Red without the fix, on SQLite.MS (36 cases, `worktree-probe-arms.ps1`): 28 red, every case of TO-1, TO-2, TO-3, TO-4, TO-7, TO-8, TO-10 and TO-11. TO-5, TO-6 and TO-9 are green there, as declared.
   - Mutations, one per clause of the check, each red: always keep the pair, drop the null checks of the condition, drop those of a nested condition (TO-6); drop the `LikeClr` early return (TO-5, TO-9); `CanBeUnknown(…, false)` for a comparison, and nested conditions sent to `CanBeUnknown(…, true)` (TO-1, TO-8, TO-10, TO-11 tests); a condition as operand sent to `CanBeUnknown(…, true)` (TO-10); a row judged as a whole (TO-11); keep folding a plain AND (TO-7).
   - `test-diff-sweep.ps1` on `38d16e1fb`: narrowedSets 3, each with its reason; every other count 0.
-- G-02: — (pending) — baselines come from `test-all` on PR #6749.
-- G-05: pass — Release on the tree of `38d16e1fb`: `Source/LinqToDB` netstandard2.0 and `Tests/Linq` net10.0, 0 warnings, 0 errors.
-- G-06: pass — the diff is E-1 and E-2 only; `style-sweep.ps1`: 0 findings.
-- G-07: pass — `git status` shows the two files of P6 and nothing else.
-- G-09: pass — `code-reviewer` over the working-tree diff: no BLK or MAJ, its small fixes applied. `38d16e1fb` differs from the tree after them by three test comments. covers: A-1.
+- G-01: pass for A-2 (2026-12-25, `83279bcda`, `Testing`/net11.0).
+  - Providers, remote cases included, 0 failed, all `OppositeComparisons*` tests: SQLite.MS, PostgreSQL.18, DuckDB, SqlCe, Access.Ace.OleDb, Access.LibRed.Mdb, ClickHouse.Octonica, YDB, SqlServer.2022, MySql.5.7, Oracle.19.Managed, Firebird.5, DB2, Informix.DB2, Sybase.Managed.
+  - Tests: TO-12 and TO-13 `OppositeComparisonsOfConditionsAndRows`, TO-14 `OppositeComparisonsFoldWithoutNull`, TO-15 `OppositeComparisonsOfSelectedCondition`, TO-16 `OppositeComparisonsOfConditionInSubquery`.
+  - Red at `38d16e1fb` on SQLite.MS (44 cases): 12, all of TO-12, TO-13, TO-15 and TO-16. TO-14 is green there, as declared.
+  - Mutations, 22 run, each red. TO-12: ask without the delegate, drop it from the override constructor, drop it from the parent of an override context. TO-13: send `BETWEEN`, or `IN`, to `CanBeUnknown(…, true)`, skip the left operand of either, judge a row as a whole. TO-14: ignore the declared not null, no selected condition is known, always keep the pair, drop the null checks. TO-15: every selected condition is known, one with a NOT is known, one read from inside another condition is known, decide it in the context with the delegate. TO-16: ask without the delegate, drop it from the `WithQuery` copy. The nine mutations of the first round were run again and are red.
+  - Wide probe, 35 selected conditions in 9 places against a filter that can't fold, SQLite in both SQL modes and PostgreSQL 18 in `LikeSql`: no wrong fold is left. On master 144 shapes fold wrongly.
+  - A selected condition made only of parameters or constants, NULL included (18 conditions, 4 places, 2 filters, both SQL modes, SQLite): 288 of 288 agree.
+  - `LikeClr`: the SQL of the shape probe is identical to master.
+  - Cost of the delegate (U-13), Release, a chain of 14 selected conditions that read each other twice: 42.1 MB allocated for a nullable column, 39.8 for a NOT NULL one, 82.8 with a `Distinct` on each level, against 39.8, 39.8 and 82.6 at `38d16e1fb`. Without the memory of known conditions: 98.8, 102.5 and 152.3.
+  - `test-diff-sweep.ps1` on `83279bcda`, and again on the merge `b7c01a3e4`: narrowedSets 4, each with its reason; nestedChains 10, all `Sql.Row(…)` calls inside a condition; every other count 0.
+- G-02: pass for `38d16e1fb` (2026-12-24): baselines PR #2448 has 965 files, all added, all of the new tests, ClickHouse and YDB included; no existing baseline changed. A-2 needs a new `test-all`.
+- G-05: pass — Release on the tree of `83279bcda`: `Source/LinqToDB` netstandard2.0 and `Tests/Linq` net10.0, 0 warnings, 0 errors. One query chain in a test was wrapped after it.
+- G-06: pass — the diff is E-1 to E-4 only; `style-sweep.ps1` with the working tree: 0 findings.
+- G-07: pass — `git status` shows the four files of P6 and nothing else.
+- G-09: pass — A-1: `code-reviewer`, no BLK or MAJ, its small fixes applied. A-2: `code-reviewer` twice over the diff committed as `83279bcda`, the second time (sonnet) only over the rule for a selected known condition, D-3. No wrong fold that isn't in P10. It suggested dropping that rule for shorter code; kept, because without it the SQL gets longer than master's for a pair over a selected `V == 3`. A-3 is a sync without a line of ours; its two files were read for this plan, not by `code-reviewer`. covers: A-1..A-3
 
 ## P10 Adjudicated (M/L)
 
@@ -128,10 +163,22 @@ Not exercised by a test, measured by the probe only: `HAVING`, `EXISTS`, `Count(
 - The pair also stays, with the same rows, beside a comparison that already rejects NULL (`V > 0 AND (V = 3 OR V <> 3)`) and for a NOT NULL column against a nullable parameter with a value (`Id = @p OR Id <> @p`). The check looks at null checks and declared nullability only.
 - In `LikeClr` a row pair still folds to TRUE. C# compares a NULL value like any other, so TRUE is the C# answer.
 - The pair renders as written (`V = 3 OR V <> 3`), not as `V IS NOT NULL` (D-1).
+- A pair over an expression that the query declares not nullable still folds: `Sql.AsNotNull(V) == 3`, `Sql.Expr<bool>($"({V} = 3)")` (D-3).
+- A pair over `V == null ? false : V == 3` stays with the same rows: the check doesn't use the condition of a conditional for its branches.
+
+- A pair over a CTE column whose NULL comes from an outer join inside the CTE still folds, also for a plain nullable column: the CTE arm of `NullabilityContext.CanBeNull` doesn't register the CTE's query. PR #6754 changes that arm.
+- A pair over a conditional selected in a `MERGE` source still folds: `TableLikeHelpers` fixes the source field's `CanBeNull` when the query is built and keeps no expression. Wrong rows on PostgreSQL 18, the same on master.
+- Longer SQL with the same rows as on master, for a pair over a selected condition (22 of the 315 probed shapes): a group selected over a `Distinct` with a nullable comparison in it (`G && Id > 0`), a selected AND/OR group that the next `Select` negates, and a selected `!(A == 3 && B != 1)`. The check can't tell there that the value is known.
+- Inside a branch of a set operator the context doesn't remember the conditions it found known, so a chain there is walked again on every read. Cost measured in G-01.
 
 ## P11 Amendments (M/L)
 
 - A-1 (2026-12-23, implementation) — TO-1 loses the double-negated ordering condition: `Id == Id` is a compiler warning (CS1718) in a test. TO-8 covers the same marker through `string.Compare`. The TO-8 conditions sit in the TO-1 test, and TO-10 and TO-11 share one test on SQLite and PostgreSQL.
+
+- A-2 (2026-12-24, review) — the review of PR #6749 found pairs that still folded: a row in a `BETWEEN` bound or an `IN` value, and a condition used as a value. All of them fold on master too. Adds SC-7, D-3, E-3, E-4 and TO-12 to TO-16. re-derives: D-1, SC-5.
+  - class: every answer the check delegates to, searched as `CanBeUnknown(` over `SqlPredicate.cs` and `bool CanBeNullable(` over `Source/LinqToDB`. Of the 15 predicate kinds, `Like`, `SearchString`, `Exists`, `True` and `False` stay on the default arm: the first two ask the nullability of each operand and can't take a row, the others are never UNKNOWN. A `SqlSearchCondition` with `CanReturnUnknown` set answers with that value. Of the 40 `CanBeNullable` answers two were wrong for this check: `SqlSearchCondition` (always false, D-3) and `SqlRowExpression` (NULL only when all values are, `IsNullOperand`). `CASE`, `COALESCE`, casts, functions and CTE fields pass on what their operands answer; a scalar subquery is always nullable; one declared not nullable is in P10.
+
+- A-3 (2026-12-25, sync) — `b7c01a3e4` merges five master commits. Of the files in P7 it changes two: `SqlSearchCondition.cs` resets one more field of its pooled null-check visitor (#6586), which the check doesn't use, and `BasicSqlOptimizer.cs` adds row matching with NULL arms for keyless `UPDATE` (#6642), which asks the nullability of fields without the delegate and builds no opposite pair. The branch has no `[ActiveIssue]` gate; the gates the merge adds (#6639, #6641, #6688, #6689) are other defects. The merged tree has not been tested locally, `test-all` covers it.
 
 ## P12 Critic verdict (M/L)
 
@@ -150,3 +197,17 @@ Critic round 2 (fable, against the operand check): **weak**. It found the null-c
 2. A row operand counted as nullable only when all its values are — confirmed, D-1 and TO-11.
 3. No witness for two clauses — the all-`<>` group in TO-1 and the nested null check in TO-6.
 4. Longer SQL in two more shapes — confirmed, in P10.
+
+Critic round 3 (fable, against A-2: E-1, E-3, E-4): **weak**. It found no wrong fold, no leak of the delegate and no loop. Responses:
+
+1. The overrule of a wrapper marked not nullable has no producer — confirmed by a search, removed.
+2. No arm for the delegate in an override context — two arms in TO-12, with a mutation each.
+3. No arm for a set-operator branch, a CTE field and a surviving column — TO-16.
+4. TO-15 may be green before the change — the first version was wrong: it expected a selected `V == 3` to be UNKNOWN (U-14). Its conditional arm is red at `38d16e1fb`.
+5. The AST shapes behind TO-12 and TO-14 weren't measured — they were, in U-12. TO-14 now also checks the rows.
+6. No arm for a nullable row on the left — TO-13.
+7. Exponential cost over a chain of selected conditions — the context remembers the conditions that can't be UNKNOWN, measured in G-01.
+8. D-3's failure mode was missing from P10 and named a wrong example — both fixed.
+9. The gates are for the earlier head — run again for A-2.
+
+The answers to round 3 and A-2 are committed as `83279bcda`. Added after round 3, so not seen by the critic: the rule for a selected known condition (D-3, `IsSelectedAsKnown`), the final form of TO-15, and TO-16. `code-reviewer` on another model read the rule and found no wrong fold (G-09). not re-attacked: `83279bcda`, A-3 (sync only)

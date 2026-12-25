@@ -62,6 +62,7 @@ Skip if the rule has no code fix. `dotnet format` traps (each cost a cycle on #5
 
 Then judge:
 - **Rebuild** the fixed corpus (`-c Testing --no-dependencies`) → must compile (unless an opt-in option intentionally introduces type errors — see below).
+- **Run the converted tests** when the fix changes the receiver's type or ties the code to one provider: on the provider the rewrite targets and on one other. Compiling is not enough there, and the consumer may hold no compiled query or correlated subquery, so add those two shapes as scratch tests. Rule and cases: [`authoring-analyzers.md`](../../docs/authoring-analyzers.md) → *Run the rewritten query, don't only compile it*.
 - **`git diff`** → comments/formatting intact, no swallowed tokens/`;`, no over-collapsed multi-line chains.
 - **Re-run report mode** → the **remaining** diagnostics are the skipped sites. Each must be a genuine no-fix decline (return-type divergence, non-constant modifier, unrecognized/non-convertible shape), **not** a convertible site the fix wrongly skipped. **A partial subset is a red flag, not an acceptable outcome** — if convertible sites are skipped, that's a code-fix defect (the #5703 case was `WellKnownFixAllProviders.BatchFixer` dropping physically-clustered edits; fix = a custom `DocumentBasedFixAllProvider`, see `authoring-analyzers.md`). Prove the fix with a **≥3-adjacent-occurrences** unit test (the Roslyn SDK's Fix-All leg).
 

@@ -45,7 +45,7 @@ Only on the user's request. Ask once, up front:
 
 - **Classes:**
   - Triage sets `testable`, `has-existing-test`, `not-testable` and `not-a-bug`.
-  - `open-pr-overlap` sets `pending-pr`.
+  - `open-pr-overlap` sets `pending-pr`, and so does the hand check of its `uncitedTest` list.
   - Hand review sets `relink`, `review` and `existing-passing`. `relink` is an existing test gated under the wrong
     issue, or one that needs a rewrite to cite this one. `review` is left to the maintainer. `existing-passing` is
     an existing ungated test that passes, attributed in phase 6.
@@ -74,7 +74,9 @@ Each phase ends with a count in the plan or the scratch folder, so the next sess
    regression test, and neither is one that asserts the buggy result without saying so. A re-run of
    `merge-triage` keeps these hand classes and lists under `classKept` where triage disagrees.
 4. `-Action open-pr-overlap`. A row whose open PR already adds a test becomes `pending-pr` and gets no test. Every PR
-   listed under `diffFailed` is checked by hand.
+   listed under `diffFailed` or `uncitedTest` is checked by hand. `uncitedTest` is a PR that adds a test without
+   citing the issue: read the test, and when it covers the issue, set the row to `pending-pr`. (#6453: its uncited
+   test left #6352 `testable`, so the sweep added a second test, whose gate the fix then tripped.)
 
 ### 2. Plan
 

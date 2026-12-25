@@ -117,8 +117,12 @@ query($owner: String!, $name: String!, $n: Int!) {
       number title url state isDraft mergedAt headRefOid baseRefName
       author { login } mergedBy { login } milestone { title } mergeCommit { oid }
       closingIssuesReferences(first: 50) { nodes { number repository { nameWithOwner } } }
-      reviews(first: 100) { nodes { id state submittedAt author { login } commit { oid } } }
+      reviews(first: 100, states: [APPROVED, CHANGES_REQUESTED, DISMISSED]) {
+        pageInfo { hasNextPage }
+        nodes { id state submittedAt author { login } commit { oid } }
+      }
       timelineItems(first: 100, itemTypes: [REVIEW_DISMISSED_EVENT]) {
+        pageInfo { hasNextPage }
         nodes { ... on ReviewDismissedEvent { createdAt previousReviewState review { id } } }
       }
     }
@@ -128,6 +132,11 @@ query($owner: String!, $name: String!, $n: Int!) {
 $data = Read-Gh -Json @('api', 'graphql', '-f', "query=$query", '-f', "owner=$Owner", '-f', "name=$Name", '-F', "n=$Pr")
 $view = $data.data.repository.pullRequest
 if (-not $view) { Exit-WithError "PR #$Pr not found in $MainRepo" -Code 2 }
+# Every reply in a thread is a COMMENTED review, so the query asks for the deciding states only. (#6430: 128 reviews, and
+# the approval was past the first 100.) A second page of deciding reviews would hide the newest ones: refuse to judge.
+if ($view.reviews.pageInfo.hasNextPage -or $view.timelineItems.pageInfo.hasNextPage) {
+    Exit-WithError "PR #$Pr has more than 100 deciding reviews or dismissals; this check reads only the first 100" -Code 2
+}
 
 $merged = $view.state -eq 'MERGED'
 $mode   = if ($Audit) { 'audit' } elseif ($Post) { 'post' } else { 'pre' }
