@@ -29,6 +29,9 @@ Usage (via the PowerShell tool, from the linq2db checkout):
             THROWS with the server's error, and goes on. End every table name with `id` and drop the tables in a
             `finally`: `id` is random, so parallel runs don't collide, and it reads ID in the output. Include a case
             that must pass on every build and, when there is one, a case that is known to differ.
+            In a CompiledQuery, write `db.GetTable<T>().TableName(_name)` inside the lambda, with the name in a static
+            field. A helper method that returns the table fails there on every build with "The LINQ expression could not
+            be converted to SQL", which reads like a library error.
 -Providers  configuration names as in DataProviders.json. SqlCe, SQLite.MS, DuckDB, Access.LibRed.Accdb and
             Access.Ace.Odbc run on a new empty file that is deleted afterwards. The others use the connection string of
             that name from UserDataProviders.json, then DataProviders.json: start and reserve those servers first.
@@ -39,8 +42,13 @@ Usage (via the PowerShell tool, from the linq2db checkout):
 Driver packages come from the NuGet cache, in the version Directory.Packages.props pins when it is there, else the
 newest. Each build and provider runs in its own process, at normal priority: on a full machine a short low-priority one never gets to run.
 
-Output is a single JSON document: { ok, libs[], runs[], differences[] }. A run is { lib, provider, ok, timedOut, log },
-and `log` has the whole output. `ok: false` means that the run did not finish, so it is "not tested", never "same".
+Every log starts with `# linq2db <version>, <provider class>`, the build that really ran. A run on another build than the
+one asked for is `ok: false`. The comparison leaves that line out. (#6581: one log of the PR build was a copy of the master
+result, and nothing in it showed which build had run.)
+
+Output is a single JSON document: { ok, libs[], runs[], differences[] }. A run is { lib, provider, ok, timedOut, version,
+log }, and `log` has the whole output. `ok: false` means that the run did not finish or ran another build, so it is "not
+tested", never "same".
 A difference is { provider, lib, onlyInFirst[], onlyHere[] }. Exit codes: 0 = every run finished, 2 = some did not.
 #>
 
@@ -110,7 +118,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 	$pwsh      = (Get-Process -Id $PID).Path
 
 	$runs = @(foreach ($p in $providerList) { foreach ($lib in $libList) {
-		[pscustomobject]@{ lib = $lib.name; dir = $lib.dir; provider = $p; id = 'P' + [guid]::NewGuid().ToString('N').Substring(0, 7).ToUpperInvariant() }
+		[pscustomobject]@{ lib = $lib.name; dir = $lib.dir; version = $lib.productVersion; provider = $p; id = 'P' + [guid]::NewGuid().ToString('N').Substring(0, 7).ToUpperInvariant() }
 	} })
 
 	$results = @($runs | ForEach-Object -ThrottleLimit $Throttle -Parallel {
@@ -134,9 +142,11 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 
 		$text = ($stdout.Result + $stderr.Result).Replace($run.id, 'ID')
 		if (-not $finished) { $text += "TIMED OUT after $($using:TimeoutSeconds) s`n" }
+		$version = [regex]::Match($text, '(?m)^# linq2db (\S+), ').Groups[1].Value
+		if ($version -and $version -ne $run.version) { $text += "WRONG BUILD: $version ran, $($run.version) was asked for`n" }
 		[IO.File]::WriteAllText($log, $text)
 
-		[pscustomobject]@{ lib = $run.lib; provider = $run.provider; ok = $finished -and $process.ExitCode -eq 0; timedOut = -not $finished; log = $log }
+		[pscustomobject]@{ lib = $run.lib; provider = $run.provider; ok = $finished -and $process.ExitCode -eq 0 -and $version -eq $run.version; timedOut = -not $finished; version = $version; log = $log }
 	})
 
 	$differences = @(foreach ($p in $providerList)
@@ -145,7 +155,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 		foreach ($other in $results | Where-Object { $_.provider -eq $p -and $_.lib -ne $libList[0].name })
 		{
 			if (-not $first.ok -or -not $other.ok) { continue }
-			$diff = @(Compare-Object @(Get-Content $first.log) @(Get-Content $other.log) -CaseSensitive)
+			$diff = @(Compare-Object @(Get-Content $first.log | Where-Object { $_ -notlike '# linq2db *' }) @(Get-Content $other.log | Where-Object { $_ -notlike '# linq2db *' }) -CaseSensitive)
 			if ($diff.Count -eq 0) { continue }
 			[pscustomobject]@{
 				provider    = $p
@@ -362,7 +372,12 @@ public static class ProbeHost
 	{
 		$createAccess
 		LinqToDB.Data.DataConnection.SetConnectionStrings(new[] { new LinqToDB.Configuration.ConnectionStringSettings(name, connectionString, string.IsNullOrEmpty(provider) ? null : provider) });
-		Probe.Run(name, LinqToDB.DataOptionsExtensions.UseConfiguration(new LinqToDB.DataOptions(), name), id);
+		var options = LinqToDB.DataOptionsExtensions.UseConfiguration(new LinqToDB.DataOptions(), name);
+		var library = typeof(LinqToDB.Data.DataConnection).Assembly;
+		var version = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(library).InformationalVersion;
+		using (var db = new LinqToDB.Data.DataConnection(options))
+			System.Console.WriteLine("# linq2db " + version + ", " + db.DataProvider.GetType().Name);
+		Probe.Run(name, options, id);
 	}
 }
 "@
