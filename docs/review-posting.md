@@ -79,6 +79,8 @@ Invoke in one Bash call:
 pwsh -NoProfile -File .claude/scripts/post-pr-review.ps1 -ManifestScript .build/.agents/pr<n>-manifest.ps1
 ```
 
+Add `-CheckOnly` to run every check up to the first write (head, review body, line comments) and post nothing. File comments and replies are only counted. Run it before the round's other writes, such as thread replies and resolves.
+
 ### Manifest-to-finding mapping
 
 | Input                           | Manifest field | Notes |

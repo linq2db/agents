@@ -141,7 +141,7 @@ public static class CodeFixProbeDriver
 	{
 		using var ws = new AdhocWorkspace();
 		var project  = ws.AddProject(ProjectInfo.Create(ProjectId.CreateNewId(), VersionStamp.Default, "P", "P", LanguageNames.CSharp,
-			compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+			compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true),
 			parseOptions: new CSharpParseOptions(LanguageVersion.Preview),
 			metadataReferences: references.Select(Reference)));
 		var doc    = ws.AddDocument(project.Id, "T.cs", SourceText.From(source));

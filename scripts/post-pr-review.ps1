@@ -72,6 +72,12 @@ Manifest schema
 current diff, so a stale commitId stops the run before anything is written
 unless `allowStaleCommit` is set.
 
+`-CheckOnly` reads the manifest, runs every check up to the first write (head,
+review body, line comments) and stops: nothing is posted, and stdout carries
+{ ok, checkOnly, pr, commitId, lineComments, fileComments, replyComments } with
+the counts. Run it before any other write of the same round. (#6430: five
+threads were resolved before a bad anchor stopped the review.)
+
 When `verify` is true, after posting the script fetches the stored review
 body and line comments back from GitHub and byte-compares each against
 what was sent. Mismatches surface in the output's `verify` block and
@@ -87,11 +93,12 @@ fileThreads[], replyComments[], verify? }.
 Exit codes
 ----------
   0 = review created; every file thread + reply attached; verify (if requested) clean
+      (with -CheckOnly: the checks passed, nothing was posted)
   1 = hard failure (review creation failed, bad input, gh missing, etc.)
   2 = review created but >=1 file thread / reply attach failed, or verify found a mismatch
 #>
 
-param([string]$ManifestScript, [string]$ManifestFile)
+param([string]$ManifestScript, [string]$ManifestFile, [switch]$CheckOnly)
 
 $global:ScriptBaseName = 'post-pr-review'
 . "$PSScriptRoot/_shared.ps1"
@@ -266,6 +273,14 @@ if ($comments.Count -gt 0) {
     if ($anchorErrors.Count -gt 0) {
         Exit-WithError ("anchor validation failed — nothing was posted:`n  " + ($anchorErrors -join "`n  "))
     }
+}
+
+if ($CheckOnly) {
+    Write-JsonOutput ([ordered]@{
+        ok = $true; checkOnly = $true; pr = $pr; commitId = $commitId
+        lineComments = @($comments).Count; fileComments = @($fileComments).Count; replyComments = @($replyComments).Count
+    })
+    exit 0
 }
 
 if ($appendTo) {
