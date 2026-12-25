@@ -498,6 +498,14 @@ Measured on ACE OleDb / ODBC (#6203): under DISTINCT every NULL-aware key is rej
 
 **Don't re-attempt:** making `as` convertible without a maintainer decision reopening #5144. `ArrayLength` alone shipped. (#6103 plan, critic finding)
 
+## EXPR-TRANS: binding an untranslated `DateTime.Now` as a parameter everywhere
+
+**Tried:** making a client-side clock (`Now`, `UtcNow`) a query parameter wherever it appears, so that the cached SQL text stays the same.
+
+**Failed because:** in a projection nothing gives the parameter a type. DB2, Informix, Firebird, Sybase, SAP HANA ODBC and DuckDB failed the `DateTimeFunctionsTests` clock tests with `inline: False`. Beside a mapped column the parameter takes the column's type, and the same providers accept it.
+
+**Don't re-attempt:** a clock parameter in a projection, or a provider flag to choose between the forms. Decide by whether a mapped column stands beside the value: a parameter there, elsewhere a literal read on every execution. (#6185, plan amendments A-11 to A-13)
+
 ## EXPR-TRANS: probing builder-time evaluation through a `[SqlQueryDependent]` argument
 
 **Tried:** reaching `EvaluationHelper.EvaluateExpression`'s compiled-query `ArrayIndex` arm with `CompiledQuery.Compile((dc, id) => dc.Person.Where(…).TagQuery(tags[1]))`, since `TagQueryBuilder` calls `builder.EvaluateExpression<string>`.

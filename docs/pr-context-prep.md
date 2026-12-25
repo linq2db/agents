@@ -26,7 +26,7 @@ Stdin JSON is still accepted for callers that prefer the heredoc form (`pwsh ...
 **For the prior-review picture, project the file — don't hand-roll a projection.** Use `pwsh -NoProfile -File .claude/scripts/pr-context.ps1 -From .build/.agents/pr<n>-context.json -AuditSummary`. It makes no network call and returns:
 - every review with the finding IDs in it;
 - every thread joined to its first comment (path, line, outdated, author, replies);
-- other authors' review bodies as line arrays, identical bot notices merged;
+- other authors' review bodies as line arrays, identical bot notices merged; `-NewBodiesOnly` leaves out those from before your last submitted review and lists their ids in `omittedReviewBodies`;
 - your pending draft, if any;
 - the ID floor from your posted text (fold in the branch's `gaps.md` yourself).
 

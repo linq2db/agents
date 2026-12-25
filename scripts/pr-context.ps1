@@ -68,7 +68,7 @@ first comment's id on every reply). `issueComments[]` carry `id`.
 
 Audit projection (reads a prior -OutFile result; no gh, no git):
 
-      pwsh -NoProfile -File .claude/scripts/pr-context.ps1 -From .build/.agents/pr5503-context.json -AuditSummary [-OutFile <path>]
+      pwsh -NoProfile -File .claude/scripts/pr-context.ps1 -From .build/.agents/pr5503-context.json -AuditSummary [-NewBodiesOnly] [-OutFile <path>]
 
     With -OutFile the object goes to the file and stdout carries one summary line
     (before #5995 round 4 the flag was silently ignored here).
@@ -86,6 +86,12 @@ Audit projection (reads a prior -OutFile result; no gh, no git):
       `otherReviewBodies[]` — other authors' non-empty bodies, the claims step 2b
                      audits: { ids[], user, state, commitId, body[] } (lines; badge
                      markup and HTML comments stripped; identical bodies merged).
+      `omittedReviewBodies[]` — with -NewBodiesOnly, { id, user, submittedAt } of the
+                     bodies submitted before your last submitted review, which are
+                     then not in otherReviewBodies. For a later round whose earlier
+                     rounds audited them. Empty without the switch, and when you have
+                     no submitted review. A body edited after your review is omitted
+                     too: the API gives no edit time. (#6677: 40 KB of old bodies.)
       `idFloor`    — next ID per severity from your own posted text (reviews, review
                      comments, issue comments) and other agentic reviewers' reviews
                      and line comments (body carries "Agentic review"). The branch's
@@ -142,6 +148,7 @@ param(
     [string]$OutFile,
     [string]$From,
     [switch]$AuditSummary,
+    [switch]$NewBodiesOnly,
     [switch]$DiffPrep,
     [string[]]$Companion = @(),
     [string]$OwnDeltaBase
@@ -162,6 +169,8 @@ function Write-StaleContextWarning($Doc) {
         [Console]::Error.WriteLine("pr-context: WARNING -From file is for head $($Doc.headSha), origin/pr/$n is $(([string]$ref).Trim()). Reload with -Pr $n -OutFile <path> (stdout is not the file).")
     }
 }
+
+if ($NewBodiesOnly -and -not $AuditSummary) { Exit-WithError -Message '-NewBodiesOnly needs -AuditSummary' -NextAction 'pass -From <path> -AuditSummary -NewBodiesOnly' }
 
 # Diff-prep projection: every multi-pass review rebuilt this manifest by hand from nameStatus (#5673).
 if ($DiffPrep) {
@@ -268,8 +277,16 @@ if ($From -or $AuditSummary) {
     # and HTML comments carry no claim and are most of its size. Identical bodies (a bot's "unable to review"
     # notice) collapse into one entry listing every review id. The body is an array of lines, so a result persisted
     # past the tool-output cap still pages with Read.
-    $otherBodies = [ordered]@{}
+    $lastOwnReview = if ($NewBodiesOnly) {
+        $doc.reviews | Where-Object { $_.user -eq $me -and $_.submitted_at } | ForEach-Object { [datetime]$_.submitted_at } | Sort-Object | Select-Object -Last 1
+    }
+    $omittedBodies = [System.Collections.Generic.List[object]]::new()
+    $otherBodies   = [ordered]@{}
     foreach ($r in @($doc.reviews | Where-Object { $_.user -ne $me -and ([string]$_.body).Trim() })) {
+        if ($lastOwnReview -and $r.submitted_at -and [datetime]$r.submitted_at -lt $lastOwnReview) {
+            $omittedBodies.Add([ordered]@{ id = $r.id; user = $r.user; submittedAt = Format-When $r.submitted_at })
+            continue
+        }
         $body = [regex]::Replace([string]$r.body, '(?s)<picture>.*?</picture>|<!--.*?-->', '')
         $body = ($body -replace '(\r?\n){3,}', "`n`n").Trim()
         $key  = "$($r.user)`n$body"
@@ -336,6 +353,7 @@ if ($From -or $AuditSummary) {
         replyOnlyReviews   = $replyOnly
         threads            = $threads
         otherReviewBodies  = @($otherBodies)
+        omittedReviewBodies = $omittedBodies.ToArray()
         issueCommentAuthors = $authors
         ownIssueComments   = @($ownIssue | ForEach-Object { [ordered]@{ id = $_.id; findingIds = @(Get-FindingIds $_.body); excerpt = Get-Excerpt $_.body } })
     }) -OutFile $OutFile -Summary ([ordered]@{
@@ -344,6 +362,7 @@ if ($From -or $AuditSummary) {
         threads            = $threads.Count
         otherOpenThreads   = @($threads | Where-Object { -not $_.own -and -not $_.isResolved }).Count
         otherReviewBodies  = @($otherBodies).Count
+        omittedReviewBodies = $omittedBodies.Count
     })
     return
 }

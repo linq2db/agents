@@ -1,0 +1,379 @@
+#!/usr/bin/env pwsh
+#requires -Version 7
+<#
+Run one C# file of queries on two or more linq2db.dll builds and on several databases, and compare the outputs.
+
+Why this script exists
+----------------------
+"Works on master, throws on the PR" can be settled on CI binaries, without a local build (evidence-discipline.md ->
+"The same recipe can run the queries on a real server"). Each probe used to rebuild the same loader by hand, and most
+of that time went into the drivers: native parts, their dependencies, the order they load in. This script holds that
+part. The queries stay yours.
+
+Usage (via the PowerShell tool, from the linq2db checkout):
+
+    .claude/scripts/ci-linq2db-lib.ps1 -RunId <PR build run>     -OutDir .build/.agents/pr6695/head
+    .claude/scripts/ci-linq2db-lib.ps1 -RunId <master build run> -OutDir .build/.agents/pr6695/base
+    .claude/scripts/ci-lib-probe.ps1 -Libs 'base=.build/.agents/pr6695/base,head=.build/.agents/pr6695/head' `
+        -Probe .build/.agents/pr6695/probe.cs -Providers 'SqlCe,SqlServer.2022,Informix.DB2' -OutDir .build/.agents/pr6695/out
+
+-Libs       name=folder pairs, each folder holding a linq2db.dll. The first one is what the others are compared with.
+-Probe      a C# file with this entry point (its own `using` lines at the top):
+
+                public static class Probe
+                {
+                    public static void Run(string provider, LinqToDB.DataOptions options, string id) { … }
+                }
+
+            Print one line per case with `ProbeCase.Run("name", () => <value or list>)`: it prints the value, or
+            THROWS with the server's error, and goes on. End every table name with `id` and drop the tables in a
+            `finally`: `id` is random, so parallel runs don't collide, and it reads ID in the output. Include a case
+            that must pass on every build and, when there is one, a case that is known to differ.
+-Providers  configuration names as in DataProviders.json. SqlCe, SQLite.MS, DuckDB, Access.LibRed.Accdb and
+            Access.Ace.Odbc run on a new empty file that is deleted afterwards. The others use the connection string of
+            that name from UserDataProviders.json, then DataProviders.json: start and reserve those servers first.
+-Config     another file of that shape to read the connection strings from.
+-Package    extra NuGet package ids to load, for a provider this script has no list for.
+-Throttle / -TimeoutSeconds   processes at a time (default 4) and the limit of each one (default 120).
+
+Driver packages come from the NuGet cache, in the version Directory.Packages.props pins when it is there, else the
+newest. Each build and provider runs in its own process, at normal priority: on a full machine a short low-priority one never gets to run.
+
+Output is a single JSON document: { ok, libs[], runs[], differences[] }. A run is { lib, provider, ok, timedOut, log },
+and `log` has the whole output. `ok: false` means that the run did not finish, so it is "not tested", never "same".
+A difference is { provider, lib, onlyInFirst[], onlyHere[] }. Exit codes: 0 = every run finished, 2 = some did not.
+#>
+
+[CmdletBinding(DefaultParameterSetName = 'Parent')]
+param(
+	[Parameter(Mandatory, ParameterSetName = 'Parent')][string]$Libs,
+	[Parameter(Mandatory)][string]$Probe,
+	[Parameter(Mandatory, ParameterSetName = 'Parent')][string]$Providers,
+	[Parameter(Mandatory)][string]$OutDir,
+	[string]$Config,
+	[string]$Package,
+	[Parameter(ParameterSetName = 'Parent')][int]$Throttle       = 4,
+	[Parameter(ParameterSetName = 'Parent')][int]$TimeoutSeconds = 120,
+
+	# Set by the script itself for the process of one build and one provider.
+	[Parameter(Mandatory, ParameterSetName = 'Child')][string]$LibDir,
+	[Parameter(Mandatory, ParameterSetName = 'Child')][string]$Provider,
+	[Parameter(Mandatory, ParameterSetName = 'Child')][string]$Id
+)
+
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/_shared.ps1"
+
+$scratchProviders = 'SqlCe', 'SQLite.MS', 'DuckDB', 'Access.LibRed.Accdb', 'Access.Ace.Odbc'
+
+function Split-List([string]$Value)
+{
+	@($Value.Split(',', [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+
+function Get-ConnectionEntry([string]$Name)
+{
+	$files = if ($Config) { @($Config) } else { @('UserDataProviders.json', 'DataProviders.json') }
+	foreach ($file in $files | Where-Object { Test-Path $_ })
+	{
+		$json = Get-Content -Raw $file | ConvertFrom-Json -AsHashtable
+		foreach ($section in 'MyConnectionStrings', 'LocalConnectionStrings', 'CommonConnectionStrings')
+		{
+			$connections = if ($json[$section]) { $json[$section]['Connections'] }
+			if ($connections -and $connections[$Name] -and $connections[$Name]['ConnectionString']) { return $connections[$Name] }
+		}
+	}
+}
+
+if ($PSCmdlet.ParameterSetName -eq 'Parent')
+{
+	if (-not (Test-Path $Probe)) { Exit-WithError "no probe file $Probe" -NextAction 'write the C# file first' }
+	if ($Config -and -not (Test-Path $Config)) { Exit-WithError "no config file $Config" -NextAction 'pass an existing -Config, or drop it' }
+
+	$libList = @(foreach ($pair in Split-List $Libs)
+	{
+		$name, $dir = $pair -split '=', 2
+		if (-not $dir -or -not (Test-Path "$dir/linq2db.dll")) { Exit-WithError "no linq2db.dll for '$pair'" -NextAction "pass -Libs 'name=folder,…'; ci-linq2db-lib.ps1 fills such a folder" }
+		$dir = (Resolve-Path $dir).Path
+		[pscustomobject]@{ name = $name; dir = $dir; productVersion = (Get-Item "$dir/linq2db.dll").VersionInfo.ProductVersion }
+	})
+	$providerList = Split-List $Providers
+
+	foreach ($name in $providerList | Where-Object { $_ -notin $scratchProviders })
+	{
+		if (-not (Get-ConnectionEntry $name)) { Exit-WithError "no connection string named '$name'" -NextAction 'use a name from DataProviders.json, or pass -Config' }
+	}
+
+	New-Item -ItemType Directory -Force $OutDir | Out-Null
+	$outFull   = (Resolve-Path $OutDir).Path
+	$probeFull = (Resolve-Path $Probe).Path
+	$pwsh      = (Get-Process -Id $PID).Path
+
+	$runs = @(foreach ($p in $providerList) { foreach ($lib in $libList) {
+		[pscustomobject]@{ lib = $lib.name; dir = $lib.dir; provider = $p; id = 'P' + [guid]::NewGuid().ToString('N').Substring(0, 7).ToUpperInvariant() }
+	} })
+
+	$results = @($runs | ForEach-Object -ThrottleLimit $Throttle -Parallel {
+		$run  = $_
+		$log  = "$using:outFull/$($run.provider)-$($run.lib).log"
+		$info = [Diagnostics.ProcessStartInfo]::new($using:pwsh)
+		$info.RedirectStandardOutput = $info.RedirectStandardError = $true
+		$info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.Encoding]::UTF8
+		$info.CreateNoWindow         = $true
+		$info.WorkingDirectory       = (Get-Location).Path
+		$arguments = @('-NoProfile', '-NonInteractive', '-File', $using:PSCommandPath, '-LibDir', $run.dir, '-Provider', $run.provider, '-Id', $run.id, '-Probe', $using:probeFull, '-OutDir', $using:outFull)
+		if ($using:Config)  { $arguments += '-Config',  $using:Config }
+		if ($using:Package) { $arguments += '-Package', $using:Package }
+		$arguments | ForEach-Object { $info.ArgumentList.Add($_) }
+
+		$process  = [Diagnostics.Process]::Start($info)
+		$stdout   = $process.StandardOutput.ReadToEndAsync()
+		$stderr   = $process.StandardError.ReadToEndAsync()
+		$finished = $process.WaitForExit($using:TimeoutSeconds * 1000)
+		if (-not $finished) { $process.Kill($true); $process.WaitForExit(); Remove-Item "$using:outFull/$($run.provider)-$($run.id).*" -Force -ErrorAction Ignore }
+
+		$text = ($stdout.Result + $stderr.Result).Replace($run.id, 'ID')
+		if (-not $finished) { $text += "TIMED OUT after $($using:TimeoutSeconds) s`n" }
+		[IO.File]::WriteAllText($log, $text)
+
+		[pscustomobject]@{ lib = $run.lib; provider = $run.provider; ok = $finished -and $process.ExitCode -eq 0; timedOut = -not $finished; log = $log }
+	})
+
+	$differences = @(foreach ($p in $providerList)
+	{
+		$first = $results | Where-Object { $_.provider -eq $p -and $_.lib -eq $libList[0].name }
+		foreach ($other in $results | Where-Object { $_.provider -eq $p -and $_.lib -ne $libList[0].name })
+		{
+			if (-not $first.ok -or -not $other.ok) { continue }
+			$diff = @(Compare-Object @(Get-Content $first.log) @(Get-Content $other.log) -CaseSensitive)
+			if ($diff.Count -eq 0) { continue }
+			[pscustomobject]@{
+				provider    = $p
+				lib         = $other.lib
+				onlyInFirst = @($diff | Where-Object SideIndicator -eq '<=' | ForEach-Object InputObject)
+				onlyHere    = @($diff | Where-Object SideIndicator -eq '=>' | ForEach-Object InputObject)
+			}
+		}
+	})
+
+	$ok = -not ($results | Where-Object { -not $_.ok })
+	Write-JsonOutput ([pscustomobject]@{
+		ok          = $ok
+		libs        = @($libList | Select-Object name, productVersion)
+		runs        = @($results | Sort-Object provider, lib)
+		differences = $differences
+	})
+	exit ($ok ? 0 : 2)
+}
+
+# One build, one provider -------------------------------------------------------------------------------------------
+
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$cache = $env:NUGET_PACKAGES ? $env:NUGET_PACKAGES : "$HOME/.nuget/packages"
+$pins  = (Test-Path 'Directory.Packages.props') ? (Get-Content -Raw 'Directory.Packages.props') : ''
+
+# Finds what a driver references and nobody loaded: the package named like the assembly, in the lowest version that is
+# high enough, as NuGet would. In C#, because a driver can ask from a thread without a PowerShell runspace.
+Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Loader;
+
+public static class NuGetCache
+{
+    static string _root;
+
+    public static void Resolve(string root)
+    {
+        _root = root;
+        AssemblyLoadContext.Default.Resolving += Load;
+    }
+
+    static Assembly Load(AssemblyLoadContext context, AssemblyName name)
+    {
+        var package = Path.Combine(_root, name.Name.ToLowerInvariant());
+        if (!Directory.Exists(package)) return null;
+
+        var folders = Directory.GetDirectories(package)
+            .Select(d => (dir: d, version: Parse(Path.GetFileName(d))))
+            .OrderBy(d => d.version)
+            .ToList();
+        var best = folders.Where(d => name.Version == null || d.version >= new Version(name.Version.Major, name.Version.Minor, Math.Max(0, name.Version.Build)))
+            .Concat(folders.AsEnumerable().Reverse())
+            .FirstOrDefault().dir;
+        var lib  = best == null ? null : LibFolder(best);
+        var file = lib  == null ? null : Path.Combine(lib, name.Name + ".dll");
+        return file != null && File.Exists(file) ? context.LoadFromAssemblyPath(file) : null;
+    }
+
+    public static Version Parse(string text)
+    {
+        return Version.TryParse(text.Split('-')[0], out var v) ? new Version(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision)) : new Version(0, 0, 0, 0);
+    }
+
+    public static string LibFolder(string package)
+    {
+        foreach (var parent in new[] { "runtimes/win/lib", "lib" })
+        {
+            var path = Path.Combine(package, parent);
+            if (!Directory.Exists(path)) continue;
+
+            var best = Directory.GetDirectories(path)
+                .Select(d => (dir: d, rank: Rank(Path.GetFileName(d))))
+                .Where(d => d.rank > 0)
+                .OrderByDescending(d => d.rank)
+                .FirstOrDefault().dir;
+            if (best != null) return best;
+        }
+        return null;
+    }
+
+    static int Rank(string tfm)
+    {
+        if (tfm.StartsWith("netstandard2.")) return tfm == "netstandard2.1" ? 2 : 1;
+        return tfm.StartsWith("net") && Version.TryParse(tfm.Substring(3), out var v) && v.Major >= 5 && v.Major <= Environment.Version.Major ? 10 + v.Major : 0;
+    }
+}
+'@
+[NuGetCache]::Resolve($cache)
+
+function Get-PackageFolder([string]$PackageId)
+{
+	$cached = @(Get-ChildItem "$cache/$($PackageId.ToLowerInvariant())" -Directory -ErrorAction Ignore)
+	if ($cached.Count -eq 0) { throw "package $PackageId is not in $cache" }
+	$pinned  = [regex]::Matches($pins, "Include=""$([regex]::Escape($PackageId))""[^>]*Version=""([^""]+)""", 'IgnoreCase') | ForEach-Object { $_.Groups[1].Value }
+	$ordered = $cached | Sort-Object { [NuGetCache]::Parse($_.Name) } -Descending
+	$pick    = $ordered | Where-Object { $_.Name -in $pinned } | Select-Object -First 1
+	($pick ?? $ordered[0]).FullName
+}
+
+function Import-Package([string]$PackageId)
+{
+	$folder = Get-PackageFolder $PackageId
+	Get-ChildItem "$folder/runtimes/win-x64/native" -Filter '*.dll' -ErrorAction Ignore | ForEach-Object { [void][Runtime.InteropServices.NativeLibrary]::Load($_.FullName) }
+	$lib = [NuGetCache]::LibFolder($folder)
+	if ($lib) { Get-ChildItem $lib -Filter '*.dll' | ForEach-Object { [void][Reflection.Assembly]::LoadFrom($_.FullName) } }
+}
+
+$libRed   = 'LibRed.Core', 'LibRed.Engine', 'LibRed.Sql', 'LibRed.Ado'
+$scratch  = "$OutDir/$Provider-$Id"
+$isAccess = $Provider -in 'Access.LibRed.Accdb', 'Access.Ace.Odbc'
+$exitCode = 0
+
+try
+{
+	$packages, $connection, $driver = switch -Regex ($Provider)
+	{
+		# LibRed also creates the file for the ODBC driver, which can't create one.
+		'^Access\.LibRed\.Accdb$' { $libRed, "Data Source=$scratch.accdb", $null; break }
+		'^Access\.Ace\.Odbc$'     { $libRed, "Driver={Microsoft Access Driver (*.mdb, *.accdb)};Dbq=$scratch.accdb", $null; break }
+		'^SqlCe$'                 { @(), "Data Source=$scratch.sdf", $null; break }
+		'^SQLite\.MS$'            { ('SQLitePCLRaw.core', 'SQLitePCLRaw.provider.e_sqlite3', 'SQLitePCLRaw.config.e_sqlite3', 'SQLitePCLRaw.lib.e_sqlite3', 'Microsoft.Data.Sqlite.Core'), "Data Source=$scratch.sqlite;Pooling=False", 'SQLite.MS'; break }
+		'^DuckDB$'                { ('DuckDB.NET.Bindings.Full', 'DuckDB.NET.Data.Full'), "Data Source=$scratch.duckdb", 'DuckDB'; break }
+		default
+		{
+			$entry = Get-ConnectionEntry $Provider
+			$list  = switch -Regex ($Provider)
+			{
+				'^SqlServer\..*\.MS$'                 { 'Microsoft.Data.SqlClient.SNI.runtime', 'Microsoft.Data.SqlClient'; break }
+				'^SqlServer\.'                        { 'runtime.win-x64.runtime.native.System.Data.SqlClient.sni', 'System.Data.SqlClient'; break }
+				'^(MySqlConnector|MariaDB)\.'         { 'MySqlConnector'; break }
+				'^MySql\.'                            { 'MySql.Data'; break }
+				'^PostgreSQL\.'                       { 'Npgsql'; break }
+				'^Oracle\..*Managed$'                 { 'Oracle.ManagedDataAccess.Core'; break }
+				'^Firebird\.'                         { 'FirebirdSql.Data.FirebirdClient'; break }
+				'^Sybase\.Managed$'                   { 'AdoNetCore.AseClient'; break }
+				'^(DB2|Informix\.DB2)$'               { 'Net.IBM.Data.Db2'; break }
+				'^SapHana\.Native$'                   { 'Sap.Data.Hana.Net.v10.0'; break }
+				default { if (-not $Package) { throw "no driver list for $Provider, pass -Package" } }
+			}
+			@($list), $entry['ConnectionString'], $entry['Provider']
+		}
+	}
+
+	if ('Net.IBM.Data.Db2' -in $packages)
+	{
+		# Before the driver loads. The Windows client can still garble an error text; the error code is right.
+		$env:PATH        = "$(Get-PackageFolder 'Net.IBM.Data.Db2')/buildTransitive/clidriver/bin;$env:PATH"
+		$env:DB2CODEPAGE = '1208'
+		if ($Provider -eq 'Informix.DB2') { $env:DELIMIDENT = 'Y' }
+	}
+
+	@($packages) + @(Split-List $Package) | Where-Object { $_ } | ForEach-Object { Import-Package $_ }
+
+	if ($Provider -eq 'SQLite.MS')       { [SQLitePCL.Batteries_V2]::Init() }
+	if ($Provider -eq 'Access.Ace.Odbc') { [void][Reflection.Assembly]::Load('System.Data.Odbc') }
+	if ($Provider -eq 'SqlCe')
+	{
+		# The Private assembly: the Desktop one reports "Native components … not loaded".
+		$sqlCe = "$env:ProgramFiles/Microsoft SQL Server Compact Edition/v4.0/Private"
+		[void][Runtime.InteropServices.NativeLibrary]::Load("$sqlCe/amd64/sqlceme40.dll")
+		[void][Reflection.Assembly]::LoadFrom("$sqlCe/System.Data.SqlServerCe.dll")
+		$engine = [Data.SqlServerCe.SqlCeEngine]::new($connection)
+		try { $engine.CreateDatabase() } finally { $engine.Dispose() }
+	}
+
+	[void][Reflection.Assembly]::LoadFrom("$LibDir/linq2db.dll")
+
+	$createAccess = $isAccess ? 'LinqToDB.DataProvider.Access.AccessTools.CreateDatabase(path, LinqToDB.DataProvider.Access.AccessProvider.LibRed);' : ''
+	$source = (Get-Content -Raw $Probe) + @"
+
+public static class ProbeCase
+{
+	public static void Run(string name, System.Func<object> value)
+	{
+		string text;
+		try
+		{
+			text = Format(value());
+		}
+		catch (System.Exception ex)
+		{
+			while (ex.InnerException != null) ex = ex.InnerException;
+			text = "THROWS " + ex.GetType().Name + ": " + ex.Message.Replace("\r", "").Replace("\n", " ");
+		}
+		System.Console.WriteLine(name + " = " + text);
+	}
+
+	static string Format(object value)
+	{
+		if (value is null)   return "null";
+		if (value is string) return (string)value;
+		if (value is System.Collections.IEnumerable list) return "[" + string.Join("; ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Cast<object>(list), Format)) + "]";
+		return System.Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);
+	}
+}
+
+public static class ProbeHost
+{
+	public static void Run(string name, string connectionString, string provider, string path, string id)
+	{
+		$createAccess
+		LinqToDB.Data.DataConnection.SetConnectionStrings(new[] { new LinqToDB.Configuration.ConnectionStringSettings(name, connectionString, string.IsNullOrEmpty(provider) ? null : provider) });
+		Probe.Run(name, LinqToDB.DataOptionsExtensions.UseConfiguration(new LinqToDB.DataOptions(), name), id);
+	}
+}
+"@
+	# The reference assemblies pwsh ships: its loaded runtime assemblies fail with CS1069 on List<>.
+	$references = @("$LibDir/linq2db.dll") + @(Get-ChildItem "$PSHOME/ref" -Filter '*.dll' | ForEach-Object FullName)
+	Add-Type -TypeDefinition $source -ReferencedAssemblies $references -IgnoreWarnings -WarningAction SilentlyContinue
+
+	[ProbeHost]::Run($Provider, $connection, $driver, "$scratch.accdb", $Id)
+}
+catch
+{
+	$exitCode = 1
+	$ex = $_.Exception
+	while ($ex.InnerException) { $ex = $ex.InnerException }
+	"RUN FAILED $($ex.GetType().Name): $($ex.Message)"
+	$ex.StackTrace
+}
+finally
+{
+	[GC]::Collect()
+	[GC]::WaitForPendingFinalizers()
+	Get-ChildItem $OutDir -Filter "$Provider-$Id.*" | ForEach-Object { try { Remove-Item $_.FullName -Force } catch { [Console]::Error.WriteLine("left $($_.TargetObject)") } }
+}
+exit $exitCode
