@@ -33,6 +33,9 @@ A-3 adds three more regressions of [#5468](https://github.com/linq2db/linq2db/pu
 - SC-13 `Sql.Ext.Lag` / `Lead` over `object` with a number of another type as the default return the value and the default unchanged, on every provider with a LAG default; `Sql.Window.Lag` / `Lead` keep their behaviour (A-3).  → TO-14
 - SC-14 A value function over `object` returns NULL where the window has no row (A-3).  → TO-13
 - SC-15 A variable under `Sql.NoConvert` does not make a query of its own for each value (A-3).  → TO-15
+- SC-16 `Sql.Ext.Sum` over a narrow or unsigned number passed as `object` returns a sum that does not fit the type of the argument, as on master and in 6.3.0: plain, with a frame, with KEEP (A-4).  → TO-16, TO-19
+- SC-17 A framed chain with a user-defined member anywhere in it (a clause after `Over()`, a property before it, a boundary, a member after the frame) fails with `Error_WindowFunction_CustomFunction`, as a user-defined function does (A-4).  → TO-3
+- SC-18 KEEP keeps the `DISTINCT` of the function and the NULLS position of its ORDER BY; `Min` / `Max` do not need the `DISTINCT` and work without it (A-4).  → TO-17
 
 ## P3 Constraints & anti-goals (M/L)
 
@@ -103,6 +106,8 @@ A-3 adds three more regressions of [#5468](https://github.com/linq2db/linq2db/pu
 - E-12 `Source/LinqToDB/Internal/Extensions/ReflectionExtensions.cs:IsWidenedTo` — the implicit numeric conversions of C#, from the table `CanConvertTo` already has, without `char` (text in a database) and without `float` for 32 and 64 bit integers (A-3).
 - E-10 `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuildVisitor.cs:ConvertExtension` — no cache-key registration for a `Sql.NoConvert` call (A-3).
 - E-11 `Tests/Linq/Linq/CachingTests.cs` — TO-15 (A-3).
+- E-1 (A-4) also: refuse every framed chain that leaves the converter through a member outside `AnalyticFunctions`; the frame is looked for in the whole chain (`HasFrame`), because the pre-pass stops at the first user-defined member; widen the argument of `Sum` when the chain returns `object`; pass the modifier to KEEP; two comments that described the frames of 6.3.0 and `NTile` as `int`.
+- E-2 (A-4) also: `WidenNumber`; `BuildAggregateWithKeep` applies `Distinct()` and the NULLS position. The shipped public overload keeps its signature.
 
 ## P7 Impact map (M/L)
 
@@ -125,6 +130,9 @@ A-3 adds three more regressions of [#5468](https://github.com/linq2db/linq2db/pu
 - `Source/LinqToDB/Internal/SqlQuery/QueryHelper.cs:636` — `GetColumnDescriptor` reads through LAG / LEAD to the value's column, for the default and for the result; a cast between them ends that, which D-4 relies on — covered by E-2 (A-3)
 - `Source/LinqToDB/Internal/Extensions/ReflectionExtensions.cs` — `CanConvertTo` also accepts `op_Explicit` (`decimal` → `int`), so it cannot say what widens; its callers do not change — covered by E-12 (A-3)
 
+- `Source/LinqToDB/Internal/DataProvider/Translation/LegacyMemberConverterBase.cs:TryConvertAnalyticFunction` — every exit that leaves a framed chain to the legacy pipeline: a member outside `AnalyticFunctions` (refused), no root function behind a property (refused), an unknown `AnalyticFunctions` method, no `Over()`, a function outside the frame list. The last three need a user-defined member in the chain, which is refused first — covered by E-1 (A-4)
+- `Source/LinqToDB/Linq/Translation/WindowFunctionsMemberTranslator.cs:908-923,938` — KEEP reads the ORDER BY items with their NULLS position and refuses first where there is no KEEP; Oracle is the only provider with KEEP and allows DISTINCT, so the server answers `SUM(DISTINCT …) KEEP` with ORA-30482, as in 6.3.0 — covered by E-2 (A-4)
+
 ## P8 Test obligations (M/L)
 
 - TO-1 `LegacyAnalytic_RowsFrameOverTypeWithoutOverload` (`Max` / `Min` over `DateTime?` and `string`) and `LegacyAnalytic_RowsFrameOverNarrowNumber` (`Sum` over `sbyte`, `byte?`, `short`, `ushort`, `uint`, `ulong` with sums above 100 million, no other aggregate in the query), ROWS frames, two of them empty for the first row, against client-computed values; Firebird 3 refuses ROWS — providers: all with window functions — proof: red→green
@@ -144,10 +152,19 @@ A-3 adds three more regressions of [#5468](https://github.com/linq2db/linq2db/pu
   - separates: 4294967298 truncated is 2, 1.5 truncated is 1; the `decimal` values have a fraction
   - `LagLeadDefaultNeedsAWiderType`: 16777217 with a `float` default, `uint` and `ulong` defaults over `int`, an `int` default over `long`, `char` with a number — providers: SQLite and DuckDB, the rule is in the converter — proof: red→green
 - TO-15 `NoConvertArgumentOfOtherValue`: NULL, 1, 3 and NULL again in a `short?` under `Sql.NoConvert`, compared with a nullable column that holds NULLs — providers: all; `LegacyNTileArgumentOfOtherValue`: three `long` bucket counts through the converter — providers: SQLite and DuckDB, see U-11. Both with parameters and inlined, right rows and one cache miss — proof: red→green
+- TO-16 `LegacyAnalytic_SumOverObject` (`byte?`, `short`, `ushort`, `uint`, no frame) and `LegacyAnalytic_RowsFrameSumOverObject` — providers: all with window functions; SQL Server 2008 and Firebird 3 refuse the frame — proof: red→green
+  - separates: every sum is above the maximum of its argument's type (600 for `byte`, 12000000000 for `uint`)
+- TO-3 (A-4) `LegacyAnalytic_FrameOverCustomFunction` also has a user-defined clause after `Over()`, a property of a user-defined interface before it, a member after the frame and a boundary — providers: all with window functions; the converter raises the error — proof: red→green; mutations: `frameSeen` in place of `HasFrame`, no refusal for a property
+- TO-3 (A-4) `LegacyAnalytic_CustomFunctionOverFramedArgument`: a user-defined function without a frame over a framed argument is not refused — providers: all with window functions; SQL Server 2008 and Firebird 3 refuse the frame — proof: characterization; mutation: `HasFrame` steps into an inner `ToValue`
+- TO-19 `LegacyAnalytic_KeepSumOverObject`: a sum over `(object)byte` in KEEP above 255 — providers: Oracle, the only one with KEEP — proof: red→green
+- TO-8 (A-4) `LegacyAnalytic_FrameOverTypeWithoutSum` also has `Sum` over an enum backed by `byte` and `Average` over `bool` — providers: all with window functions; the converter raises the error — proof: characterization; mutation: no `IsEnum` check in `GetWiderNumericType`
+- TO-17 `KeepWithDistinctAndNullsPosition`: `DISTINCT` is in the SQL of `Sum` (not executed, the server refuses it), `Max` with `DISTINCT` runs, each NULLS position (`OrderBy`, `OrderByDesc`, `ThenBy`, `ThenByDesc`) is the opposite of the default of Oracle — providers: Oracle, the only one with KEEP — proof: red→green; mutations: no NULLS position, none in `ThenBy`, DISTINCT kept for `Max`
+- TO-2 (A-4) the date arm orders by the key descending: with the ascending order the expected value was the same for every row — providers: as TO-2 — proof: characterization
+- TO-18 `LegacyAnalytic_LagLeadOverObject`: NULL for the first and the last row over `(object)t.IntValue` without a default — providers: all with window functions; ClickHouse gives 0, the default of a column that is not Nullable — proof: characterization (the code is A-3's); mutation: no lift to nullable
 
 ## P9 Verification gates
 
-- G-01: pass — run after A-2 on SQLite, DuckDB, PostgreSQL 16, SQL Server 2022, MySQL 8, MariaDB 11, Firebird 5, ClickHouse (three drivers), Oracle 23, DB2, Informix, YDB, Access LibRed (Accdb and Mdb) and the SQL Server 2008 dialect on a 2022 server, direct and LinqService. Unverified: Firebird 3 (no database file in the local container) and SAP HANA.
+- G-01: pass — run after A-2 on SQLite, DuckDB, PostgreSQL 16, SQL Server 2022, MySQL 8, MariaDB 11, Firebird 5, ClickHouse (three drivers), Oracle 23, DB2, Informix, YDB, Access LibRed (Accdb and Mdb) and the SQL Server 2008 dialect on a 2022 server, direct and LinqService. Firebird 3 was run after A-4. Unverified: SAP HANA.
   - TO-1, TO-6: `LegacyAnalytic_RowsFrameOverTypeWithoutOverload`, `LegacyAnalytic_RowsFrameOverNarrowNumber`; mutation: a plain conversion in place of `Sql.NoConvert` — the second goes red on SQL Server 2022 (arithmetic overflow)
   - TO-2: `LegacyAnalytic_RangeFrameOverTypeWithoutOverload`
   - TO-3: `LegacyAnalytic_FrameOverCustomFunction`
@@ -164,14 +181,22 @@ A-3 adds three more regressions of [#5468](https://github.com/linq2db/linq2db/pu
     - TO-15: `NoConvertArgumentOfOtherValue`, `LegacyNTileArgumentOfOtherValue`; mutation: E-10 reverted — both red
     - TO-7 again: `AnalyticTests`, `WindowFunctionsTests`, `SqlExtensionsTests`, `CachingTests` on SQLite, DuckDB, SQL Server 2022, PostgreSQL 16, Oracle 23 and ClickHouse: 4631 cases, 0 failures. The whole `Tests.Linq` suite on SQLite.MS ran on the form before D-4: 16062 cases in four processes, 8 failures, the same as after A-2 and passing on a filled database
   - `test-diff-sweep.ps1` on the tree committed as `dbb1c5e26`, over #6623's head: 0 `chains`, 1 `nestedChains`, 1 `localModels` (both from master), 8 `throwsGates`; the full list is in the conventions line of A-2 in P11
-- G-02: pass — the SQL of 8326 baseline files of the G-01 runs against baselines master `4de41bbd8a3`: 8143 equal, 179 new (tests of this branch, of #6623 and one of master), 4 changed: the test of E-7 on three ClickHouse drivers, and `ParameterTestsNullable`, which depends on the machine's time zone. After A-3: 2062 files of the fixtures in TO-7 on six databases against `1ef88b0397`: 1872 equal, 189 new, 1 changed (`ParameterTestsNullable`).
+  - A-4, the final code, Release net10.0, direct and LinqService, 0 failures: `AnalyticTests` and `WindowFunctionsTests` in full on SQLite, DuckDB, Oracle 11, PostgreSQL 16, SQL Server 2022, MySQL 8, MariaDB 11, Firebird 3 and 5, ClickHouse (three drivers), DB2 and YDB (2343, 2756 and 2714 cases in three runs), and the `LegacyAnalytic_` tests in the SQL Server 2008 dialect against a 2022 server. Not run: Informix, Access LibRed, Oracle 23, SAP HANA.
+    - TO-3, TO-16, TO-17, TO-19: red on `af6b9b3674`, green with the fix: 16 cases on SQLite and Oracle 11
+    - TO-3: `LegacyAnalytic_FrameOverCustomFunction`; mutations: `frameSeen` in place of `HasFrame`, no refusal for a property — red on both. `LegacyAnalytic_CustomFunctionOverFramedArgument`; mutation: `HasFrame` steps into an inner `ToValue` — red
+    - TO-8: `LegacyAnalytic_FrameOverTypeWithoutSum`; mutation: no `IsEnum` check — red
+    - TO-16: `LegacyAnalytic_SumOverObject`, `LegacyAnalytic_RowsFrameSumOverObject`
+    - TO-17: `KeepWithDistinctAndNullsPosition`; mutations: no NULLS position, none in `ThenBy`, DISTINCT kept for `Max` — red on Oracle 11 each time
+    - TO-18: `LegacyAnalytic_LagLeadOverObject`; mutation: no lift to nullable — red
+    - TO-19: `LegacyAnalytic_KeepSumOverObject`
+- G-02: pass — the SQL of 8326 baseline files of the G-01 runs against baselines master `4de41bbd8a3`: 8143 equal, 179 new (tests of this branch, of #6623 and one of master), 4 changed: the test of E-7 on three ClickHouse drivers, and `ParameterTestsNullable`, which depends on the machine's time zone. After A-3: 2062 files of the fixtures in TO-7 on six databases against `1ef88b0397`: 1872 equal, 189 new, 1 changed (`ParameterTestsNullable`). After A-4: 2954 files of `AnalyticTests` and `WindowFunctionsTests` on the fourteen configurations of G-01 against the same commit: 2508 equal, 445 new (tests of this branch and of #6623), the rest the test of E-7 on ClickHouse.
 - G-03: pass — two internal constants in `PublicAPI.Unshipped.txt`; Release builds with `RunApiAnalyzersDuringBuild=true` are clean.
 - G-04: n/a — no shipped member changes.
-- G-05: pass — after A-2: Release build with analyzers of `LinqToDB` net462 and netstandard2.0 and of `Tests/Linq` net10.0, 0 warnings. Repeated after A-3 with the same result.
-- G-06: pass — diff read, only added or directly affected lines (A-3 included).
+- G-05: pass — after A-2: Release build with analyzers of `LinqToDB` net462 and netstandard2.0 and of `Tests/Linq` net10.0, 0 warnings. Repeated after A-3 with the same result, and after A-4 also for `LinqToDB` net10.0 and `Tests/Linq` net462.
+- G-06: pass — diff read, only added or directly affected lines (A-3 and A-4 included).
 - G-07: pass — nothing under `Tests/Tests.Playground`.
-- G-08: pass — no change to the SQL AST, `IDataProvider` or translator interfaces (A-3 included).
-- G-09: pass — covers: A-2, A-3. A-3: adversarial read (`plan-critic`, round 8) of the diff over `dbb1c5e26` before it was committed as `4b5cfae550`, unchanged since: `holds`. A-2: Adversarial read (`plan-critic`, round 5) of the diff over `85a707bffe` before it was committed as `cc4430f04` and `dbb1c5e26`, E-8 and the tests included: `holds`. Only its own item O-19, a column type for Access in a test entity, was added after the read.
+- G-08: pass — no change to the SQL AST, `IDataProvider` or translator interfaces (A-3 and A-4 included).
+- G-09: pass — covers: A-2, A-3, A-4. A-4: adversarial read (`plan-critic`, round 11) of the diff over `af6b9b3674` before it was committed as `c91b07c3a2`, unchanged since: `holds`. A-3: adversarial read (`plan-critic`, round 8) of the diff over `dbb1c5e26` before it was committed as `4b5cfae550`, unchanged since: `holds`. A-2: Adversarial read (`plan-critic`, round 5) of the diff over `85a707bffe` before it was committed as `cc4430f04` and `dbb1c5e26`, E-8 and the tests included: `holds`. Only its own item O-19, a column type for Access in a test entity, was added after the read.
 
 ## P10 Adjudicated (M/L)
 
@@ -180,6 +205,8 @@ A-3 adds three more regressions of [#5468](https://github.com/linq2db/linq2db/pu
 - `Sql.Ext.Min/Max/Sum/Average` with `Distinct` over the first set now meets the DISTINCT gate, as `int` does since 6.4.0. Most servers reject DISTINCT in OVER (measured: SQLite).
 - A user-defined `IsAggregate` function **without** a frame still loses the query's ORDER BY, as in 6.3.0 and on master (measured). It stays on the old pipeline.
 - `Sql.Ext.Lag` / `Lead` over `object` with a default that is neither the value's type nor a number for a number is passed on as it is: the server or the reader refuses it, or SQLite returns it in its own type (U-13). `Sql.Window.Lag` / `Lead` over `object` do the same on master (A-3).
+- A framed chain that goes through a conditional or a coalesce (`(flag ? a : b).ToValue()`) is not seen by `HasFrame` and leaves without the refusal (A-4).
+- The comment in `LegacyWindowChainRewriter.cs` says the `Sql.Window` KEEP builder has no `Distinct()`. It has one; the fix is still right not to offer the rewrite, because Oracle refuses DISTINCT in KEEP. Older than this branch, not changed (A-4).
 
 ## P11 Amendments (M/L)
 
@@ -201,6 +228,17 @@ A-3 adds three more regressions of [#5468](https://github.com/linq2db/linq2db/pu
   - known limits: P10 for a default that is not a number; D-4 for the casts to `Decimal(18, 10)` and `double`; U-11 for `NTile` over a type the server does not take.
   - found on the way, not changed: `Sql.Window.NTile` over an `int` variable is refused by Firebird 5, because the parameter gets a CAST; 6.3.0 writes the same CAST for `Sql.Ext`.
   - conventions: `testing.md` → *Test layout*, *narrowed provider set*, *Gating an assertion failure* and *A new test in an existing fixture copies its sibling's capability idioms* applied; `test-diff-sweep.ps1` over the tree committed as `4b5cfae550` against #6623's head: chains 0, nestedChains 1, narrowedSets 4, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 1, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 14, continuationChains 0, oneLineQueries 0, dbLessFixtures 0. `nestedChains` and `localModels` came with master. The four `narrowedSets` test the converter or the cache on the two servers that take every argument type, each with its reason above it; `LegacyAnalytic_NTileOverLongAndShort`, `LegacyAnalytic_LagLeadDefaultOfAnotherNumberType` and `NoConvertArgumentOfOtherValue` run everywhere. Six of the `throwsGates` are new: `NTile` on Firebird 3 (not run, no database file here) and on the three ClickHouse drivers (run), `Lag` / `Lead` in the SQL Server 2008 dialect, on MariaDB and on YDB (run).
+
+- A-4 (2026-12-25, user's decision: the findings of the review of the open PR are fixed in it) — three defects in the same converter, found by three review passes and confirmed by probes on `af6b9b3674` and on #6623's head, and one found while fixing them.
+  - `Sum` over a narrow number passed as `object`: the sum was read as the type of the argument. #6623's head gives 301 for `byte` 100 + 100 + 100 + 1, `af6b9b3674` throws `OverflowException` (SQLite, DuckDB, Oracle 11). Now the argument gets the wider type whenever the chain returns `object`.
+  - A user-defined clause after `Over()`, or a property of a user-defined interface, left the converter before the refusal of D-2, so a framed chain gave `!!!` or invalid SQL. Now each exit through a member outside `AnalyticFunctions` goes through `LeaveCustomChain`.
+  - KEEP lost `DISTINCT`: on Oracle 11 `Sum(short, Distinct).KeepFirst()` gave 17 in place of ORA-30482 on #6623's head; `int` gives 17 on both.
+  - KEEP lost the NULLS position of its ORDER BY, for the types this branch converts and for `int` on master.
+  - class: exits of `TryConvertAnalyticFunction` that drop a part of the chain, listed in P7 (A-4); values the KEEP builder received and did not use: the modifier and the NULLS position, both used now.
+  - standalone effect: the DISTINCT and NULLS loss in KEEP for `int` is on master too. It stays here, because the same builder call gives it to the types this branch converts.
+  - re-derives: E-1, E-2, P7 (two rows of A-4), TO-2, TO-3, TO-8, G-01, G-02, G-03, G-05, G-06, G-09. Adds SC-16 to SC-18 and TO-16 to TO-19, and two entries in P10. Unchanged: D-1 to D-4.
+  - known limits: a sum over `(object)short` is read as `int`, as a sum over `int` is; `Lag` / `Lead` over `object` without a default give 0 on ClickHouse for a column that is not Nullable, which is the server's answer.
+  - conventions: `testing.md` → *Test layout*, *narrowed provider set*, *Gating an assertion failure* and *A new test in an existing fixture copies its sibling's capability idioms* applied; `test-diff-sweep.ps1` over the tree committed as `c91b07c3a2` against `af6b9b3674`: chains 0, nestedChains 0, narrowedSets 2, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 5, continuationChains 0, oneLineQueries 0, dbLessFixtures 0. `narrowedSets`: the KEEP tests, only Oracle has KEEP. The `throwsGates` are the refusals of the sibling tests, on SQL Server 2008 and Firebird 3; both are in G-01.
 
 ## P12 Critic verdict (M/L)
 
@@ -265,3 +303,18 @@ A-3 adds three more regressions of [#5468](https://github.com/linq2db/linq2db/pu
 - O-34 a `float` column with an integer default is read as `double` — accepted: D-4
 - O-35 two claims were wider than the measurements (Firebird versions, the reverse order of `ulong`) — accepted: narrowed
 - O-36 the verdict line and G-09 described the state before A-3 — accepted: refreshed
+
+**Round 9 (2026-12-25, `plan-critic` on fable, the first form of A-4): `weak`.** Items:
+
+- O-37 a user-defined member after the frame, or a user-defined boundary, was not refused, because the pre-pass stops there — accepted: `HasFrame` looks at the whole chain, two arms in TO-3
+- O-38 SC-16 claimed KEEP without a test — accepted: TO-19
+- O-39 the analyzer's comment denies the builder path that A-4 uses — P10
+- O-40 TO-18 is not red → green, and its ClickHouse arm was a prediction — accepted: characterization with a mutation; run on the three ClickHouse drivers
+- O-41 the NULLS LAST arm equalled Oracle's default, and `ThenBy` had no arm — accepted: four arms, each the opposite of the default
+- O-42 larger seed values on providers that were not run — run, see G-01
+
+**Round 10 (2026-12-25, `plan-critic` on fable, the answers to round 9): `weak`.** Items:
+
+- O-43 `HasFrame` walked through the first argument of a user-defined function into another framed chain and refused the outer one — accepted: it stops at an inner `ToValue`, control test in TO-3
+
+**Round 11 (2026-12-25, `plan-critic` on fable, the final diff of A-4): `holds`.** No objections.
