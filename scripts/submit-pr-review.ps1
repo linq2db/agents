@@ -108,3 +108,4 @@ Write-JsonOutput ([ordered]@{
 })
 
 if (-not $ok) { exit 2 }
+exit 0
