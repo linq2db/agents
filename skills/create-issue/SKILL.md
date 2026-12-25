@@ -45,6 +45,8 @@ Alternatively, the user can run `/find-issues <topic>` first for the full intera
 
 **A bug found during a review or other work, not reported publicly: check it against every open advisory's root cause before filing.** That includes work with no link to an advisory. Titles are not enough, and the description can be a stub: read each advisory's comments (`gh api repos/<o>/<r>/security-advisories/<ghsa>/comments --jq '.[].body'`, [`github-authoring.md`](../../docs/github-authoring.md) → *Repository security advisories keep their details in comments*) and search descriptions and comments for the function and the fault class. A failed fetch is not "no match": retry it. Say in the proposal (step 7) how many advisories were searched and whether any touches it. A "plain" bug in the same function as an embargoed one discloses it: [`security.md`](../../docs/security.md).
 
+**An advisory with a different root cause but the same file or kind of fault is a near match.** Don't file on an earlier yes. Name the advisory to the user and offer to hold the issue, file symptoms only, or file in full. Never record in the corpus or on GitHub which issue was a near match: that discloses the advisory too.
+
 ### 3. Classify issue type
 
 Pick exactly one. Ask the user if ambiguous:
