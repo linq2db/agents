@@ -433,6 +433,8 @@ Each record gains `startOffset` / `endOffset` in minutes, and `builds[]` reports
 
 ## Is a CI failure PR-introduced or pre-existing?
 
+**When a red test leads to an open issue, search `.claude/docs` for that issue number before choosing a fix.** The docs may already give the remedy for tests that hit it. (#6110: the cause, #6593, was found at once, but its remedy in `testing.md`, rounding the value that was read, only after another fix had been written, reviewed and verified.)
+
 **A cross-PR failure's first hit is often the culprit's own pre-merge run.** When sweeping red builds for a test's onset (`azp-flake-history.ps1`, `gh-flake-history.ps1`), check which PR the first red build tested before correlating with master merge dates. (#6582: the first `TestExpressionVisitorHops(10)` red, build 26208, was #6444's own `test-all`; merge-date correlation pointed at #6463.)
 
 **Check the PR's own earlier `test-all` runs first.** When the PR has been CI'd before, a previous green run on the same branch is the strongest and cheapest baseline available — same base, same matrix, so any new failure belongs to the commits added since, with none of the like-for-like reasoning the cross-PR comparison below needs. The `check-runs` recipe further down resolves only the *latest* build, so list the definition's history and filter by branch instead:
