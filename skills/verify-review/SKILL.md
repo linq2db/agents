@@ -130,6 +130,8 @@ Per `review-orchestration.md` → **Classifying public-API surface changes**, ag
 
 Same as [`/review-pr` step 7a](../review-pr/SKILL.md), and on `/verify-review resume <n>` before the preview: `Grep` with `pattern: ^\*\*.+?\*\*`, `path: .claude/docs/acting-on-findings.md`, `output_mode: content`, `-o: true`, then `Read` the paragraph of each rule that fits an item. Do the same with `.claude/docs/evidence-discipline.md` before building the first probe or mutant.
 
+A probe that runs queries on CI builds goes through `.claude/scripts/ci-lib-probe.ps1`, with the libraries from `ci-linq2db-lib.ps1`: it loads the drivers, creates the file databases and compares the builds. Write only the C# file with the queries. (#6695: a driver loader was written by hand half an hour after the script had landed.)
+
 ### 7. Plan the updates
 
 **A finding that says "do it the way X does" is `fixed` only when the code goes through X**, not when it copies what X does. Open X's entry point and check that the new code calls it. A parallel copy is `partial`: the follow-up names the API to use. (#6652 MIN002 asked to load a keyword list "as `ReservedWords.cs` does"; the author copied the read loop into the builder, the round marked it fixed, and the maintainer reopened it as MIN003 just before approval.)
