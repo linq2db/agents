@@ -1,0 +1,574 @@
+# Work plan: issue-6336-fix-apply-in-join-condition — move a compared subquery out of outer join conditions on Oracle
+
+**Tier:** L  ·  **Status:** implemented  ·  **Approved-at:** 2026-12-26 (the user, "Затверджую план")  ·  **Branch:** issue/6336-fix-apply-in-join-condition
+**Schema:** `.claude/docs/work-plan.md`  ·  **Gates:** `.claude/docs/definition-of-done.md`
+
+Tier L: the change is confined to the Oracle provider, but it rewrites the SQL of queries that already work there, and its scope is the user's choice. Base: `c6f6bb0e53`. "Prototype" below is E-1 … E-4 built in a scratch copy of `Source/` (gitignored `.build/.agents/src`); nothing in the repository was edited. An earlier design (a guard in the shared `SelectQueryOptimizerVisitor`) went through critic rounds 1–5 and is replaced by this one; it is a rejected alternative in D-1.
+
+## P1 Problem
+
+#6336: on Oracle 12+ this query fails with `ORA-01799: a column may not be outer-joined to a subquery`:
+
+```csharp
+from p  in db.Parent
+from d  in db.Child.Select(x => new { x.ParentID }).Concat(from x in db.Child where p.ParentID == x.ParentID select new { x.ParentID })
+from d2 in db.Child.Where(x => x.ParentID == d.ParentID).DefaultIfEmpty().Take(1)
+from p2 in db.Parent.Where(x => x.ParentID == d2.ParentID).DefaultIfEmpty()
+select new { p.ParentID, Other = (int?)p2.ParentID };
+```
+
+```sql
+-- master: a scalar subquery inside the ON of an outer join
+FROM P p CROSS APPLY ( … UNION ALL … ) d LEFT JOIN P p2 ON p2.ParentID = ( SELECT x.ParentID FROM C x WHERE x.ParentID = d.ParentID FETCH NEXT 1 ROWS ONLY )
+-- wanted: the subquery is a column of a derived table, the ON compares two columns
+FROM ( SELECT /*+ NO_MERGE */ ( SELECT x.ParentID … FETCH NEXT 1 ROWS ONLY ) as c1, … FROM P p CROSS APPLY ( … ) d ) t LEFT JOIN P p2 ON p2.ParentID = t.c1
+```
+
+Three ways lead a scalar subquery into the ON of an outer join (read in the code and traced in a scratch build):
+
+1. **The optimizer merges a derived table whose column is a subquery.** `MoveSingleOuterJoinToSubQuery` (`SelectQueryOptimizerVisitor.cs:4655`) turns a one-row `OUTER APPLY` into a column, `MoveSubQueryUp` (`:2287`) or `JoinMoveSubQueryUp` (`:3020`) merges the derived table and substitutes the column where it is read. This is #6336, and also `let m = ….Max(…)` read by a later `LeftJoin`.
+2. **`OptimizeApplyJoin` (`:1742`) turns `Where(x => x.Id == <subquery>).DefaultIfEmpty()` into a LEFT JOIN**, predicate included.
+3. **The user writes it there**: `LeftJoin(c => c.Id == <subquery>)`, `FullJoin`, `RightJoin`, `join … on <subquery> equals …`, a filtered association.
+
+What the server does with it (780 hand-written statements: 26 forms of the condition, three join kinds, plain / EXISTS / IN, with and without an APPLY; expected rows from PostgreSQL 16):
+
+- Refused with ORA-01799 when a predicate has a column of the nullable side and a scalar subquery as separate operands (`=`, `<>`, `<`, `BETWEEN`, `LIKE`, `COALESCE(c.x, 0) = (…)`). Oracle 11: always. Oracle 12 and 23: as soon as an APPLY stands **anywhere in the statement** (another UNION branch, an EXISTS, a derived table).
+- Not refused, but wrong rows: on 12 and 23 in a FULL JOIN without an APPLY (38 of the 780 statements), on 11 for operands that mix the column with the subquery (`c.x - (…) = 0`, 31 statements). Oracle 12 also returns wrong rows for LEFT JOIN chains that Oracle 23 gets right (383 of 2,824 generated queries).
+- Accepted and right: `IN`, `NOT IN`, `EXISTS`, a preserved-side column, a constant, `IS [NOT] NULL`, an INNER JOIN.
+
+## P2 Success criteria
+
+- SC-1 The query of #6336 runs on Oracle 12+ and returns the rows LINQ to Objects returns → TO-1
+- SC-2 An outer join (LEFT, RIGHT, FULL) that compares its nullable side with a scalar subquery returns the right rows on every Oracle version, whichever of the three ways of P1 put the subquery there, except for the shapes of SC-5 → TO-2, TO-3, TO-4, TO-5, TO-7, TO-8, TO-14, TO-15, TO-17, TO-19, TO-20, TO-21
+- SC-3 The same holds inside a subquery and in UPDATE, DELETE, INSERT and MERGE → TO-6, TO-11, TO-18, TO-20
+- SC-4 What Oracle accepts and answers rightly keeps its SQL: INNER JOIN, `EXISTS`, `IN`, a subquery compared only with a constant, null or a preserved-side column → TO-9
+- SC-5 The shapes the step cannot improve keep master's SQL, not worse: a subquery that reads both sides of the join, one that reads an outer row in a CROSS APPLY body or under a FULL JOIN, a row of several columns, a subquery inside a text template that is not an aggregate, and a join over a recursive reference → TO-10, TO-16, TO-18
+- SC-6 No existing Oracle baseline changes, and no other provider's SQL → TO-13
+- SC-7 A user's own hints and query names keep their meaning → TO-12
+
+## P3 Constraints & anti-goals (M/L)
+
+- Only files of the Oracle provider change, so the SQL of every other provider is byte-identical.
+- No change to the SQL AST, to `IDataProvider`, to `SqlProviderFlags`, to public API or to `PublicAPI.*.txt`.
+- #6337 (UPDATE with a row and EXISTS) belongs to another session and branch. Do not touch it.
+- No option is added.
+
+**Known limits** (for the PR body's "Not covered"); all same as master unless said otherwise:
+
+- A subquery that reads **both** sides of the join (`c.ChildID == db.Child.Where(y => y.ParentID == p.ParentID && y.ChildID <= c.ChildID).Max(…)`) cannot be a column of either side. ORA-01799 on 11, and on 12 and 23 beside an APPLY; right on 12 and 23 otherwise (8 shapes).
+- A subquery that reads the row outside of a CROSS APPLY body it stands in, and one that reads an outer row in the ON of a FULL JOIN: ORA-01799 stays. The derived table would drop the connection (ORA-12537) or return wrong rows (D-5).
+- A join in a recursive CTE member whose derived table would have to hold the recursive reference: Oracle does not allow the reference there (ORA-32042), so the subquery stays, SQL as on master. That SQL raises ORA-01799 on 11 and silently returns wrong rows in nine of ten shapes on 12 and in three of ten on 23 — an existing defect of the server.
+- A row compared with a subquery (`Sql.Row(c.ParentID, c.ChildID) == (… select Sql.Row(…)).First()`): two columns cannot become one, so it stays. Right on 12 and 23, ORA-01799 beside an APPLY; linq2db refuses it on 11.
+- A subquery inside a text template (`[Sql.Expression("CASE WHEN {0} = ANY {1} …")]`) stays unless it is an aggregate: what the text does with the rows is unknown. SQL as on master.
+- A text that uses an aggregate as rows: `CASE WHEN EXISTS {0} THEN 1 ELSE 0 END` over `Max()` becomes `EXISTS t.col`, ORA-00906 (TW5). Master answers it on 12 and 23, where the condition is always true, because an aggregate always has a row. `{0} = ANY {1}` over `Max()` stays right (TW4).
+- A user's join hint that names a moved table (`USE_NL(p c)`) follows the table into the derived table (`USE_NL(t.p c)`), where the join it was meant for no longer is.
+- Oracle 11 still refuses the exact query of #6336 with linq2db's own "Provider does not support CROSS/OUTER/LATERAL joins": a correlated UNION needs APPLY.
+- On Oracle 11 a reader inside an `EXISTS` that reads the outer row two levels up fails with ORA-00904 where master raises ORA-01799 (one shape, N4).
+- `SELECT … FOR UPDATE` (without `OF`) over the derived table raises ORA-02014. On 12 and 23 the inline form raises the same; on 11 it raises ORA-01799.
+- A subquery that fails for a left row (a division by zero) now fails the query also when another predicate of the ON rules that row out; see the deltas below. On 11, and beside an APPLY, the query already failed with ORA-01799.
+- With `OPTIMIZER_IGNORE_HINTS = TRUE` the hint of D-2 has no effect and the server can merge the table back. Probed on 23 with one query: right rows.
+- Not measured locally: Oracle 18, 19 and 21 (no containers here). The gate's `Details` records that CI saw the failure on 12, 18, 19, 21 and 23, so CI is where TO-1 proves them.
+- Existing defects this change does not touch, seen on PostgreSQL with master's SQL too: a left join is written before the table its condition reads (`FROM p, c LEFT JOIN o ON o.x = (… s.y …) INNER JOIN s`: "missing FROM-clause entry" there, ORA-00904 on Oracle, also where master stops at ORA-01799 first); chained FULL JOINs guard a member by the key of the first table and lose values; a RIGHT or FULL JOIN whose condition is constant false becomes `JOIN ( … WHERE 1 = 0 ) ON 1=1` and loses the preserved rows; a DELETE compares its target's keys directly and fails with ORA-00904 when the target sits in a derived table.
+
+**User-visible deltas vs master** (Oracle only; 6,972 generated queries, all with a scalar subquery read by a join: 1,324 on 11 and 2,824 on each of 12 and 23):
+
+- Errors become right rows: 911 queries on 11, 336 on 12, 264 on 23.
+- Silent wrong rows become right: 383 on 12, 2 on 23.
+- **None of these queries is right on master and wrong or failing after the change.** One hand-written shape is: a subquery that itself fails for a row that another predicate of the ON rules out (`p.ParentID != 2 && c.ChildID == <max of ChildID + 0 / (ParentID - 2)>`) returns rows on 12 and 23 on master and raises ORA-01476 with the prototype. PostgreSQL raises the same error for master's SQL: the order of evaluation is not defined. The other way to such a failure, a subquery with two rows, is not reachable: linq2db builds `Single()` there as an APPLY. Repeated with the version before the clean-up of D-3 … D-5 on 14,560 older queries (1,600 on 11, 6,480 on each of 12 and 23): the same.
+- Queries that were right get different SQL: 1,468 on 12 and 1,926 on 23. Speed changes both ways (U-6): on 20,000 × 60,000 rows a full read is 3–5 times faster, a read of one group or of the first ten rows slower (0.7 → 4.6 ms and 0.4 → 12 ms on 23). D-6 says why they are not left alone.
+- An error becomes a wrong result: 116 on 11, 62 on 12, 29 on 23, all with a FULL or RIGHT JOIN. They run into the existing defects above. In the previous version of the step 357 of 368 such queries returned what PostgreSQL returns for master's SQL, and PostgreSQL refuses the other 11.
+
+## P4 Unknowns (M/L)
+
+- U-1 What exactly the server refuses, and where an APPLY has to stand — resolved-by probe: the 780 statements of P1 and about 60 more by hand on 11, 12 and 23.
+- U-2 Whether a derived table with the subquery as a column is right — resolved-by probe: **not without a hint**. The same 780 statements with a plain derived table return wrong rows in 174 / 112 / 103 cases on 11 / 12 / 23: the server merges the table back and loses rows for `<>`, `<` and mixed operands. With `/*+ NO_MERGE */` in it: no error and no wrong row in any of the 780 on any version.
+- U-3 Which subqueries cannot be computed there — resolved-by probe: 720 statements whose subquery reads an outer row, 240 whose subquery reads only its own row or none, on 12 and 23. The 240 are all right. Of the 720, right in an OUTER APPLY and an EXISTS; in a CROSS APPLY body 22 of 30 per form drop the connection with the hint and 21 of 30 return wrong rows without it; as a SELECT column right on 23, while on 12 a FULL JOIN with anything but `=` drops the connection, including a mixed form that is right on master.
+- U-4 Whether the generated SQL is right — resolved-by probe: the generated queries of P3, plus 520 hand-written ones on `Parent` / `Child` (rows compared with PostgreSQL): right on 11 / 12 / 23 in 116 → 260, 347 → 483 and 379 → 495 from master to the prototype. Worse: one, OR3 (P3). The rest are linq2db's own refusals on 11 (the same queries as on master), the limits above, six shapes only PostgreSQL refuses, and a comparison with `COUNT(*) / 2`, where Oracle does not divide integers as PostgreSQL does.
+- U-5 Whether DML works — resolved-by probe: 162 statements (UPDATE, DELETE, INSERT, MERGE, with `Take`, through a CTE, control SELECTs), affected rows and stored values against PostgreSQL: right in 35 / 92 / 102 on master and 119 / 155 / 155 with the prototype, none worse. The step runs after `GetAlternativeDelete` / `GetAlternativeUpdate`, so the target is not inside the derived table and no exclusion is needed.
+- U-6 Speed — resolved-by probe: `T6336BP` 20,000 and `T6336BC` 60,000 rows, indexed, best of 7, ms, inline / derived with the hint / OUTER APPLY. All rows: 12: 47 / 15 / 56, 23: 59 / 13 / 70. One parent: 0.4 / 0.6 / 0.3, 0.4 / 0.5 / 0.4. One group of 500: 0.6 / 4.1 / 0.7, 0.7 / 4.6 / 0.8. Driven by another table: 0.5 / 0.9 / 0.5, 0.5 / 1.0 / 0.5. First ten: 51 / 14 / 61, 0.4 / 12 / 0.5. EXISTS by key: refused / 0.7 / 0.8, refused / 11 / 0.7. Oracle 11 refuses the inline form; 35, 0.4, 2.5, 0.5, 0.9 and 35 ms with the derived table. One machine, small data.
+- U-7 Cost of the step — resolved-by probe: 10, 20 and 40 left joins, each with its own subquery: 1.0, 1.6 and 4.3 ms of 37, 89 and 242 ms; 40 subquery columns read by 40 joins: 3.8 ms of 1,558 ms.
+- U-8 Whether existing tests or baselines change — resolved-by probe: the suites of TO-13 with the prototype, on tests that still carry the gate: 1,004 / 1,015 / 1,020 tests on 11 / 12 / 23, 0 / 2 / 2 failures; each of the four is the gated #6336 test (direct and `.LinqService`), which now passes and so breaks its `[ActiveIssue]`. The SQL files the runs wrote: 482 of 489, 522 of 523 and 526 of 527 equal the repository's baselines; the seven on 11 are schema and create-table files that name the local user, the one on 12 and on 23 is the #6336 test, which had none.
+- U-9 Whether each condition of E-1 is needed — resolved-by probe: every one switched off in turn, on 11, 12 and 23 with nothing else running on the servers (P8 names the test each breaks). Five conditions of the first version changed no result and were removed: a check for other tables of the same FROM, reuse of a derived table on the joined side, a second visit of CROSS APPLY bodies, a search in the shared optimizer, and a second check for `EXISTS` / `IN`. The SQL of the 6,972 queries stayed the same. The rules added after critic rounds 6 and 7 (one column, only aggregates out of a template, inner queries first, the recursive reference) each have queries that go from right to an error without them, and changed no SQL of the 6,972.
+- U-10 Whether the hint survives the later passes and a remote context — resolved-by probe: the visitors copy `SqlQueryExtensions` in every mode (`QueryElementVisitor.cs`); a remote client finalizes the statement itself (`ExpressionBuilder.cs:665`) and `LinqServiceSerializer.cs:1809` sends the extension with its scope, arguments and builder type, as for a user's hint; the `.LinqService` cases of U-8 ran with it.
+- U-11 What a user's `SubQueryHint` does on Oracle — resolved-by probe: linq2db ignores it there today (`BuildSubQueryExtensions` is not overridden), with the prototype too, also for the text `NO_MERGE`. `QueryName` and `QueryHint` render as before beside the derived table; table hints follow a moved table (`FULL(p)` becomes `FULL(p_1.p)`, `USE_NL(p c_1)` becomes `USE_NL(p_1.p c_1)`).
+- U-12 Whether the planned tests are red on the committed `Parent` / `Child` rows — resolved-by probe: yes, per version in P8.
+
+## P5 Decisions (M/L; rejected alternatives mandatory at L)
+
+### D-1 — One last step in Oracle's own optimizer
+
+- **chosen:** the last thing `TransformStatement` does on every Oracle version is to walk the finished statement and move such subqueries out of the conditions.
+- **rejected:** do not merge the derived table in `SelectQueryOptimizerVisitor` (the previous design, behind a provider flag) — measured: it sees way 1 of P1 only; the table it keeps is merged back by the server, so `!=` and mixed operands return wrong rows; on Oracle 12 a query that also has a user-written subquery goes from right to wrong; a DELETE whose target is in the kept table fails and needed an exclusion. It also changes an optimizer that every provider shares.
+- **rejected:** turn the LEFT JOIN into `OUTER APPLY` as the last step on 12+ — measured: right rows, but it covers neither RIGHT, FULL nor Oracle 11, and its own APPLY makes the server refuse every other such join in the statement (D-2 of the previous design needed a statement-wide exception for that).
+- **rejected:** keep the `OUTER APPLY` in `OptimizeApplyJoin` — covers way 2 only.
+- **rejected:** refuse the query with a linq2db error — turns queries that work on 12 and 23 into errors.
+- **why this:** at the end every way of P1 has the same form, so one rule covers them, and nothing after it can move the subquery back. `DuckDBSqlOptimizer.MoveOuterReferencesOutOfJoinConditions` is the same pattern.
+- **failure mode of the choice:** a future rewrite added after `TransformStatement` would bypass it. Today only `FinalizeUpdate`, `FinalizeInsertOrUpdate` and the parameter ordering follow, and none touches a join (P7).
+
+### D-2 — The derived table carries `/*+ NO_MERGE */`
+
+- **chosen:** linq2db's own query-hint node, the one `NoMergeHint()` creates — a `SqlQueryExtension` with scope `QueryHint`, builder `HintExtensionBuilder` and the text `OracleHints.Hint.NoMerge` — attached to the derived table's `SelectQuery` instead of the statement; `OracleSqlBuilderBase` writes it after that table's `SELECT` with the standard `BuildQueryExtensions`.
+- **rejected:** the public `NoMergeHint()` / `QueryHint` as they are — they put the hint on the statement, so it lands in the first `SELECT` of the text and says nothing about the derived table.
+- **rejected:** scope `SubQueryHint` — a user's `SubQueryHint` lands on a `SelectQuery` too, so it would start to render on Oracle or need a check to tell the two apart, and PR #6448 uses that scope for its lock. No user call puts a `QueryHint` on a `SelectQuery` (`QueryExtensionBuilder.cs:173`).
+- **rejected:** no hint — wrong rows (U-2).
+- **rejected:** a `ROWNUM` column, which also stops the merge — right in the one form probed, but it adds a column to the SQL and stops the server from filtering inside the table.
+- **rejected:** a new property on `SelectQuery` — an AST change for one provider.
+- **why this:** it is Oracle's documented way to say it, and the extension list already travels with the query through cloning.
+- **failure mode of the choice:** a server told to ignore hints (Known limits), and a remote client of this version whose linq2db server is older: that server renders the table without the hint.
+
+### D-3 — Which subqueries move
+
+- **chosen:** those of a predicate that also reads, outside of the subquery, a column of the join's nullable side: the joined source for LEFT, everything else for RIGHT, any for FULL. Only a subquery with one column moves. `EXISTS` and `IN` are not entered. A text template is entered, but only an aggregate without GROUP BY moves out of it.
+- **rejected:** every scalar subquery in an outer join's condition — measured: right rows too, but it changes the SQL of 95 more hand-written queries (72 on 11), all right on master. An `=` against a constant, null or a preserved-side column is not refused.
+- **rejected:** only predicates where the column and the subquery are separate operands, which is exactly what ORA-01799 names — measured: the mixed operands are accepted but return wrong rows on 11, and in a FULL JOIN on 12 and 23 (P1).
+- **rejected:** without the one-column check — measured: `Sql.Row(…) == (subquery)`, right on 12 and 23 on master, is refused by linq2db (`Inappropriate SqlRow expression`).
+- **rejected:** no text template at all — measured: linq2db itself builds `.Day`, `.Second` … of a date as the template `EXTRACT(DAY FROM {0})`, so `c.ChildID == <max date>.Day` keeps ORA-01799 (TMa, TMb).
+- **rejected:** every subquery limited to one row (`QueryHelper.IsLimitedToOneRecord`) out of a template — measured: the helper does not look at a join beside a `Take(1)` source, so `CASE WHEN {0} = ANY {1} …` raises ORA-01427 (OAa), and `CASE WHEN EXISTS {0} …` over a `Take(1)` becomes `EXISTS t.col`, ORA-00906 (OAb); both are right on master on 12 and 23. An aggregate always has one row, and a text that asks whether it has rows asks nothing (Known limits). A window function over an aggregate name, `MAX(x) OVER (…)`, is not an aggregate for the helper and stays (TW1–TW3).
+- **why this:** it is the smallest rule that leaves neither the error nor the wrong rows, and it needs no list of predicate types.
+- **failure mode of the choice:** a mixed operand that master answers rightly gets the derived table; the rows stay right (S5, AP3, APF).
+
+### D-4 — Where the subquery is computed
+
+- **chosen:** on the joined side when it reads that side only; otherwise in a derived table over the left side, below the joins it does not read, so several subqueries of one row share one table. It does not go below a RIGHT or FULL JOIN. A subquery that reads both sides stays.
+- **rejected:** always over the whole left side — same rows, one nested table per join.
+- **rejected:** below a RIGHT or FULL JOIN too — measured: wrong rows on all three versions; `Count()` over a row that join NULL-extends is 0, a column computed before it is NULL (HF1, HF2).
+- **chosen detail:** the column gets a copy of the subquery. The projection can hold the same instance, and the nesting pass would then rewrite both (ORA-00904, HG1, HG2).
+- **chosen detail:** the condition is rebuilt with `Convert`, not changed in place with `Replace`. The projection can hold the same expression around the subquery, `Max() + 1`, and the change in place put the derived table's column there as well: a silent NULL for a value the row has, or ORA-00937 (FV2, FV6; A-4).
+- **chosen detail:** inner queries are processed before outer ones, so the copy already has its own joins fixed (CR3: the other order leaves ORA-01799 inside it).
+- **failure mode of the choice:** a subquery that the server evaluated per joined row is now evaluated per left row, which is what makes the short reads of U-6 slower. It is also evaluated for left rows that another predicate of the condition rules out, so a subquery that fails for such a row now fails the query (OR3, Known limits).
+
+### D-5 — Three shapes stay as they are
+
+- **chosen:** a subquery that reads an outer row stays in the ON inside a CROSS APPLY body and under a FULL JOIN. It also stays when the derived table would hold the recursive reference of the CTE the query is a member of.
+- **rejected:** move it — measured: ORA-12537 (the server process dies) instead of ORA-01799 in the CROSS APPLY body; under a FULL JOIN wrong rows instead of ORA-01799 (HF6, HF8), and on 12 a lost connection for a form that is right on master (U-3). Only the subquery matters: 36 shapes whose *other* tables read the outer row (CROSS APPLY and OUTER APPLY bodies, SELECT columns, all three join kinds) are right on 12 and 23. In a recursive member: ORA-32042, on 23 for seven shapes that are right there on master. The check looks at the part that would be wrapped, the left or the joined side; a member whose reference stays outside of it gets the derived table and is right on all three versions (seven shapes).
+- **failure mode of the choice:** an `Any(…)` over such a FULL JOIN would be right if moved (HF9) and keeps its error.
+
+### D-6 — On every version, with or without an APPLY
+
+- **chosen:** no version check and no search for an APPLY.
+- **rejected:** on 12+ only when the statement has an APPLY — it would keep the SQL and the speed of the 1,926 queries that are right on 23, and it would leave 383 of the 2,824 generated queries silently wrong on Oracle 12 and the FULL JOIN ones on 23. linq2db has one dialect for 12 and later, so it cannot tell 12 from 23, and 18, 19 and 21 are not measured.
+- **why this:** right rows before speed.
+- **failure mode of the choice:** a short read on a recent server can be slower than before (U-6).
+
+## P6 Edit-points
+
+- E-1 `Source/LinqToDB/Internal/DataProvider/Oracle/OracleOuterJoinSubqueries.cs:OracleOuterJoinSubqueries` — new internal static class with the step, about 215 lines. Own to the provider, so no public API line.
+- E-2 `Source/LinqToDB/Internal/DataProvider/Oracle/Oracle11SqlOptimizer.cs:TransformStatement` — call it last, after `ReplaceTakeSkipWithRowNum`.
+- E-3 `Source/LinqToDB/Internal/DataProvider/Oracle/Oracle12SqlOptimizer.cs:TransformStatement` — call it last; this override does not call the 11 one.
+- E-4 `Source/LinqToDB/Internal/DataProvider/Oracle/OracleSqlBuilderBase.cs:StartStatementQueryExtensions` — write the `QueryHint` extensions of a query that is not the top one and has no `QueryName`, through `BuildQueryExtensions`.
+- E-5 `Tests/Linq/Linq/JoinTests.cs:OuterApplyCorrelatedThroughUnionAndTakeInJoinCondition` — remove `[ActiveIssue(6336)]` and its comments; add TO-2 … TO-10, TO-14 … TO-17, TO-19 and TO-21 beside it.
+- E-6 `Tests/Linq/Update/UpdateFromTests.cs:UpdateJoinedOnSubquery` — TO-11, UPDATE; `UpdateFromTests.Row.cs` (#6337) is not touched.
+- E-7 `Tests/Linq/Update/DeleteTests.cs:DeleteJoinedOnSubquery` — TO-11, both DELETE arms; TO-20, its DELETE arm.
+- E-8 `Tests/Linq/Update/MergeTests.Issues.cs:MergeSourceJoinedOnSubquery` — TO-11, MERGE.
+- E-9 `Tests/Linq/Update/InsertTests.cs:InsertJoinedOnSubquery` — TO-11, INSERT … SELECT.
+- E-10 `Tests/Linq/Linq/CteTests.cs:RecursiveMemberJoinedOnSubquery` — TO-18 and TO-20.
+- E-11 `Tests/Linq/Extensions/OracleTests.cs:HintsNameTableMovedToDerivedTable` — TO-12.
+
+The heart of E-1 as prototyped (scratch switches removed):
+
+```csharp
+public static SqlStatement MoveOutOfConditions(SqlStatement statement)
+{
+	var queries = new List<(SelectQuery query, bool inCrossApply, CteClause? cte)>();
+
+	CollectQueries(statement, false, null, queries);
+
+	var derived = new HashSet<ISqlTableSource>();
+
+	// inner queries first: an outer one puts a copy of the subquery into its derived table
+	for (var i = queries.Count - 1; i >= 0; i--)
+	{
+		var (query, inCrossApply, cte) = queries[i];
+
+		foreach (var table in query.From.Tables)
+			MoveOutOfConditions(table, inCrossApply, cte, derived);
+	}
+
+	return derived.Count == 0
+		? statement
+		: (SqlStatement)new SqlQueryColumnNestingCorrector().CorrectColumnNesting(statement);
+}
+
+static void CollectQueries(IQueryElement element, bool inCrossApply, CteClause? cte, List<(SelectQuery query, bool inCrossApply, CteClause? cte)> queries)
+{
+	element.VisitParentFirst(e =>
+	{
+		if (!inCrossApply && e is SqlJoinedTable { JoinType: JoinType.CrossApply } apply)
+		{
+			CollectQueries(apply.Table, true, cte, queries);
+			return false;
+		}
+
+		if (e is CteClause { Body: { } body } clause)
+		{
+			CollectQueries(body, inCrossApply, clause, queries);
+			return false;
+		}
+
+		if (e is SelectQuery query)
+			queries.Add((query, inCrossApply, cte));
+
+		return true;
+	});
+}
+
+static void MoveOutOfConditions(SqlTableSource table, bool inCrossApply, CteClause? cte, HashSet<ISqlTableSource> derived)
+{
+	for (var i = 0; i < table.Joins.Count; i++)
+	{
+		var join = table.Joins[i];
+
+		MoveOutOfConditions(join.Table, inCrossApply, cte, derived);
+
+		if (join.JoinType is not (JoinType.Left or JoinType.Right or JoinType.Full))
+			continue;
+
+		var joined = QueryHelper.EnumerateAccessibleSources(join.Table).ToList();
+		var moved  = new Dictionary<IQueryElement, IQueryElement>();
+
+		foreach (var subQuery in GetComparedSubqueries(join, joined))
+		{
+			// for a derived column that reads an outer row, the server drops the connection in a CROSS APPLY
+			// and returns wrong rows under a FULL JOIN
+			if ((inCrossApply || join.JoinType == JoinType.Full)
+				&& QueryHelper.IsDependsOnOuterSources(subQuery, currentSources: QueryHelper.EnumerateAccessibleSources(table).ToList()))
+			{
+				continue;
+			}
+
+			SelectQuery target;
+
+			if (!QueryHelper.IsDependsOnSources(subQuery, joined))
+			{
+				// below the joins the subquery does not read, but not below one that NULL-extends its row
+				var count = i;
+
+				while (count > 0
+					&& table.Joins[count - 1].JoinType is not (JoinType.Right or JoinType.Full)
+					&& !QueryHelper.IsDependsOnSource(subQuery, table.Joins[count - 1].Table))
+				{
+					count--;
+				}
+
+				if (count == 0 && table.Source is SelectQuery source && derived.Contains(source))
+				{
+					target = source;
+				}
+				else
+				{
+					var left = new SqlTableSource(table.Source, table.RawAlias, table.Joins.GetRange(0, count).ToArray());
+
+					if (IsRecursive(left))
+						continue;
+
+					target = CreateDerivedTable(left);
+
+					table.Joins.RemoveRange(0, count);
+					table.Source = target;
+
+					i -= count;
+				}
+			}
+			else if (!QueryHelper.IsDependsOnSource(subQuery, new SqlTableSource(table.Source, null, table.Joins.GetRange(0, i).ToArray()))
+				&& !IsRecursive(join.Table))
+			{
+				target     = CreateDerivedTable(join.Table);
+				join.Table = new SqlTableSource(target, join.Table.RawAlias);
+			}
+			else
+			{
+				continue;
+			}
+
+			derived.Add(target);
+
+			// a copy: the projection can hold the same instance
+			moved.Add(subQuery, target.Select.AddNewColumn(subQuery.CloneQuery()));
+		}
+
+		// not in place: the projection can hold the same expression around the subquery too
+		if (moved.Count > 0)
+			join.Condition = join.Condition.Convert(moved, static (v, e) => v.Context.TryGetValue(e, out var column) ? column : e);
+	}
+
+	// a recursive member has to name its own CTE directly in its FROM
+	bool IsRecursive(SqlTableSource source) => cte != null
+		&& QueryHelper.EnumerateAccessibleSources(source).Any(s => s is SqlCteTable t && t.Cte == cte);
+}
+
+// Scalar subqueries of the predicates that also read a column of the join's nullable side outside of them.
+// EXISTS and IN are accepted by the server.
+static List<SelectQuery> GetComparedSubqueries(SqlJoinedTable join, List<ISqlTableSource> joined)
+{
+	var result = new List<SelectQuery>();
+
+	join.Condition.VisitParentFirst(e =>
+	{
+		if (e is SqlSearchCondition or not ISqlPredicate)
+			return true;
+
+		var readsColumn = false;
+
+		e.VisitParentFirst(x =>
+		{
+			switch (x)
+			{
+				case SelectQuery:
+					return false;
+
+				case SqlField         field : readsColumn |= IsNullable(field.Table);   break;
+				case SqlCteTableField field : readsColumn |= IsNullable(field.Table);   break;
+				case SqlColumn        column: readsColumn |= IsNullable(column.Parent); break;
+			}
+
+			return true;
+		});
+
+		if (!readsColumn)
+			return false;
+
+		CollectSubqueries(e, false);
+
+		return false;
+	});
+
+	return result;
+
+	void CollectSubqueries(IQueryElement element, bool inTemplate)
+	{
+		element.VisitParentFirst(x =>
+		{
+			switch (x)
+			{
+				case SqlPredicate.Exists or SqlPredicate.InSubQuery:
+					return false;
+
+				case SqlExpression when !inTemplate:
+					CollectSubqueries(x, true);
+					return false;
+
+				case SelectQuery query:
+					// a row has several columns, and the text of a template can need the rows of its subquery
+					if (query.Select.Columns.Count == 1 && (!inTemplate || IsAggregate(query)) && !result.Contains(query))
+						result.Add(query);
+
+					return false;
+			}
+
+			return true;
+		});
+	}
+
+	static bool IsAggregate(SelectQuery query)
+		=> query is { HasGroupBy: false, HasSetOperators: false } && QueryHelper.IsAggregationQuery(query);
+
+	bool IsNullable(ISqlTableSource? source) => source != null && join.JoinType switch
+	{
+		JoinType.Left  => joined.Contains(source),
+		JoinType.Right => !joined.Contains(source),
+		_              => true,
+	};
+}
+```
+
+## P7 Impact map (M/L)
+
+- `BasicSqlOptimizer.cs:2488` `FinalizeStatement` — the only caller of `TransformStatement`; after it run `FinalizeUpdate` (empty for Oracle), `FinalizeInsertOrUpdate` (rewrites setters of an upsert, no join), `NormalizeExpressions` for order-dependent parameters only, and `FinalizeDataModificationSources` — covered by E-2, E-3
+- `ScenarioCommandRenderer.cs:182` — finalizes the extra statements the DML service builds (upsert emulation, identity SELECT) and skips the main one; if a statement did pass the step twice, no condition would hold a subquery to move, and `DoNotRemove` keeps the table — covered by E-1
+- `OracleDataProvider.cs:72`, `:74` — the only places that create the two optimizers; Managed, Native and Devart providers share them — covered by E-2, E-3
+- `Oracle12SqlOptimizer : Oracle11SqlOptimizer` — overrides `TransformStatement` without calling the base one, so each needs its own call — covered by E-2, E-3
+- `Oracle11SqlOptimizer.ReplaceTakeSkipWithRowNum` — wraps queries with `Take` in derived tables and can add ROWNUM to a WHERE; the step runs after it and sees the final joins — covered by E-2 (TO-6 has a `Take(1)` subquery on 11)
+- `GetAlternativeDelete`, `GetAlternativeUpdate` — run before the step, so the target is resolved first — covered by E-2, E-3 (U-5)
+- `SqlQueryColumnNestingCorrector` — shared pass that rewrites references to the wrapped source; called as DuckDB, MySql and `SelectQueryOptimizerVisitor` do; not changed. DuckDB skips a statement's root query because the pass does not fix references that a statement holds itself; Oracle's alternative UPDATE and DELETE leave no joined source at that level — covered by E-1 (U-5, TO-11)
+- `QueryElementVisitor.cs` — copies `SqlQueryExtensions` of a `SelectQuery` in the Transform and Modify modes; searched `SqlQueryExtensions` in `Internal/SqlQuery/Visitors` — covered by E-1 (U-10)
+- `QueryExtensionBuilder.cs:148`, `:173` — user hints: `SubQueryHint` goes to a `SelectQuery`, `QueryHint` to the statement, so scope `QueryHint` on a `SelectQuery` is only ours — covered by E-4 (TO-12)
+- `StartStatementQueryExtensions` callers: `BasicSqlBuilder.cs:876`, `:1012`, `:1036`, `:1212` and `OracleSqlBuilderBase.cs:37` — the first call belongs to the top query and collects its hints, later ones write at once; the derived table is always inside a FROM, so never first — covered by E-4 (U-11)
+- `LinqServiceSerializer.cs:1809`, `:3154` — sends the finished statement of a remote client, extension included; no new node or property — covered by E-1 (U-10)
+- `IsParameterDependentStatement` and re-finalization with parameter values — the statement is finalized once, later passes clone it with its extensions — covered by E-1 (the 520 queries include captured variables; U-8)
+- `ExpressionBuilder.cs:669` `IsValidQuery` — runs after the finalization and judges the moved subquery as a column: its nesting level, its own joins that read the outer row (`IsSubqueryWithParentReferenceInJoinConditionSupported`), its `Take` — covered by E-1 (measured: the hand-written queries and statements refused after the change are the ones refused on master, on all three versions; a subquery whose own join reads the outer row is an APPLY before the step and never in the ON, CR1 and CR1i)
+- `FinalizeSelect` (`BasicSqlOptimizer.cs:522`) — splits a selected `SqlRowExpression` into columns before the step, so a row subquery has two or more columns there — covered by E-1 (the one-column check, TO-16)
+- The convert and optimize pass at render time — runs after the step; its `new SelectQuery` sites (`SqlExpressionConvertVisitor.cs:754`, `:757`, `:1403`, `:2621`) build no scalar comparison in an ON — out-of-scope
+- `QueryHelper.IsAggregationQuery` (`QueryHelper.cs:1837`) — shared and unchanged; false when a column also reads a field outside of an aggregate; it does not look at GROUP BY or set operators, so E-1 checks both; without either check the query raises ORA-01427 (TW6, TW10) — covered by E-1 (TO-16)
+- `SqlQueryCloneVisitor.cs:37` — `Clone()` of a moved subquery that reads a CTE also copies the clause; the SQL goes by name, but the remote serializer refuses the statement with "Unknown object 'CTE(…)'", so E-1 copies with `CloneQuery()`, which shares the clause (A-1) — covered by E-1 (TO-20; measured alone, beside a UNION, counted and selected as well, in SELECT, DELETE and INSERT; UPDATE and MERGE with a CTE raise ORA-00928 on master too)
+- `IQueryElement.Replace` / `QueryElementReplacingVisitor` — works in Modify mode, so it changes every holder of a shared node; searched the readers of a join's condition: a projection, a WHERE and an ORDER BY can hold the same expression instance — covered by E-1, which uses the non-mutating `Convert` (A-4, TO-21)
+- Producers of a text template around a subquery on Oracle: `OracleMemberTranslator.cs:70`, `:121`, `:259` (`EXTRACT`), `Oracle12SqlExpressionConvertVisitor.cs:17`, `:23` (`TryConvert`), a user's `[Sql.Expression]`, `Sql.Expr` — covered by E-1 (TO-16, TO-19). `SqlFragment` is another node: searched `new SqlFragment(` and `.Fragment(`, its callers pass names, literals or the ORDER BY list of a string aggregate, never a subquery — out-of-scope
+- `CteClause` / `SqlCteTable.Cte` — how a query knows that it is a member of a recursive CTE — covered by E-1 (TO-18)
+- Three producers of the shape in P1 (`SelectQueryOptimizerVisitor.cs:2287`, `:3020`, `:1742`; `JoinBuilder.cs:183`, `AllJoinsLinqBuilder.cs:132`) — not changed — covered by E-1
+- Other providers that refuse a subquery in a non-inner ON — DuckDB (one shape) and Access through ODBC and OLE DB — deferred: their restrictions differ. Measured with TO-3 and TO-4: DuckDB runs both, native Access refuses both, declared in the tests (A-2)
+- Tests that touch the shape — searched `6336` in `Tests/` and `Source/`: one gate, `JoinTests.cs` — covered by E-5
+- `Tests/Linq/Linq` Oracle baselines — a parser over the 21,238 files finds two subqueries in an outer ON per version, both `EXISTS`, and no scalar one; on nine control files with the shape it finds all nine — covered by E-1 (U-8)
+- Open PR #6448 (Oracle FOR UPDATE) — adds a first line to both `TransformStatement` overrides and an arm to `StartStatementQueryExtensions`, and refuses a lock in a nested query — deferred: adjacent lines, resolved by whoever merges second; its lock extension has scope `SubQueryHint`, ours `QueryHint`, so neither reads the other: its check of a nested query skips every other scope. It refuses any other `SubQueryHint` on Oracle, so a test that such a hint is ignored would go red when both are merged (A-5)
+- Open PRs #6518, #6427 — other lines of `OracleSqlBuilderBase.cs` — out-of-scope
+- PR #6817 for #6337 — no shared line since the provider flag is gone — out-of-scope
+
+## P8 Test obligations (M/L)
+
+Rows are checked with `AssertQuery`, on direct and `.LinqService` contexts. "SQL" means the finished query of `GetSelectQuery()` or the text of `ToSqlQuery()`. TO-3 and TO-4 without the UNION are ordinary LINQ and run on every provider (`[DataSources]`), with a gate or a `ThrowsForProvider` only for a measured failure: before the push on SQLite.MS, DuckDB, Access.Ace.Odbc, SqlCe, PostgreSQL, SQL Server and MySQL here, then on the rest in CI (test-all). The rest is about ORA-01799 and the SQL written against it, so it is Oracle only, and the attribute says so. "UNION" means the issue's correlated `Concat` beside the join, which needs an APPLY. All reds below are measured on the committed test rows.
+
+- TO-1 `OuterApplyCorrelatedThroughUnionAndTakeInJoinCondition` without its gate — red on master: ORA-01799 on 12 and 23 — providers: AllOracle12Plus — proof: red→green
+- TO-2 `let m = <max of the parent's children>` read by a later `LeftJoin`, `RightJoin` and `FullJoin` — red on master: ORA-01799 on 11; right on 12 and 23; mutation: drop the LEFT, RIGHT or FULL arm of `IsNullable`, and that arm stays red on 11 — providers: AllOracle — proof: red→green
+- TO-3 The user's own `c.ParentID == p.ParentID && c.ChildID == <max per parent>` in five spellings: `Where(…).DefaultIfEmpty()`, `from c in t.LeftJoin(…)`, `LeftJoin(inner, predicate, selector)`, `join … on <max> equals … into`, a filtered association; each alone and beside a UNION — red on master: ORA-01799 on 11 alone, on 12 and 23 beside a UNION — providers: all for the first half; the UNION half AllOracle12Plus — proof: red→green
+- TO-4 A subquery over the joined source: `Child.Where(c => c.ChildID == <max of its own parent>).LeftJoin(…)`, the same through a `let`, alone and beside a UNION — red on master: ORA-01799 on 11 alone, on 12 and 23 beside a UNION; mutation: skip the joined side, and it stays red — providers: all for the first half; the UNION half AllOracle12Plus — proof: red→green
+- TO-5 A joined source with a subquery column read by a later `LeftJoin`, and a joined source with its own `LeftJoin` on such a column — red on master: ORA-01799 on 11, **wrong rows on 12** (17 and 18 expected); right on 23 — providers: AllOracle — proof: red→green
+- TO-6 The condition inside a correlated `Max()` over a one-row `Take(1)` source, inside a `Select` column over its own row, and inside an `Any(…)` — red on master: the first ORA-01799 on 12 and 23, the others on 11, 12 and 23 — providers: AllOracle — proof: red→green
+- TO-7 `Count()` over a row NULL-extended by an earlier `RightJoin` and `FullJoin`, compared by a later `LeftJoin` — red on master: ORA-01799 on 11; mutation: compute it below that join, and 11, 12 and 23 return wrong rows — providers: AllOracle — proof: red→green
+- TO-8 A mixed operand, `c.ChildID - <max per parent> == 0`, rows, and the text `/*+ NO_MERGE */` in the derived table — green on master for the rows; mutation: drop the hint, and 11 returns wrong rows and the text check fails on all — providers: AllOracle — proof: control
+- TO-9 SQL without a derived table for a left join whose subquery is compared with a constant, with null, with `p.ParentID`, stands in `Any(…)` or in `Contains`, for a `RightJoin` whose subquery is compared with the joined (preserved) side only, and for an `InnerJoin` — green on master; mutations: move every scalar subquery, and the first three arms change; count any column for RIGHT, and that arm changes; enter `IN`, and the `Contains` arm throws InvalidCastException — providers: AllOracle — proof: control
+- TO-15 `(<Any of the parent's children> ? c.ChildID : 0) == <max per parent>`, alone and beside a UNION, rows — red on master: ORA-01799 on 11 alone, on 12 and 23 beside a UNION; mutation: enter `EXISTS`, and all three throw InvalidCastException — providers: AllOracle; the UNION half AllOracle12Plus — proof: red→green
+- TO-10 SQL as on master for a subquery that reads both sides (rows too on 12 and 23; ORA-01799 declared on 11); not executed, for a `LeftJoin` in a CROSS APPLY body whose subquery reads the outer row, and for a `FullJoin` in a `Select` column whose subquery reads the outer row — green on master; mutations: move it when it reads both sides (ORA-00904 on 12 and 23), drop the CROSS APPLY check (ORA-12537), drop the FULL check (wrong rows); each changes the SQL of its arm — providers: AllOracle for the first arm, AllOracle12Plus for the other two, which linq2db refuses on 11 — proof: control
+- TO-11 DML over the first spelling of TO-3, asserting stored values: a DELETE of the parents without a match, an UPDATE of the parent from the child, a MERGE from that source, an INSERT from that query, and a DELETE with the mixed operand of TO-8 — red on master: the first three ORA-01799 on 11, 12 and 23, the INSERT on 11; the last is green, and wrong on all three without the hint — providers: AllOracle — proof: red→green
+- TO-12 A `Full` table hint and a `UseNL` query hint with `Sql.TableSpec` still name a table the step moved (`FULL(p_1.p)`), and the derived table holds `NO_MERGE` — mutation: drop the hint of the derived table, and it goes red — providers: AllOracle — proof: control
+- TO-13 Existing Oracle suites: `JoinTests`, `FullJoinMethodTests`, `LeftJoinTests` and the 99 tests with an outer join and a scalar subquery on 11, 12 and 23; baselines diff empty except the new tests — providers: AllOracle — proof: characterization
+- TO-14 The subquery compared and selected in one query over a nested joined source (HG1, HG2), rows — red on master: ORA-01799 on 11; right on 12 and 23; mutation: put the subquery itself, not a copy, into the column, and all three raise ORA-00904 — providers: AllOracle — proof: red→green
+- TO-16 SQL as on master and right rows for `Sql.Row(c.ParentID, c.ChildID) == (… select Sql.Row(…)).First()`, for a template `CASE WHEN {0} = ANY {1} THEN 1 ELSE 0 END` over several rows, and for `CASE WHEN EXISTS {0} THEN 1 ELSE 0 END` over a `Take(1)` subquery, and for the first template over a grouped `Max()` and over a UNION ALL of `Max()` and `Min()` — green on master on 12 and 23; mutations: drop the one-column check (LinqToDBException), drop the aggregate check (ORA-01427, ORA-00906), drop its GROUP BY or its set-operator part (ORA-01427) — providers: AllOracle12Plus; on 11 linq2db refuses the first, and the last raises ORA-01799 before and after — proof: control
+- TO-19 `c.ChildID == <max DateTimeValue of LinqDataTypes for the parent>.Day`, alone and beside a UNION, rows — red on master: ORA-01799 on 11 alone, on 12 and 23 beside a UNION; mutation: do not enter value templates, and it stays red — providers: AllOracle; the UNION half AllOracle12Plus — proof: red→green
+- TO-17 A compared subquery that has such a left join of its own, alone and beside a UNION, rows, one parent without children — red on master: ORA-01799 on 11, 12 and 23; mutation: process outer queries first, and it stays red — providers: AllOracle; the UNION half AllOracle12Plus — proof: red→green
+- TO-18 A left join in a recursive CTE member, three arms: (a) the reference is the first source and `c.ChildID` is compared with an uncorrelated `Max()`, rows and SQL as on master — green on 12 and 23; mutation: drop the recursive check, and both raise ORA-32042; (b) the parent is the first source and the reference is joined to it, compared with the parent's `Max()`, rows — red on master: ORA-01799 on 11, wrong rows on 12; right on 23; mutation: skip every recursive member, and it stays red; (c) a `RightJoin` whose joined source is the reference, SQL as on master, not executed; mutation: check the left side only, and the SQL changes — providers: AllOracle12Plus for (a) and (c), AllOracle for (b) — proof: control, red→green, control
+- TO-20 The compared `Max()` reads a CTE, alone, and also selected; a DELETE with it — red on master: ORA-01799 on 11 and 12, and on 23 for the DELETE — providers: AllOracle — proof: red→green
+- TO-21 `NextID = <max per parent> + 1` of a source, compared by a left join inside a correlated `Take(1).DefaultIfEmpty()` and inside a correlated `Max()`, and selected outside, beside another table, rows — red on master: ORA-01799 on 12 and 23; mutation: change the condition in place, and the first returns NULL for the value and the second raises ORA-00937 — providers: AllOracle12Plus; linq2db refuses the APPLY on 11 — proof: red→green
+
+Not pinned by a test: how many joins the derived table goes below (same rows either way), and the existing and server defects under Known limits.
+
+## P9 Verification gates
+
+All rows describe commit `e648ac523e` (draft PR linq2db#6824) on `c6f6bb0e53`, which is `origin/master` of 2026-12-26; they were measured on the same tree before it was committed.
+
+- G-01: blocked — CI (Oracle 18, 19 and 21 and Access Jet have no local server). Everything that runs here passes. Join, CTE, DML and hint suites with the new tests, final code: Oracle 11 1056 tests, 0 failed, 1020 passed, 36 skipped; Oracle 12 1087, 1054 passed, 32 skipped; Oracle 23 1092, 0 failed, 1062 passed, 30 skipped. The one failure of the Oracle 12 run is `CreateDatabase("SQLite.MS")`, an `IOException`: the three parallel runs wrote its baseline to one file; it passes in every other run. These suites ran before A-5, which changes tests and comments only; after it the new tests ran again: 11 52 passed, 12 74, 23 74, 0 failed, 0 skipped. New tests with master's library, before A-5: 11 44 of 54 fail, 12 38 of 74, 23 30 of 74, and `LeftJoinComparedWithExpressionReadOutside` on 12 and 23. Every run holds the direct and the `.LinqService` contexts in one process. The two `[DataSources]` tests (TO-3, TO-4) also ran on SQLite.MS, DuckDB, SqlCe, PostgreSQL.16 and 9.2, SqlServer.2022.MS, MySqlConnector.8.0 and 5.7, MariaDB.11, Firebird.2.5, 4 and 5, ClickHouse.Driver, Sybase.Managed, Access.LibRed.Accdb, Access.Ace.Odbc, Access.Ace.OleDb, DB2, Informix.DB2, SapHana.Odbc and YDB. Firebird.3 did not run: its server cannot open the database file here. `test-diff-sweep.ps1 -IncludeWorkingTree`: chains 0, nestedChains 0, narrowedSets 28, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 5, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 7, continuationChains 0, oneLineQueries 0, dbLessFixtures 0.
+  - TO-1 `JoinTests.OuterApplyCorrelatedThroughUnionAndTakeInJoinCondition` — red on master 12 and 23, green
+  - TO-2 `JoinTests.OuterJoinComparedWithEarlierSubquery` — red on master 11, green; mutations `armleft`, `armright`, `armfull` each turn their own case red on 11
+  - TO-3 `JoinTests.LeftJoinComparedWithMaxOfParent`, `…BesideApply` — red on master 11, and on 12 and 23, green; mutation `armleft`
+  - TO-4 `JoinTests.LeftJoinOfSourceComparedWithItsMax`, `…BesideApply` — red on master, green; mutation `skipjoined`, red on 23
+  - TO-5 `JoinTests.LeftJoinComparedWithSubqueryColumnOfSource` — red on master 11 and 12 (wrong rows on 12), green; mutation `armleft`
+  - TO-6 `JoinTests.LeftJoinComparedWithSubqueryInsideSubquery`, `LeftJoinComparedWithSubqueryOverFirstRow` — red on master, green; mutation `armleft`
+  - TO-7 `JoinTests.LeftJoinComparedWithCountOverNullExtendedRow` — red on master 11, green; mutation `noright` (below a RIGHT or FULL JOIN), both cases red on 12
+  - TO-8 `JoinTests.LeftJoinComparedWithSubqueryInArithmetic` — control; mutation `nohint`, red on 11
+  - TO-9 `JoinTests.JoinWithAcceptedSubqueryKeepsIt` — control; mutations `moveall`, `enterin` (23) and `rightall` (12)
+  - TO-10 `JoinTests.LeftJoinComparedWithSubqueryOverBothSidesKeepsIt` — control; mutation `both`, red on 11 and 23; `JoinTests.JoinComparedWithSubqueryOverOuterRowKeepsIt` — control; mutations `nocross` (12) and `nofull` (23)
+  - TO-11 `UpdateFromTests.UpdateJoinedOnSubquery`, `DeleteTests.DeleteJoinedOnSubquery` (Compared, Arithmetic), `MergeTests.MergeSourceJoinedOnSubquery`, `InsertTests.InsertJoinedOnSubquery` — red on master, green; mutations `armleft`, and `nohint` for Arithmetic
+  - TO-12 `OracleTests.HintsNameTableMovedToDerivedTable` — control; mutation `nohint`, red on 11
+  - TO-13 the suites and baselines of G-02 — characterization
+  - TO-14 `JoinTests.LeftJoinComparedWithSelectedSubquery` — red on master 11, green; mutation `noclone`, red on 11
+  - TO-15 `JoinTests.LeftJoinComparedWithMaxByConditionalColumn`, `…BesideApply` — red on master, green; mutation `enterexists`, red on 11 and 12
+  - TO-16 `JoinTests.LeftJoinComparedWithSubqueryOfManyValuesKeepsIt` — control; mutations `columns`, `nogroup`, `noset` (12) and `aggregate` (23)
+  - TO-17 `JoinTests.LeftJoinComparedWithMaxOverSameLeftJoin`, `…BesideApply` — red on master, green; mutation `outerfirst`, both red on 23
+  - TO-18 `CteTests.RecursiveReferenceJoinedOnSubqueryKeepsIt` — control; mutations `norec` (23) and `recleft` (12); `CteTests.RecursiveMemberJoinedOnSubquery` — red on master 11 and 12, green; mutation `skiprec`, red on 12
+  - TO-19 `JoinTests.LeftJoinComparedWithPartOfMaxDate`, `…BesideApply` — red on master, green; mutation `notemplate`, red on 11
+  - TO-20 `CteTests.LeftJoinComparedWithMaxOverCte`, `DeleteTests.DeleteJoinedOnSubquery` (OverCte) — red on master, green; mutations `ctecopy` (remote cases only) and `noclone`, red on 11
+  - TO-21 `JoinTests.LeftJoinComparedWithExpressionReadOutside` — red on master 12 and 23, green; mutation `inplace`, red on 12
+  - After A-5 again: `both`, `outerfirst`, `nohint` on 11, `inplace`, `outerfirst` on 12, `both`, `norec` on 23, each red in its test.
+  - No mutation (`none`): all new tests green, so the instrumented library itself changes nothing.
+- G-02: pass — no existing baseline changes, so there is no changed SQL to judge. 11: 514 files, 482 same as `linq2db.baselines` master, 25 new, 7 differ only by the local user name and its length (`CurrentUser`, `TEST` there, `MANAGED` here); 12: 558 files, 522 same, 36 new; 23: 562 files, 526 same, 36 new. The new files belong to the new tests and to the test of #6336.
+- G-03: n/a — no public member; the new class and everything it adds are internal
+- G-04: n/a — no public member
+- G-05: pass — `Source/LinqToDB/LinqToDB.csproj` in Release for every target framework and `Tests/Linq/Tests.csproj` in Release for net10.0, both with `-p:RunApiAnalyzersDuringBuild=true`: 0 warnings, 0 errors
+- G-06: pass — `style-sweep.ps1`: no findings; `test-diff-sweep.ps1 -IncludeWorkingTree` over `origin/master...e648ac523e`: narrowedSets 28, handDuplicatedAreEqual 5, throwsGates 7, every other category 0; the diff touches no line outside the edit-points
+- G-07: pass — nothing under `Tests/Tests.Playground` changed
+- G-08: pass — only Oracle provider files under `Source/`; the shared passes it calls (`CloneQuery`, `Convert`, `SqlQueryColumnNestingCorrector`) are unchanged
+- G-09: pass — `code-reviewer` on Fable read the uncommitted diff on `c6f6bb0e53` twice: the whole diff (F1–F3, answered by A-4), then the delta of A-4 and the tests (nothing above MIN, answered by A-5). covers: A-1..A-4. A-5, the edits of tests and comments that answer the second read, was written after it and has not been read by a reviewer; `e648ac523e` holds it
+
+## P10 Adjudicated (M/L)
+
+_None yet._
+
+## P11 Amendments (M/L)
+
+- A-1 (2026-12-26, TO-20 went red on `.LinqService`) — E-1 copies the moved subquery with `SelectQuery.CloneQuery()` instead of `Clone()`. `Clone()` also copied the `CteClause`, and the remote serializer then threw "Unknown object 'CTE(…)'" for `LeftJoinComparedWithMaxOverCte` and `DeleteJoinedOnSubquery(OverCte)`, which pass on master 23. The edit-point and its scope are the approved ones.
+  re-derives: P6 (E-1), P7 (the `SqlQueryCloneVisitor.cs:37` row), P8 (TO-20)
+  conventions: `testing.md` → *Test layout*, *A narrowed provider set is a claim*, *Gating an assertion failure* and *A new test in an existing fixture copies its sibling's capability idioms* embedded; `test-diff-sweep.ps1 -IncludeWorkingTree` over the branch: chains 0, nestedChains 0, narrowedSets 28, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 5, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 7, continuationChains 0, oneLineQueries 0, dbLessFixtures 0. The hand-written expectations stand where `AssertQuery` cannot evaluate the query on the client (RIGHT and FULL joins, the selector overload of `LeftJoin`, associations, `Sql.Row`); the gates are the native Access pair and the correlated-subquery refusal of ClickHouse and YDB on TO-3 and TO-4, each seen locally.
+- A-2 (2026-12-26, measured while the tests were written) — test shapes that differ from P8:
+  - TO-2: `max` is read once per condition. A `let` column read twice is not merged into the ON, so the first version was green on master. RIGHT compares `p.ParentID` with it, LEFT and FULL compare `other.ParentID`.
+  - TO-6: the `Take(1)` arm is its own test, `LeftJoinComparedWithSubqueryOverFirstRow`, on AllOracle12Plus; linq2db refuses the shape on 11 ("could not be converted to SQL"), before and after.
+  - TO-9: the RIGHT arm reads the preserved column and a subquery over the left side. With a subquery over the joined side linq2db moves the condition into the joined source before the step, so that arm could not fail. It now checks rows as well.
+  - TO-14: LEFT only. FULL returns 470 of 476 rows on master 12 and 23 too, a separate defect of a FULL JOIN merged into the outer FROM.
+  - TO-3, TO-4: `[ThrowsForProvider]` for native Access, whose drivers refuse a subquery in a left join's ON ("Syntax error in query expression"). Access.LibRed runs both.
+  - TO-15: the `Any(…)` reads a grouping. A plain `Any` renders `EXISTS (SELECT *)` with no column, and the step skips such a query even when `EXISTS` is entered, so the first version could not fail.
+  re-derives: P7 (the DuckDB and Access row), P8 (TO-2, TO-3, TO-4, TO-6, TO-9, TO-14, TO-15)
+  conventions: `testing.md` → *Test layout*, *A narrowed provider set is a claim*, *Gating an assertion failure* and *A new test in an existing fixture copies its sibling's capability idioms* embedded; `test-diff-sweep.ps1 -IncludeWorkingTree` over the branch: chains 0, nestedChains 0, narrowedSets 28, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 5, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 7, continuationChains 0, oneLineQueries 0, dbLessFixtures 0. The hand-written expectations stand where `AssertQuery` cannot evaluate the query on the client (RIGHT and FULL joins, the selector overload of `LeftJoin`, associations, `Sql.Row`); the gates are the native Access pair and the correlated-subquery refusal of ClickHouse and YDB on TO-3 and TO-4, each seen locally.
+- A-3 (2026-12-26, round 8, O-45 and O-46) — TO-16 gets two arms, a grouped `Max()` and a UNION ALL of `Max()` and `Min()` in `= ANY {1}`; P3 names the text that uses an aggregate as rows. No edit-point changes.
+  re-derives: P3 (Known limits), P7 (the `IsAggregationQuery` row), P8 (TO-16)
+  conventions: `testing.md` → *Test layout*, *A narrowed provider set is a claim*, *Gating an assertion failure* and *A new test in an existing fixture copies its sibling's capability idioms* embedded; `test-diff-sweep.ps1 -IncludeWorkingTree` over the branch: chains 0, nestedChains 0, narrowedSets 28, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 5, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 7, continuationChains 0, oneLineQueries 0, dbLessFixtures 0. The hand-written expectations stand where `AssertQuery` cannot evaluate the query on the client (RIGHT and FULL joins, the selector overload of `LeftJoin`, associations, `Sql.Row`); the gates are the native Access pair and the correlated-subquery refusal of ClickHouse and YDB on TO-3 and TO-4, each seen locally.
+- A-4 (2026-12-26, the read of the diff, finding F1) — E-1 rebuilds the join's condition with `Convert` instead of changing it in place with `Replace`. `V = Max() + 1`, compared inside a correlated subquery and selected outside, returned NULL instead of 5 on 12 and 23, where master raises ORA-01799; under a correlated `Max()` it raised ORA-00937. TO-21 pins it.
+  class: every place where E-1 touches a node that another holder can share. There are two: the subquery itself (copied since D-4) and the expression around it (this entry). `table.Joins`, `table.Source` and `join.Table` belong to one table source. Measured with 112 queries, eight expressions around the subquery in seven shapes, alone and beside a table: 11, 12 and 23 return no wrong rows, and nothing that master answers on 11 and 23 fails; changed in place, five are wrong and five raise ORA-00937 on 12. The generated queries of P3 keep their SQL except three; in 17,486 generated queries 37 differ, and those return the same rows, or fail with the same ORA-00904 (the join order of Known limits), as before this entry.
+  The same read corrected tests: the `comparedAndSelected` arm of TO-20 never reached the step and has a new shape whose SQL must hold `NO_MERGE`; the "keeps it" tests (TO-9, TO-10, TO-16, TO-18) also assert that the subquery is still in the condition; TO-10's first arm checks rows on 12+; TO-17 uses `AssertQuery`; the new tests of `OracleTests` use Shouldly.
+  re-derives: D-4, P7 (the `Replace` row), P8 (TO-9, TO-10, TO-16, TO-17, TO-18, TO-20, TO-21)
+  conventions: `testing.md` → *Test layout*, *A narrowed provider set is a claim*, *Gating an assertion failure* and *A new test in an existing fixture copies its sibling's capability idioms* embedded; `test-diff-sweep.ps1 -IncludeWorkingTree` over the branch: chains 0, nestedChains 0, narrowedSets 28, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 5, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 7, continuationChains 0, oneLineQueries 0, dbLessFixtures 0. The hand-written expectations and the gates are those of A-2.
+- A-5 (2026-12-26, round 9) — tests and comments only; E-1 … E-4 keep their code.
+  - TO-12: `SubQueryHintIsNotRendered` is removed. It pinned that linq2db ignores a hint it has not implemented for Oracle, and open PR #6448 makes the same call throw ("Oracle only supports FOR UPDATE subquery hints."). E-4 still writes the `QueryHint` scope only.
+  - TO-10: the first arm runs on 11 too and declares ORA-01799 there with `[ThrowsForProvider]`, instead of skipping the execution.
+  - TO-17: the parents are 2 and 5, so one row has no match.
+  - TO-21: both queries also assert `NO_MERGE`, so they cannot pass without the step.
+  re-derives: P7 (the PR #6448 row), P8 (TO-10, TO-12, TO-17, TO-21)
+  conventions: `testing.md` → *Test layout*, *A narrowed provider set is a claim*, *Gating an assertion failure* and *A new test in an existing fixture copies its sibling's capability idioms* embedded; `test-diff-sweep.ps1 -IncludeWorkingTree` over the branch: chains 0, nestedChains 0, narrowedSets 28, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 5, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 7, continuationChains 0, oneLineQueries 0, dbLessFixtures 0. The hand-written expectations and the gates are those of A-2.
+
+## P12 Critic verdict (M/L)
+
+**Current verdict: weak**
+
+### Rounds 1–4 — weak
+
+Fable, read-only; on the merge guard that D-1 now rejects. Objections O-1 … O-20 were answered in that design; the ones that still bind:
+
+- O-7, O-8, O-12 a subquery reaches the ON by more than one way — answered by D-1: the way no longer matters
+- O-10 a reader inside `EXISTS` on Oracle 11 — Known limits (N4)
+- O-13, O-18 the rule must not catch what Oracle accepts, nor enter `EXISTS` and `IN` — D-3, TO-9
+- O-15, O-17, O-20 DML whose target sits in the derived table — answered by U-5: the step runs after the target is resolved; TO-11
+
+### Round 5 — weak
+
+Fable, read-only; on the guard plus a last step to `OUTER APPLY`. Objections:
+
+- O-21 the predicate may be wider or narrower than what the server refuses — answered by measurement: the 780 statements of U-1; D-3
+- O-22 a RIGHT or FULL JOIN elsewhere in the statement meets the new APPLY — accepted: that step is gone; HA1 … HA5 are right with the prototype on 11, 12 and 23
+- O-23 a condition inside a SELECT column — accepted: HE1 and HE2 are right with the prototype on 12 and 23 (HE2 is refused by linq2db on 11); TO-6
+- O-24 tests must assert the SQL where the rows do not differ — accepted: TO-8, TO-9, TO-10
+- O-25 claims wider than the evidence — accepted: P1 and P3 rewritten with counts
+- O-26 helpers shared between the optimizers need public API — answered: E-1 is internal to the provider
+- O-27 (lead) the reason against a last step in the provider no longer holds — accepted: it became D-1
+
+### Round 6 — weak
+
+Fable, read-only; on this design. Objections, each run on 11, 12 and 23 (with 176 more queries than before the round):
+
+- O-28 a compared subquery whose own join reads the outer row may be refused by `IsValidQuery` after the move — not reproduced: linq2db builds an APPLY there before the step (CR1, CR1i); the other forms are right; P7
+- O-29 a row compared with a subquery — accepted, a real regression on 12 and 23: only a one-column subquery moves now; D-3, TO-16
+- O-30 a compared subquery that has such a join itself — accepted, it kept ORA-01799: inner queries are processed first; D-4, TO-17
+- O-31 the other tables of a derived table can read an outer row too — not reproduced in 36 shapes; D-5 now says that only the subquery matters
+- O-32 a subquery that fails for a row another predicate rules out — accepted, a user-visible delta: P3, Known limits
+- O-33 the hint test on the top query proves nothing — accepted: TO-12 uses a nested query
+- O-34 the row tests are narrowed to Oracle without a measured reason — accepted for TO-3 and TO-4; P8 states the reason for the rest
+- O-35 INSERT … SELECT, table hints, a control for the baselines parser, a recursive CTE — accepted: TO-11, TO-12, P7; the recursive member was a real regression on 23 and has its own check, D-5, TO-18
+- O-36 missing rows of the impact map — accepted: the render-time pass, `FinalizeSelect`, the root query, `IsValidQuery` on 12 and 23; P7
+
+### Round 7 — weak
+
+Fable, read-only; a delta round on the parts new since round 6. The order of processing, the walk over CTE bodies and the list of positions with many rows hold. Objections, each run on 11, 12 and 23 where it names a query (17 more queries, 5 more statements):
+
+- O-37 the one-row helper accepts a source with a join beside a `Take(1)` — accepted, reproduced (ORA-01427 for a query that is right on 12 and 23): only an aggregate moves out of a template now; D-3, TO-16
+- O-38 one row does not mean that the text uses it as a value — accepted, reproduced (`EXISTS t.col`): the same change; the separate rule for condition templates became unnecessary and is gone
+- O-39 `SqlFragment` and `SqlFunction` can hold a subquery too — `SqlFunction` is entered like any other node, its arguments are values; the callers of `SqlFragment` pass no subquery; P7
+- O-40 the recursive check has one test for three clauses — accepted: TO-18 has three arms; Known limits now counts the wrong rows on 23 as well
+- O-41 TO-3 and TO-4 on every provider contradict the deferred DuckDB and Access row — accepted: P7 and P8 name the local runs and the CI run
+- O-42 the copy of a subquery that reads a CTE points at a copy of the clause — not reproduced: eight queries, a DELETE and an INSERT are right; TO-20
+- O-43 `….First().Day` and a row found by its key have no test — measured: the first is right with the step (linq2db puts `EXTRACT` inside the subquery), the second keeps master's SQL; no test of their own
+
+### Round 8 — weak
+
+Fable, read-only; on A-1, A-2 and the parts that round 7 left. A-1 holds on every point: what the copy shares, the nesting pass, a statement cloned again, the recursive check, a CTE body, set operators. TO-2, TO-6, TO-9, TO-14 and TO-18 hold. Objections, measured on 12 and 23:
+
+- O-44 a window function declared as an aggregate has many rows — not reproduced: `Sql.Window` and `Sql.Ext` with `OVER` stay in the condition, rows as on master (TW1–TW3); D-3
+- O-45 a text can use an aggregate as rows — reproduced for `EXISTS {0}` (TW5), right for `= ANY` (TW4); accepted as a limit: P3
+- O-46 the GROUP BY and set-operator parts of the aggregate check have no test — accepted: TO-16 has two more arms, and each fails with ORA-01427 without its part; that is A-3, attacked by this round before it was written
+- O-47 the Access gates name OLE DB too, which P8 does not list — measured: `Access.Ace.Odbc` and `Access.Ace.OleDb` both refuse the first spelling with that text; Jet runs in CI only
+- O-48 `[ThrowsRequiresCorrelatedSubquery]` is a claim about ClickHouse and YDB — measured: `ClickHouse.Driver` and YDB both throw it
+
+### Round 9 — weak
+
+Fable, read-only, dispatched as `code-reviewer` on the written diff; on A-4 and on the tests and comments. A-4 holds: `Convert` gives a new identity only to the nodes between the condition's root and a moved subquery, a kept subquery, a column and a table source keep theirs, and the keys compare by reference. Objections:
+
+- O-49 the both-sides test skips its query on 11 without a trace — accepted: A-5, TO-10
+- O-50 TO-21 can pass without the step — accepted: A-5
+- O-51 `SubQueryHintIsNotRendered` pins an unimplemented hint and meets PR #6448 — accepted, confirmed in that PR's diff: A-5, TO-12
+- O-52 TO-17 has no unmatched row — accepted: A-5
+- O-53 five comments say less or more than was measured — accepted for four; the comment of the #6336 test is the inherited one
+
+A-5 answers this round, which attacked its content before it was written.
