@@ -1,11 +1,11 @@
 # Work plan: feature-fix-fsharp-captured-query-record — F# rewrites skip everything but the raw query
 
-**Tier:** S  ·  **Status:** draft  ·  **Approved-at:** —  ·  **Branch:** feature/fix-fsharp-captured-query-record
+**Tier:** S  ·  **Status:** approved  ·  **Approved-at:** 2026-12-26  ·  **Branch:** feature/fix-fsharp-captured-query-record
 **Schema:** `.claude/docs/work-plan.md`  ·  **Gates:** `.claude/docs/definition-of-done.md`
 
 ## P1 Problem
 
-`FSharpQueryExpressionInterceptor.ProcessExpression` rewrites F# constructs only at the `Query` stage. An F# construct that joins the tree later is never rewritten, and the query throws `must be reducible node` when it runs. Repro: hold `query { for c in children do select { Total = …; ChildID = …; ParentID = … } }` (record fields out of declaration order, or a lambda nested in the query that captures an outer range variable) in a variable and use that variable inside another query. `ToSqlQuery` doesn't throw, and its text silently lacks the sub-query. The same happens for an `[<ExpressionMethod>]` body, an association's `QueryExpressionMethod` and a query filter.
+`FSharpQueryExpressionInterceptor.ProcessExpression` rewrites F# constructs only at the `Query` stage. An F# construct that joins the tree later is never rewritten, and the query throws: `InvalidCastException` (`MethodCallExpression1` to `LambdaExpression`) for a nested lambda, "could not be converted to SQL" for a reordered record. Repro: hold `query { for c in children do select { Total = …; ChildID = …; ParentID = … } }` (record fields out of declaration order, or a lambda nested in the query that captures an outer range variable) in a variable and use that variable inside another query. `ToSqlQuery` doesn't throw, and its text silently lacks the sub-query. The same happens for an `[<ExpressionMethod>]` body, an association's `QueryExpressionMethod` and a query filter.
 
 ## P2 Success criteria
 
@@ -22,10 +22,21 @@
 
 ## P9 Verification gates
 
-- G-01: — (pending: red on master and green with the fix, SQLite.MS, ClickHouse.Driver and YDB; queued)
-- G-02: — (pending: baselines of the CI run)
+- G-01: pass, 2026-12-26, on `c6f6bb0e5` plus the diff — `FSharpTests.CapturedQueryWithReorderedRecord`, `CapturedQueryWithCorrelatedLambda`, `ExpressionMethodWithCorrelatedLambda`, `AssociationQueryWithCorrelatedLambda`, `QueryFilterWithCorrelatedLambda`: 36 cases red on master, all green with the fix (SQLite.MS, ClickHouse.Driver, YDB, direct and remote). The 12 skipped cases are two tests gated on #5790 and #5794 before this branch. `test-diff-sweep.ps1`: 6 chains and 3 nested chains, all F# `(query { … }).ToArray()` or short `Any` / `Where` predicates in the style of the neighbouring F# tests; 5 throws gates, the correlated sub-query attribute; every other count 0
+- G-02: (pending) — baselines of the CI run of #6830
 - G-03: n/a — no public member added or changed
 - G-04: n/a — no public member added or changed
-- G-05: — (pending: CI builds every target; the change uses no new API)
+- G-05: pass — Release build of `Tests/Linq` (net10.0) without warnings; the change uses no new API, other targets by CI
 - G-06: pass — the diff touches only the lines of E-1..E-3
 - G-07: pass — nothing under `Tests/Tests.Playground` changed
+- G-09: pass — `code-reviewer`, 2026-12-26: no regression; answered in A-1
+
+## P10 Adjudicated
+
+- Shapes that a stage exposes after the interceptor ran still throw as on master (probed on SQLite, one process per arm): an expression method or a captured query inside an association query or a query filter, and a calculated column with a nested lambda when the whole entity is selected. `AssociationHelper.cs:63` and `TableBuilder.cs:206` call the interceptor before the expose, `TableBuilder.cs:159` after it but exposes nothing again, and `ExpressionBuilder.Generation.cs:35` never calls it. A fix changes those stages for every interceptor, so it is the user's call. Stated in the PR text.
+- A captured chained group join gives the same SQL as before (SQLite, PostgreSQL and SQL Server dialects). One with a correlated inner sequence is expected to be refused like the direct query (#5790); not probed.
+- The rewrite visitor has no guard for very deep trees. That holds for the query stage on master too.
+
+## P11 Amendments
+
+- A-1 (review of the diff, 2026-12-26) — P1 named an error that the tests never showed; corrected from the run on master. P10 lists the shapes that stay uncovered. class: every call of `IQueryExpressionInterceptor.ProcessExpression` and its order to `ExposeExpression`, listed in P10.
