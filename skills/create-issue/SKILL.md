@@ -24,6 +24,7 @@ Only when the user explicitly asks to create / file / open an issue, task, bug, 
    - Official release notes / grammar / language reference for the exact version (WebFetch).
    - Upstream issue tracker (e.g. `FirebirdSQL/firebird`, `dotnet/runtime`).
    - Empirical reproduction (3–5 line script against a local container) — corroboration, not sole source.
+   - For a query bug, reproduce it with `.claude/scripts/ci-lib-probe.ps1`, with the library from `ci-linq2db-lib.ps1`. It needs no build, loads the drivers and creates empty SQLite, DuckDB and Access files. Write only the C# file with the queries.
 
    Include the proof links in the **Background** section. If verification fails, surface it to the user — a filed issue anchored on a false premise wastes downstream effort (FB5 → FB6 pivot of 2026-04-22 is the motivating case).
    **Before scoping a bug found through a feature, run the same operators without that feature.** The title, the area and the candidate fixes all follow from the answer. (#6666: found as a lost row in an eager-loaded collection; the control showed that any `SelectMany` over `DefaultIfEmpty().Select(…)` loses it.)
@@ -43,9 +44,11 @@ Follow the search discipline in [`.claude/docs/issue-search.md`](../../docs/issu
 
 Alternatively, the user can run `/find-issues <topic>` first for the full interactive lookup and come back with an answer.
 
-**A bug found during a review or other work, not reported publicly: check it against every open advisory's root cause before filing.** That includes work with no link to an advisory. Titles are not enough, and the description can be a stub: read each advisory's comments (`gh api repos/<o>/<r>/security-advisories/<ghsa>/comments --jq '.[].body'`, [`github-authoring.md`](../../docs/github-authoring.md) → *Repository security advisories keep their details in comments*) and search descriptions and comments for the function and the fault class. A failed fetch is not "no match": retry it. Say in the proposal (step 7) how many advisories were searched and whether any touches it. A "plain" bug in the same function as an embargoed one discloses it: [`security.md`](../../docs/security.md).
+**A bug found during a review or other work, not reported publicly: check it against every open advisory's root cause before filing.** That includes work with no link to an advisory. Titles are not enough, and the description can be a stub: the details are in the comments ([`github-authoring.md`](../../docs/github-authoring.md) → *Repository security advisories keep their details in comments*). Search all of them for the function and the fault class with `.claude/scripts/advisory-search.ps1 -Pattern '<function>|<file>|<fault>'` (`run_in_background`), then read the comments of each match (`gh api repos/<o>/<r>/security-advisories/<ghsa>/comments --jq '.[].body'`). `ok: false` is not "no match": run it again. Say in the proposal (step 7) how many advisories were searched and whether any touches it. A "plain" bug in the same function as an embargoed one discloses it: [`security.md`](../../docs/security.md).
 
 **An advisory with a different root cause but the same file or kind of fault is a near match.** Don't file on an earlier yes. Name the advisory to the user and offer to hold the issue, file symptoms only, or file in full. Never record in the corpus or on GitHub which issue was a near match: that discloses the advisory too.
+
+**Check whether the issue's fix would make the advisory's code reachable from more queries.** Then the advisory has to be fixed first, and the public issue can't say so. Say this in the near-match question, and offer a private memory note with the fix order there, for each option that files the issue. Asking after the post takes another round.
 
 ### 3. Classify issue type
 
