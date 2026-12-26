@@ -214,7 +214,7 @@ A stack-depth test failing on a random leg (`Too many stack hops (> N)`) is usua
 - What stack the pool threads really have: call `pthread_getattr_np` on the thread itself. Reuse is a race, so loop until a new pool thread has the large stack; one run without it proves nothing.
 - Whether the frames can change at all: in `Azure`, `linq2db.dll` is built with `DisableOptimizations`, so its own visitors take the same stack in every JIT mode. Only the walk through the BCL `ExpressionVisitor` varies.
 
-Give such a case a measured margin for a large stack too, and run it with `docker run --ulimit stack=` at 8 MB and at 16 MB. (`TestSqlVisitorHops(2)` after #6585: 11 of 288 Linux legs red. Three 16 MB stacks hold 53,809 levels, 108,049 with one of 64 MB, and the tree has 100,000.)
+Give such a case a measured margin for a large stack too, and run it with `docker run --ulimit stack=` at 8 MB and at 16 MB. To get the failure on every run, on Windows too, give all pool threads a large stack with `DOTNET_Thread_DefaultStackSize` (hex bytes, `4000000` for 64 MB). `DOTNET_DefaultStackSize` doesn't change them on .NET 11, so a control run with it passes and proves nothing (#6822). (`TestSqlVisitorHops(2)` after #6585: 11 of 288 Linux legs red. Three 16 MB stacks hold 53,809 levels, 108,049 with one of 64 MB, and the tree has 100,000.)
 
 ## Timing-sensitive (flaky) bug — don't perturb hot paths with per-call I/O
 
