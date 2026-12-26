@@ -19,6 +19,7 @@ Facts that wrong fixes here have missed:
 - **The query-cache key is taken before any builder runs.** A captured value that a builder evaluates needs `MarkAsValue` or `[SqlQueryDependent]`, or the next execution reuses the old value.
 - **Letting a command be cached also removes its render per execution.** That render turned `= @p` into `IS NULL` for a parameter bound as NULL. Run each affected query once with a value and once with NULL, and include a non-nullable CLR type that binds NULL: an enum member with `[MapValue(null)]`, or a `ValueConverter` that returns null.
 - **A parameter accessor turns a null into `default(T)` when a nullable value is converted to a non-nullable type** (`CorrectAccessorExpression`, #820). That is harmless in a guarded filter, but a setter stores the 0. Test setters with a null variable. (#6805)
+- **`BuildConstant` can drop the conversion around a literal**, including an `Expression.Convert` with its own method. It does so when `ValueToSqlConverter` can't write the converted type (an enum) but can write the original one. A variable keeps the conversion. Evaluate a literal's conversion before building it, and test setters with both a literal and a variable. (#6268)
 - **`BuildSequenceResult.Error` inside a projection is a fallback signal, not a failure.** Throw when the fallback would lose information.
 - **A computed expression's `DataType` comes from the mapping schema**, not from its operands.
 - **A join's context carries the first source's mapping schema.** Ask the table's own context instead.
