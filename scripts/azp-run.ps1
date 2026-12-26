@@ -22,6 +22,8 @@ Invoke directly via the PowerShell tool (preferred), NOT wrapped in Bash:
     .claude\scripts\azp-run.ps1 -Pr 5467 -Pipeline test-access,test-mysql
     .claude\scripts\azp-run.ps1 -Pr 5467 -Pipeline list
 
+Start it with `run_in_background`: the waits below can exceed the tool's 120 s foreground limit. (#6749)
+
 `-Pipeline list` posts `/azp list` (every pipeline registered on the repo);
 any other value posts `/azp run <value>`. Azure Pipelines parses one command
 per comment, so several pipelines mean several comments - pass them as a list

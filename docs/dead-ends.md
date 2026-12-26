@@ -638,30 +638,6 @@ Measured on ACE OleDb / ODBC (#6203): under DISTINCT every NULL-aware key is rej
 
 **Don't re-attempt:** a single-flavour Access probe. Run ACE OLE DB, ACE ODBC and LibRed (all local, no container) and put an ODBC-only refusal in `AccessODBCSqlBuilder`. (#5772 MAJ002)
 
-## SQL-PROVIDER: probing the alias uniquifier at the limit with duplicate root columns
-
-**Tried:** reproducing a duplicate alias that sits exactly at the identifier limit by selecting two same-named physical columns at the root (`from a in t from b in t select new { A = a.Val, B = b.Val }` with a 127/128-character column name on SQLite).
-
-**Failed because:** the column uniquifier's fallback seeds from the member alias (`A` / `B`), not the physical name, so `MakeUniqueNames` never sees the long duplicate; the query finished at every length.
-
-**Don't re-attempt:** the column path. Use two table sources sharing an alias: `t.Select(LONG => LONG.Id).Concat(t.Select(LONG => LONG.Id))` with a lambda parameter of limit-1 or limit characters reproduces the non-terminating loop under a `Task.Wait` timeout. (#5772 MAJ001)
-
-## REMOTE: reaching a multi-step scenario through remote `ToSqlQuery`
-
-**Tried:** probing remote `GetSqlText` for a scenario with non-main steps (identity `SELECT`, truncate reset, insert-or-update emulation) to exercise `ScenarioCommandRenderer.PrepareStepAliases` on the client.
-
-**Failed because:** every multi-step scenario belongs to an operation with no `ToSqlQuery` overload; the `IQueryable`, `IUpdatable`, `IValueInsertable`, `ISelectInsertable`, multi-insert and `IMergeable` overloads all build single-step statements.
-
-**Don't re-attempt:** a public-API probe. A defect on that path is latent; test it by calling the remote runner's `GetSqlText` on a hand-built scenario, or record it as unreachable. (#5772 NIT005)
-
-## SQL-PROVIDER: deciding what Access accepts from the ODBC driver alone
-
-**Tried:** concluding that Access cannot hold a `"` in a bracketed name because `CREATE TABLE … [Say "Hi"]` fails.
-
-**Failed because:** only the ACE **ODBC** driver rejects it (its error shows `'[Say [Hi]]'`: it rewrites `"` before parsing). ACE OLE DB and LibRed accept `[Say "Hi"]` in `CREATE`, `ALTER`, `SELECT`, `INSERT` and `UPDATE`.
-
-**Don't re-attempt:** a single-flavour Access probe. Run ACE OLE DB, ACE ODBC and LibRed (all local, no container) and put an ODBC-only refusal in `AccessODBCSqlBuilder`. (#5772 MAJ002)
-
 ## SQL-PROVIDER: separating PostgreSQL's numeric and double rounding routes with residue values
 
 **Tried:** a control for `Math.Round(double, p, AwayFromZero)` that should go red if the `Sql.Round(double, p)` decimal cast (`RoundThroughDecimal`) leaked onto the `Math.Round` path. Residue doubles {1.15 @1, 2.675 @2, 1.005 @2} were run with the leak mutated in.
@@ -764,3 +740,11 @@ Checks 1-2 made self-reading shapes linear, but cross-referencing columns stayed
 **Failed because:** the words are rejected only as a table or derived-table alias. Measured on Informix 14 with the DB2 client, about 1,170 words, each unquoted and quoted: none of the 179 fails as a CTE name, CTE column, column alias, table name, qualified column, `INSERT` / `SET` / DDL column, or procedure, owner, database or server name. Seven also fail as a column read without a qualifier (`datetime`, `gethint`, `connect_by_root`, `encrypt_aes`, `encrypt_tdes`, `decrypt_binary`, `decrypt_char`), a form linq2db writes only for a bare-name SQL anchor. `_reservedWords` also quotes column and table names, and Informix stores an unquoted name in lower case: `t."Name"` fails with -217 on a column created as `Name`, and `"Document"` with -206 on a table created as `Document`.
 
 **Don't re-attempt:** quoting column or table names from that list. Keep `ReservedWords.IsReservedTableAlias`, used for `NameToQueryTableAlias` only. The generic words (`Date`, `Level`, …) already have this trap, so don't cite them as a precedent. (#6652, 2026-12-19.)
+
+## SQL-AST: recognizing in `NullabilityContext` that a selected condition is never NULL
+
+**Tried:** (#6749) a rule, `IsSelectedAsKnown`, that treats a column over a selected comparison (`V == 3`) as not nullable, so that `P OR NOT P` / `P AND NOT P` over it still folds in `CompareNulls.LikeSql`. The reason: `SqlExpressionConvertVisitor.WrapBooleanExpression` selects it as `CASE WHEN V = 3 THEN TRUE ELSE FALSE END`.
+
+**Failed because:** `WrapBooleanExpression` decides that from provider flags the context can't see, so the rule was a second copy of the decision, with its own exceptions for `NOT` and for a column read from another condition. A wrong answer folds a pair that has to stay and returns rows with a NULL. A right one only makes the SQL shorter: without the rule the pair is dropped when the SQL is rendered, with the same rows, and the subquery with the unused `CASE` column stays (measured on SQLite).
+
+**Don't re-attempt:** predicting the wrap from `NullabilityContext`. To get the shorter SQL back, the pass that wraps the condition has to record its decision, or the fold has to run after it. (#6749, `bd90086c3`, 2026-12-26.)
