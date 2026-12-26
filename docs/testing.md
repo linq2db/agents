@@ -1029,6 +1029,18 @@ A correlated outer join whose condition is anything but `a = b AND …` (a range
 
 Access (Jet and ACE, OleDb and ODBC) has no 64-bit integer type, so a `CreateLocalTable` whose class has a `long` / `ulong` column fails with `Syntax error in field definition` on all four Access legs, direct and remote. Keep `Int64` cells in a sibling test with `[DataSources(TestProvName.AllAccess)]` and that measured failure on the line above, so the rest of the test still runs on Access (the repo's existing `Int64` tests exclude `AllAccess` the same way). (#5943: 16 Access cases on GitHub run 39446372309.)
 
+### SQL CE can't convert a bare NULL to `float`, `real` or `ntext` in a set operation
+
+SQL CE types a bare `NULL` in a `UNION` / `UNION ALL` branch as `varbinary`, which has no conversion to these three types, so a branch that lacks such a member fails with `The conversion is not supported. [ Type to convert from (if known) = varbinary, … ]`. The other 14 column types tried accept it, and `CAST(NULL AS <type>)` works for all three. With three branches every NULL needs the cast. (Measured on master, #6110.)
+
+### `Count()` over a `Concat` of grouped queries crashes the SQL CE driver
+
+It is a native crash, on master too: the process ends and takes the rest of the run with it. Count such rows on the client. (#6110)
+
+### Access LibRed rounds `SUM(IIF(…))` when an integer arm is mixed with a decimal one
+
+`SUM(IIF(t.S = 0, t.A, t.B))` over a `UNION ALL`, with an integer `A` and a decimal `B`, returned 35 instead of 35.5. Converting the integer arm (`CCur`, `CDbl`) fixes it. linq2db doesn't emit that conversion: the Access convert visitor drops every numeric cast. Microsoft's ACE returns 35.5 with and without it, so a test that passes on native Access says nothing about LibRed. (#6110)
+
 ### Access ODBC hangs reading back a long computed string
 
 Over ODBC (Jet and ACE), reading back a computed string of about 5000 characters (`db.Select(() => Sql.ToSql(longText))`) does not fail: `System.Data.Odbc`'s `OdbcDataReader.internalGetString` spins at full CPU and the test never ends. OleDb and LibRed return the value. Exclude `TestProvName.AllAccessOdbc` from such a test with that reason on the line above. A run that stops advancing while its host still burns CPU is this shape; a mini dump shows the stack (`dotnet-dump collect -p <pid> --type Mini`, then `dotnet-dump analyze <file> -c "clrstack -all" -c exit`). (2026-11-17: a 5000-character literal round-trip test; ODBC hung, OleDb passed.)
