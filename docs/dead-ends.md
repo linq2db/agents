@@ -606,6 +606,14 @@ Measured on ACE OleDb / ODBC (#6203): under DISTINCT every NULL-aware key is rej
 
 **Don't re-attempt:** comparing a double with a fractional literal in Access SQL when the outcome must be exact. Use arithmetic: `Int(m) + Int((m - Int(m)) * 2)`, since the doubling is exact (`bdc4a2ff7`). The same caution applies to any other Access emulation that tests a double against `0.5`. (#6151)
 
+## SQL-PROVIDER: rounding away from zero on MySQL with an exact power of ten
+
+**Tried:** (#6722) keeping `Sql.Round(double)` exact for decimal operands on MySQL and MariaDB by scaling with `CAST(power(10, p) AS DECIMAL(65, 30))` instead of the double `power(10, p)`.
+
+**Failed because:** a `DECIMAL(65, 30)` has room for 35 integer and 30 fractional digits. At `p = 36` it clamps, and the result is silently wrong (measured). Below `-30` the scale becomes 0 (critic round 4, by reading). Capping `p` at 30 changed tiny doubles, and ClickHouse and DB2 would still be wrong for a decimal whose type says double.
+
+**Don't re-attempt:** any exact-scale form. Compute only the exact midpoint and leave the rest to the native function: `CASE WHEN m - floor(m) = 0.5 THEN sign(v) * (floor(m) + 1) / power(10, p) ELSE round(v, p) END` with `m = abs(v) * power(10, p)` as a double (`RoundAwayFromZeroByMagnitude`). (#6722, 2026-12-26.)
+
 ## SQL-PROVIDER: probing the alias uniquifier at the limit with duplicate root columns
 
 **Tried:** reproducing a duplicate alias that sits exactly at the identifier limit by selecting two same-named physical columns at the root (`from a in t from b in t select new { A = a.Val, B = b.Val }` with a 127/128-character column name on SQLite).
