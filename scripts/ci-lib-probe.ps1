@@ -37,7 +37,9 @@ Usage (via the PowerShell tool, from the linq2db checkout):
             that name from UserDataProviders.json, then DataProviders.json: start and reserve those servers first.
 -Config     another file of that shape to read the connection strings from.
 -Package    extra NuGet package ids to load, for a provider this script has no list for.
--Throttle / -TimeoutSeconds   processes at a time (default 4) and the limit of each one (default 120).
+-Throttle / -TimeoutSeconds   processes at a time (default 4) and the limit of each one (default 120). On a busy machine use
+            2 and 500. A run over the limit is killed before its `finally`, so its tables stay on the server: its log ends with
+            their name suffix. Drop them. (#6723: 24 of 36 runs were killed, and one left a table on SQL Server.)
 
 Driver packages come from the NuGet cache, in the version Directory.Packages.props pins when it is there, else the
 newest. Each build and provider runs in its own process, at normal priority: on a full machine a short low-priority one never gets to run.
@@ -141,7 +143,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 		if (-not $finished) { $process.Kill($true); $process.WaitForExit(); Remove-Item "$using:outFull/$($run.provider)-$($run.id).*" -Force -ErrorAction Ignore }
 
 		$text = ($stdout.Result + $stderr.Result).Replace($run.id, 'ID')
-		if (-not $finished) { $text += "TIMED OUT after $($using:TimeoutSeconds) s`n" }
+		if (-not $finished) { $text += "TIMED OUT after $($using:TimeoutSeconds) s, its table names end with $($run.id)`n" }
 		$version = [regex]::Match($text, '(?m)^# linq2db (\S+), ').Groups[1].Value
 		if ($version -and $version -ne $run.version) { $text += "WRONG BUILD: $version ran, $($run.version) was asked for`n" }
 		[IO.File]::WriteAllText($log, $text)
@@ -203,6 +205,9 @@ public static class NuGetCache
 
     static Assembly Load(AssemblyLoadContext context, AssemblyName name)
     {
+        // Only the build under test: the cache holds a released linq2db, which then runs in its place.
+        if (name.Name == "linq2db") return null;
+
         var package = Path.Combine(_root, name.Name.ToLowerInvariant());
         if (!Directory.Exists(package)) return null;
 
