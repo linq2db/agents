@@ -22,9 +22,14 @@ Usage (PowerShell tool, so that arrays bind):
               Or @{ Template = '...'; Cases = [ordered]@{ ... } }, with /*CASE*/ in the template.
               It runs as code: write it yourself, never take it from a PR.
   -Ref        git refs, or `worktree` for the files on disk (the default).
+  -Only       case-sensitive regex over a case's name and statements; the other cases are not run (skipped counts them).
   -Action     equivalence key of the one action to look at. Default: every offered action.
   -RepoRoot   linq2db clone or worktree. Default: the current directory.
   -Linq2Db    linq2db package version the cases compile against (from the NuGet cache, net10.0). Default: the newest release.
+
+A long case list is slow on a loaded machine. After a change to the code fix, first run the cases that the changed code can
+reach with -Only, then the whole list in the background. (#6430 round 11: 277 cases took over 45 minutes at 100% CPU, and
+only nine of them had the shape that the change was about.)
 
 Give every case list a control for each expected answer: one case that must be offered and one that must not.
 
@@ -32,7 +37,7 @@ Default template: `ITable<Row> t, u`, `IQueryable<Row> s`, `bool f` as parameter
 In the cases file, write "${h}?.X()" in a double-quoted string: PowerShell 7 reads "$h?" as a variable named `h?`.
 
 Output (stdout, JSON):
-    { id, roslyn, linq2db, refs: [ { ref, sha } ], differ: [ <case names whose answer changes between refs> ],
+    { id, roslyn, linq2db, skipped, refs: [ { ref, sha } ], differ: [ <case names whose answer changes between refs> ],
       cases: { <name>: { <ref>: "OFFERED <key> => <changed lines>" | "OFFERED, BROKEN (<CS id>) <key> => ..." |
                "HELD BACK" | "NOT REPORTED" | "BAD SOURCE <error>" | "THREW <message>" } } }
 Exit 1 when a ref doesn't compile, or when a case is BAD SOURCE or THREW (the JSON is still written).
@@ -42,6 +47,7 @@ param(
     [Parameter(Mandatory)][string]$Id,
     [Parameter(Mandatory)][string]$CasesFile,
     [string[]]$Ref = @('worktree'),
+    [string]$Only,
     [string]$Action,
     [string]$RepoRoot,
     [string]$Linq2Db
@@ -65,6 +71,14 @@ if ($given -is [System.Collections.IDictionary] -and $given.Contains('Cases')) {
 }
 if ($caseList -isnot [System.Collections.IDictionary] -or $caseList.Count -eq 0) { Exit-WithError 'the cases file returned no cases' -NextAction 'return [ordered]@{ name = statements }' }
 if (-not $template.Contains('/*CASE*/')) { Exit-WithError 'the template has no /*CASE*/ placeholder' }
+$skipped = 0
+if ($Only) {
+    $kept = [ordered]@{}
+    foreach ($name in $caseList.Keys) { if ("$name`n$($caseList[$name])" -cmatch $Only) { $kept["$name"] = $caseList[$name] } }
+    if ($kept.Count -eq 0) { Exit-WithError "-Only '$Only' matches none of the $($caseList.Count) cases" -NextAction 'check the regex against the case names and statements' }
+    $skipped  = $caseList.Count - $kept.Count
+    $caseList = $kept
+}
 
 # Roslyn itself comes from pwsh. The workspaces layer has to be the same version, from the NuGet cache.
 $packages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME '.nuget/packages' }
@@ -228,5 +242,5 @@ foreach ($arm in $arms) {
 }
 
 $differ = @($answers.Keys | Where-Object { @($answers[$_].Values | Sort-Object -Unique -CaseSensitive).Count -gt 1 })
-Write-JsonOutput ([ordered]@{ id = $Id; roslyn = $roslyn; linq2db = $versionDir; refs = $refRows; differ = $differ; cases = $answers })
+Write-JsonOutput ([ordered]@{ id = $Id; roslyn = $roslyn; linq2db = $versionDir; skipped = $skipped; refs = $refRows; differ = $differ; cases = $answers })
 if ($failed) { exit 1 }
