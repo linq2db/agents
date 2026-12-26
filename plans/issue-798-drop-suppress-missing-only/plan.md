@@ -12,6 +12,7 @@
 - SC-1 `Drop(false)` and `DropAsync(false)` propagate an error raised while the command executes.  → TO-1, TO-2, TO-3
 - SC-2 `DropAsync(false, token)` with a cancelled token does not swallow the cancellation error the driver raises.  → TO-4
 - SC-3 `Drop(false)` and `DropAsync(false)` on a missing table still complete without an exception on every provider, and `true` still throws.  → TO-5, TO-6, TO-7
+- SC-4 The same filter in `DataExtensions.DropTable` / `DropTableAsync` has tests that fail when it is widened back to a catch-all (A-2).  → TO-8, TO-9, TO-10
 
 ## P3 Constraints & anti-goals (M/L)
 
@@ -41,7 +42,7 @@
 - E-1 `Source/LinqToDB/LinqExtensions/LinqExtensions.cs:Drop` — narrow the catch filter, rewrite the parameter doc.
 - E-2 `Source/LinqToDB/LinqExtensions/LinqExtensions.cs:DropAsync` — same as E-1.
 - E-3 `Source/LinqToDB/Internal/Linq/QueryRunner.DropTable.cs:IsTableNotFound` — move out of the generic nested class so `LinqExtensions` can call it.
-- E-4 `Tests/Linq/Update/DropTableTests.cs` — the tests of P8.
+- E-4 `Tests/Linq/Update/DropTableTests.cs` — the tests of P8; TO-8..TO-10 added by A-2.
 - E-5 `Tests/Linq/Linq/AsyncTests.cs:CancellableAsyncEnumerableTest` — `[NoBaselines]` (A-1).
 
 ## P7 Impact map (M/L)
@@ -66,17 +67,20 @@
 - TO-5 `Drop_Missing_Ignore` (existing) stays green; on Access and SqlCe it is the only witness of the suppression clause — providers: all, direct and remote — proof: characterization
 - TO-6 `DropAsync_Missing_Ignore`: the async twin, which had no test — providers: all, direct and remote — proof: characterization
 - TO-7 `Drop_Missing_Fail` (existing) and `DropAsync_Missing_Fail` (new): `true` still throws for a missing table — providers: all, direct and remote — proof: characterization
+- TO-8 `DropTable_Fail_OnExecution`: TO-1 for `DropTable`; reaches the filter at `QueryRunner.DropTable.cs`, which the early/late error pair does not (U-3) — providers: all, direct and remote — proof: characterization; the `false` arm must fail on a catch-all mutant of the sync filter
+- TO-9 `DropTableAsync_Fail_OnExecution`: the async twin — providers: all, direct and remote — proof: characterization; the `false` arm must fail on a catch-all mutant of the async filter
+- TO-10 `DropTableAsync_Canceled`: TO-4 for `DropTableAsync`, `[NoBaselines]` for the reason in A-1 — providers: all, direct and remote — proof: characterization; the `false` arm must fail on the async mutant
 
 ## P9 Verification gates
 
-- G-01: pass — CI `test-all` on `6f4d8f6ec` (2026-12-19): GitHub run 50499756829 and the Azure `test-all` legs, all green. A-1: `DropAsync_Canceled` Release net10.0 on SQLite.MS, direct and remote, 4/4 on the tree before `552eaf22a`; `CancellableAsyncEnumerableTest` and the text-only `d5b7d6a48` were not run locally, and CI on `d5b7d6a48` has not finished. Local result before CI: `worktree-test.ps1`, net10.0 Debug, the whole `DropTableTests` fixture, direct and remote (gRPC): SQLite.MS 58/58, SqlCe 51/51, Access.LibRed.Mdb 51/51, Access.Ace.OleDb 51/51, Access.Ace.Odbc 51/51. TO-1 `Drop_Fail_OnExecution`, TO-2 `DropAsync_Fail_OnExecution`, TO-3 `Drop_Fail_View` + `DropAsync_Fail_View`, TO-4 `DropAsync_Canceled`, TO-5 `Drop_Missing_Ignore`, TO-6 `DropAsync_Missing_Ignore`, TO-7 `Drop_Missing_Fail` + `DropAsync_Missing_Fail`. `test-diff-sweep.ps1` over the tree committed as `6f4d8f6ec`: narrowedSets 2 (both view tests, reason stated), every other category 0; `style-sweep.ps1`: 0.
-- G-02: pass — linq2db.baselines#2431 at `b90e81fb4`: 474 added, 0 modified, 0 deleted, all from the new tests. One defect, the unstable `DropAsync_Canceled` files: A-1 stops their capture. No baselines run after A-1 has been read.
+- G-01: pass — CI `test-all` on `6f4d8f6ec` (2026-12-19): GitHub run 50499756829 and the Azure `test-all` legs, all green. A-1: `DropAsync_Canceled` Release net10.0 on SQLite.MS, direct and remote, 4/4 on the tree before `552eaf22a`; `CancellableAsyncEnumerableTest` and the text-only `d5b7d6a48` were not run locally, and CI on `d5b7d6a48` (2026-12-20) passed: Azure build 27497 all legs, GitHub run 50633386039 all legs except `Lin b_ClickHouse`, which died at `Start the database` and ran no tests (setup fixed on master by #6716). A-2: TO-8 `DropTable_Fail_OnExecution`, TO-9 `DropTableAsync_Fail_OnExecution`, TO-10 `DropTableAsync_Canceled` passed locally on 2026-12-26 on `996d97dce` plus the tests (`worktree-probe-arms.ps1`, Testing, SQLite.MS and Access.LibRed.Mdb, direct and remote): head 28/28, `DropTable_Missing_Ignore` included; sync catch-all mutant 4 red, exactly the `false` arms of TO-8; async catch-all mutant 8 red, exactly the `false` arms of TO-9 and TO-10. CI for A-2 is pending, and must include a ClickHouse leg that ran both cancellation tests on all three drivers. Local result before CI: `worktree-test.ps1`, net10.0 Debug, the whole `DropTableTests` fixture, direct and remote (gRPC): SQLite.MS 58/58, SqlCe 51/51, Access.LibRed.Mdb 51/51, Access.Ace.OleDb 51/51, Access.Ace.Odbc 51/51. TO-1 `Drop_Fail_OnExecution`, TO-2 `DropAsync_Fail_OnExecution`, TO-3 `Drop_Fail_View` + `DropAsync_Fail_View`, TO-4 `DropAsync_Canceled`, TO-5 `Drop_Missing_Ignore`, TO-6 `DropAsync_Missing_Ignore`, TO-7 `Drop_Missing_Fail` + `DropAsync_Missing_Fail`. `test-diff-sweep.ps1` over the tree committed as `6f4d8f6ec`: narrowedSets 2 (both view tests, reason stated), every other category 0; `style-sweep.ps1`: 0.
+- G-02: pass — linq2db.baselines#2431 at `b90e81fb4`: 474 added, 0 modified, 0 deleted, all from the new tests. One defect, the unstable `DropAsync_Canceled` files: A-1 stops their capture. After A-1, tip `be307a50c` (2026-12-20): still 474 added, 0 modified, 0 deleted. A-2 pending: TO-8 and TO-9 will add files, TO-10 none.
 - G-03: pass — no public member added; the docs of `Drop` and `DropAsync` state the new contract, the `0` result included.
 - G-04: n/a — release-time task, no shipped member removed or changed.
-- G-05: pass — Release `LinqToDB.csproj` netstandard2.0 and Release `Tests/Linq/Tests.csproj` net10.0, 0 warnings, 0 errors.
+- G-05: pass — Release `LinqToDB.csproj` netstandard2.0 and Release `Tests/Linq/Tests.csproj` net10.0, 0 warnings, 0 errors; the latter again with the A-2 tests on `996d97dce` (2026-12-26), 0 / 0.
 - G-06: pass — only the two methods, the moved helper and the fixture changed.
 - G-07: pass — the temporary Playground link is removed.
-- G-09: pass — `code-reviewer` read the uncommitted diff on `1db51060c`: no bug, one doc finding (the `0` result), fixed in `6f4d8f6ec` together with one test comment. Review round 1 (2026-12-20) read the whole diff directly, without a `code-reviewer` pass, and found NIT001; its fix, `552eaf22a` and `d5b7d6a48` (two attribute lines), was read by the same session. covers: A-1
+- G-09: pass — `code-reviewer` read the uncommitted diff on `1db51060c`: no bug, one doc finding (the `0` result), fixed in `6f4d8f6ec` together with one test comment. Review round 1 (2026-12-20) read the whole diff directly, without a `code-reviewer` pass, and found NIT001; its fix, `552eaf22a` and `d5b7d6a48` (two attribute lines), was read by the same session. A-2 (three tests, no product code): read by the session that wrote it and by the round 3 critic on fable, no `code-reviewer` pass. covers: A-1..A-2
 
 ## P10 Adjudicated (M/L)
 
@@ -90,6 +94,12 @@
   - re-derives: P6 (E-5), P7 (no new product consumer: only test attributes change), P8 TO-4 (assertion unchanged, only capture is off), P9 G-01, G-02, G-09. P3 "no baseline change for existing tests" still holds for content: 50 files stop being updated and go at the release reset (18 of `CancellableAsyncEnumerableTest` on baselines master, 32 of `DropAsync_Canceled` on `baselines/pr_6711`).
   - class: tests under `Tests/Linq` that pass an already cancelled token to a database call, searched `CancellationToken(true)`, `canceled: true` and `.Cancel()`. The two above are fixed. Read and left: `CreateTempTableTests.cs:222,289` (a setup `DropTable` on the same context opens the connection first), `CompileTestsAsync.cs:871` and `QueryBatchTests.cs:703` (SQLite only), `QueryBatchTests.cs:669` (asserts that nothing is sent). Read by the critic and left: `QueryBatchTests.cs:3767` (empty batch, SQLite), `:3995` (asserts that nothing is sent), `:4995` (cancelled mid-read), `:3825`, `InterceptorsTests.cs:3473`, `YdbTests.cs:175` and `GrpcDataContextTests.cs:139,166,244` (cancelled mid-run, not a database token, or stopped by the transport). `SignalRTransportTests.cs`: judged by test names and providers only.
   - conventions: `test-diff-sweep.ps1 -IncludeWorkingTree` on the tree committed as `552eaf22a`: narrowedSets 2 (both view tests, reason stated); chains 0, nestedChains 0, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 0, continuationChains 0, oneLineQueries 0, dbLessFixtures 0.
+
+- **A-2 (2026-12-25, review by igor-tkachev on `d5b7d6a48`, SUG001, and sync merge `996d97dce`)** — `DropTableTests` (E-4) gets TO-8..TO-10. The review showed that the filters #5463 put in `DropTable` / `DropTableAsync` are reached by no test: widening them to a catch-all left every `DropTable*` test green on SQLite.MS and Access.LibRed.Mdb (the reviewer's run). By search, the only assertions on an exception from `DropTable` / `DropTableAsync` under `Tests/` are in this fixture: `DropTable_Missing_Fail` (`true` only) and the early/late pair (thrown before the `try`, U-3). This PR moves the helper those filters call, so the tests belong here. The approval of E-4's scope is void until the user approves these three tests. Difference from the suggested code: `DropTableAsync_Canceled` carries `[NoBaselines]`, as A-1 requires.
+  - merge: `996d97dce` brings #6716, #6647, #6691, #6642, #6586, #6488 and #6585. None touches a file this PR changes. The branch has no `[ActiveIssue]` gates.
+  - re-derives: P2 (SC-4), P6 (E-4), P8 (TO-8..TO-10), P9 G-01, G-02, G-09. P7: none - searched `IsTableNotFound(` across `Source/`, no product code changes.
+  - class: suppression filters that ask `IsTableNotFound`, searched across `Source/`: four, `Drop`, `DropAsync`, `DropTable<T>.Query`, `DropTable<T>.QueryAsync`. The first two are covered by TO-1..TO-4, the last two by TO-8..TO-10.
+  - conventions: `test-diff-sweep.ps1 -IncludeWorkingTree`: narrowedSets 2 (both view tests, reason stated); chains 0, nestedChains 0, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 0, continuationChains 0, oneLineQueries 0, dbLessFixtures 0.
 
 ## P12 Critic verdict (M/L)
 
@@ -117,3 +127,12 @@ The edit holds and loses no check; the objections were about wording stronger th
 - 4 (no baselines run after the fix) — accepted; stated in G-02.
 
 not re-attacked: `d5b7d6a48` — answers objection 1, changes only the two reason strings.
+
+**Round 3 (2026-12-25, A-2 only, at `refs/review/pr6711-fix` on `996d97dce`, `plan-critic` on fable) — weak**
+
+No test, provider or transport was found where TO-8..TO-10 would be wrong; the objections are about evidence not recorded yet.
+
+- 1 (no mutant run recorded, G-01 does not say what closes it) — accepted; G-01 names the results, the run is queued.
+- 2 (no ClickHouse leg has run the cancellation tests on the current image) — accepted; required in G-01.
+- 3 ("reached by no test" cites two providers only) — accepted; the search was re-run and is cited in A-2.
+- 4 (stale "not committed" wording) — accepted; removed from G-01, the gates are updated when the runs report.
