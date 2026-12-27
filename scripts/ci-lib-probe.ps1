@@ -32,6 +32,9 @@ Usage (via the PowerShell tool, from the linq2db checkout):
             In a CompiledQuery, write `db.GetTable<T>().TableName(_name)` inside the lambda, with the name in a static
             field. A helper method that returns the table fails there on every build with "The LINQ expression could not
             be converted to SQL", which reads like a library error.
+            Firebird: `DROP TABLE` in the `finally` can fail with "object in use". Close the connection, call
+            `FbConnection.ClearAllPools()` and drop on a new connection. Drop only the tables that end with this run's
+            `id`: a cleanup by name prefix also drops the tables of a parallel run. (#6033)
 -Providers  configuration names as in DataProviders.json. SqlCe, SQLite.MS, DuckDB, Access.LibRed.Accdb and
             Access.Ace.Odbc run on a new empty file that is deleted afterwards. The others use the connection string of
             that name from UserDataProviders.json, then DataProviders.json: start and reserve those servers first.

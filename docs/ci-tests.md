@@ -274,6 +274,8 @@ The release PR's matrix is in `tests-release.yml` instead, one run per push to t
 
 Every PR comment — Azure Pipelines' own status reply included — starts a `tests (comment)` run titled `tests #<n>` (#6485); non-`/azp` ones end `skipped`. To find the run a trigger started, take the first `tests #<n>` run created at or after the comment's `created_at`, not the newest.
 
+**A `tests (comment)` run that waited in the queue tests the PR head at the time its jobs start, not the head at the trigger.** Before starting `test-all` after a push, list the `tests #<n>` runs, queued and finished, and check which commit the latest one tested. (#6033: a run triggered for the old head had tested the new one, and a duplicate `test-all` was started.)
+
 **A run lost to a GitHub Actions outage stays `queued` with zero jobs, and the push may have no `build` run at all.** Check `actions/runs/<id>/jobs` (empty hours after creation) and `actions/runs?head_sha=<head>` (empty). Don't wait for it: sync if behind and trigger again. (#6282: run 47900332525 was still queued with no jobs five hours later; another run 12 minutes before it ended in `startup_failure`.)
 
 **Per-test failures come out of a different place on each system.** A GitHub leg's last step runs `Build/CI/report-trx.ps1`, which prints a `#### Failed (N)` block and one line per failure carrying the test, its provider and the message — the reliable extraction point, and one `Grep` away **on the leg's log file** (`gh-run-logs.ps1`'s `jobs[].path`). A `Grep` with the `logsDir` folder as `path` finds nothing, because `.build/` is gitignored ([`windows-gotchas.md`](windows-gotchas.md)) (#5959, #6633):
