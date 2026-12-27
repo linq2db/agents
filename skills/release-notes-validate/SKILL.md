@@ -85,9 +85,19 @@ For each `intentional` row:
 - Skill records `{issue?, pr?, reason}` into `state.notes.intentionalOmissions[]` by editing `.build/.agents/release-<ver>.json` directly (the orchestrator's state schema carries this list). `release-state.ps1 -Action update` cannot write it — that action addresses `state.tasks` only, and `-Annotation` is a free-text note on a task, not a list append (it also hard-requires `-Status`). To additionally annotate task 5, pass a full call: `release-state.ps1 -Action update -Version <ver> -TaskId 5 -Status in-progress -Annotation '<text>'`.
 - Don't pollute the long-term `.claude/docs/release/` docs with per-release omissions — they're release-specific judgment calls.
 
-### 4. Re-run + tick
+### 4. Check the shipped agent skill against the version
 
-After all gaps are either `missing → added to notes` or `intentional → recorded`:
+`Source/Skills/linq2db/` ships in the `linq2db` package and describes this version. Per-PR rules keep it current (`definition-of-done.md`, `code-reviewer` rule 39); this step catches what they missed. In the prep worktree:
+
+1. For each **Breaking**, **Added** and **Improved** entry of the version's page, search the skill for the API name and for the subject in plain words. A sentence the entry makes false is a gap. So is a new API that replaces a common pattern and has no entry in its area file and in `references/recent-changes.md`.
+2. Compare the same way the non-`LinqToDB.Internal.*` lines of `Source/**/PublicAPI.Unshipped.txt`. Task 2 normally runs later, so the file can be incomplete; the release notes are the main source.
+3. For each issue number the skill cites (`git grep -n -o -E "linq2db#[0-9]+" -- Source/Skills/linq2db`), read the issue's state. A closed one means that the stated limit may be gone: check the sentence against the code.
+
+Show the gaps as one table (sentence or missing entry, cause, proposed text) and ask which to fix. A fix goes into the prep PR and meets the rules and size budgets in `Source/Skills/README.md`. It must be made before task 6, which builds the release.
+
+### 5. Re-run + tick
+
+After all gaps are either `missing → added to notes` or `intentional → recorded`, and step 4's gaps are fixed or declined:
 
 1. Re-run step 1 to confirm `✗` count is 0 (ignoring intentional omissions).
 2. Tick:
@@ -104,4 +114,4 @@ Release notes drafting may be started early in the prep PR flow as a side-track.
 - Do **not** hand-edit the generated page to close a gap — `apply-docs` regenerates it from the drafts, so the edit is lost on the next run. Fix the draft.
 - Do **not** require both `#<issue>` and `#<pr>` to be present. Per user rule: "we can list issue fixed, but not PR that fix it - this is ok". Either side is sufficient.
 - Do **not** mark a release-only intentional omission in `.claude/docs/release/nuget-package-notes.md` or other accruing docs — those are long-term policy, not per-release judgment.
-- Do **not** tick task 5 while any non-intentional `✗` remains. The orchestrator's prep-merge gate depends on task 5 being honest.
+- Do **not** tick task 5 while any non-intentional `✗` remains or before step 4 has run. The orchestrator's prep-merge gate depends on task 5 being honest.
