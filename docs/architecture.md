@@ -78,6 +78,10 @@ The query cache key is taken from the exposed tree before any builder runs. A no
 
 `OrderByBuilder` builds the key from `SequenceHelper.PrepareBody(lambda, sequence).Unwrap()`, which strips the key's conversions. A rewrite keyed on `Convert(x, T)` in `ExpressionBuildVisitor.VisitUnary` therefore never sees an ordering key: `OrderBy(r => (decimal?)r.Cells["Y2000"])` reaches the visitor as the bare `object`-typed indexer call, and needs its own arm in `VisitMethodCall`. (#5708, `48de1d7cf`.)
 
+### The body of an `object` lambda can have another type
+
+For `Expression<Func<object>>`, the C# compiler adds no conversion around a string: the body of `() => "8"` has type `string`, and so does the body of `x => x.Name`. `() => 5L` and `() => (object)"8"` get a `Convert` to `object`. Code that recognises a boxed value by `Type == typeof(object)` misses the string. (#6268: `.Set(x => Sql.Property<object>(x, "Usd"), () => "8")` throws, while the same value passed as `(object)"8"` is converted.)
+
 ### A join's context carries the first source's mapping schema
 
 A table handle keeps the mapping schema it was created under, so two sources of one query can have different schemas. The context built for a join, or for a `SelectMany` with a result selector, takes the schema of its first source. A builder that needs the schema of one table therefore asks that table's context (`SequenceHelper.GetTableOrCteContext`, or the statement's target context) and not the sequence. `sequence.MappingSchema` looks right and is right until the table is the second source.
