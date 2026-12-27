@@ -51,6 +51,9 @@ can sit in any file. The script cannot tell whether the PR fixes a defect. Run t
 tree to find out. `test` is null when no test method follows the gate; a gate line the base only moved or
 re-worded is listed too.
 
+A gate may cite a pull request number instead of an issue (`[ActiveIssue(1239)]` in InsertTests.cs). Such a gate counts in
+`gatedIssues` and is left out of the lists. (#5931: `issue(number:)` failed the whole query on it.)
+
 Exit codes: 0 = no stale gate (no candidate with -Incoming), 4 = some found, 1 = error.
 #>
 [CmdletBinding()]
@@ -139,13 +142,13 @@ if ($Incoming) {
     # 50 per call: bodies and comments are read for a mention of the PR.
     for ($i = 0; $i -lt $issues.Count; $i += 50) {
         $chunk  = $issues[$i..([Math]::Min($i + 49, $issues.Count - 1))]
-        $fields = ($chunk | ForEach-Object { "i${_}: issue(number: $_) { number title state body comments(last: 20) { nodes { body } } closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number } } }" }) -join ' '
+        $fields = ($chunk | ForEach-Object { "i${_}: issueOrPullRequest(number: $_) { ... on Issue { number title state body comments(last: 20) { nodes { body } } closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number } } } }" }) -join ' '
         $q = Invoke-GhRead -Json -ArgumentList @('api', 'graphql', '-f', "query=query { repository(owner: `"$owner`", name: `"$name`") { $fields } }")
         if (-not $q.ok) { Exit-WithError "graphql failed: $($q.error)" }
 
         foreach ($p in $q.data.data.repository.PSObject.Properties) {
             $issue = $p.Value
-            if (-not $issue) { continue }
+            if (-not $issue.number) { continue }
 
             $bodies   = @($issue.body) + @($issue.comments.nodes | ForEach-Object { $_.body })
             $mentions = [bool]($bodies -match "(?:#|/pull/|/issues/)$Pr\b")
@@ -186,14 +189,14 @@ $issues = @([regex]::Matches($diff.stdout, '(?m)^\+.*\[ActiveIssue\((\d+)') | Fo
 $stale = [System.Collections.Generic.List[object]]::new()
 for ($i = 0; $i -lt $issues.Count; $i += 100) {
     $chunk = $issues[$i..([Math]::Min($i + 99, $issues.Count - 1))]
-    $fields = ($chunk | ForEach-Object { "i${_}: issue(number: $_) { number state stateReason closedByPullRequestsReferences(first: 5, includeClosedPrs: true) { nodes { number merged mergeCommit { oid } } } }" }) -join ' '
+    $fields = ($chunk | ForEach-Object { "i${_}: issueOrPullRequest(number: $_) { ... on Issue { number state stateReason closedByPullRequestsReferences(first: 5, includeClosedPrs: true) { nodes { number merged mergeCommit { oid } } } } }" }) -join ' '
     $query = "query { repository(owner: `"$owner`", name: `"$name`") { $fields } }"
     $q = Invoke-GhRead -Json -ArgumentList @('api', 'graphql', '-f', "query=$query")
     if (-not $q.ok) { Exit-WithError "graphql failed: $($q.error)" }
 
     foreach ($p in $q.data.data.repository.PSObject.Properties) {
         $issue = $p.Value
-        if (-not $issue -or $issue.state -ne 'CLOSED') { continue }
+        if (-not $issue.number -or $issue.state -ne 'CLOSED') { continue }
 
         # Unmerged references (the PR itself, a competing fix) closed nothing.
         $closedBy = @($issue.closedByPullRequestsReferences.nodes | Where-Object { $_.merged -and $_.mergeCommit } | ForEach-Object {
