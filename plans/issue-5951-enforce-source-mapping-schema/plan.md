@@ -46,8 +46,8 @@ Nothing enforces the rule, so new build steps keep adding such reads.
   - (A-6, recorded by A-7) query column reads (conversion, enum mapping, NULL default) follow the column descriptor's schema, so `AddMappingSchema` after `GetTable<T>()` counts as a swap; computed columns with no descriptor and `Query<T>` / `CommandInfo` reads stay on the executing context's schema;
   - shipped prose to check: `UseMappingSchema` / `AddMappingSchema` XML docs (U-12).
 - User-visible deltas added by A-11:
-  - (A-11) A keyed or nested union load over handles whose schema differs from the executing context's runs with another strategy. Same rows, the parent is read again.
-  - (A-11) On a remote context a finished `UseMappingSchema` scope leaves every older handle foreign (#6270), so keyed loads fall back and a self-join is not merged there, where a direct context keeps both. This is a difference between remote and direct SQL without a schema difference the user made; it ends when #6270 is fixed.
+  - (A-11, narrowed by A-12) A keyed or nested union load over handles whose schema converts the key otherwise than the executing context's runs with another strategy. Same rows, the parent is read again. A mapping of another entity changes nothing, except on a `DataContext` given a `MappingSchema` subclass from another assembly (L-22); what else still does is D-13's failure mode.
+  - (A-11) On a remote context a finished `UseMappingSchema` scope leaves every older handle foreign (#6270), so keyed loads fall back and a self-join is not merged there when the scope's schema converts a type or a column of the query, where a direct context keeps both (A-12: before, any scope did this). This is a difference between remote and direct SQL without a schema difference the user made; it ends when #6270 is fixed.
   - (A-11) The output row of an insert or a delete, and an unpivot's labels, follow the schema of the table they come from. On master they followed the source query's.
 
 ## P4 Unknowns (M/L)
@@ -158,18 +158,27 @@ The message names the carrier found (`'{0}' is in scope: read its MappingSchema 
 - **rejected:** return silently — retires the rule with no signal.
 - **why this:** a rename of a companion type must fail the build.
 - **failure mode of the choice:** one id with two meanings; the message text distinguishes them.
-### D-11 (A-11) — Keyed loading is refused when a key or the child is mapped under another schema than the executing one
+### D-11 (A-11, revised by A-12) — Keyed loading is refused when a key or the child is mapped under a schema that converts the key otherwise than the executing one
 
-- **chosen:** `CanSendKeys` compares the configuration id of every child root and of every key column's read schema with the context's; on a mismatch the dispatcher falls back to Default (`EagerLoadFallbackReason.KeySchemaMismatch`).
-- **rejected:** building the VALUES source under the key's schema — the key has one field per leaf, each possibly from another handle, and the carried key is read back through a field with no descriptor. Comparing conversions per key type — a schema exposes no equality on conversions.
-- **failure mode of the choice:** coarse. A handle older than any later schema change loses keyed loading although its key converts alike; rows stay right, the parent is read again.
+- **chosen (A-12):** `KeySchemaComparer` asks D-13's `MappingSchema.ReadsLike` for the key's type about every child root and every key column's schema, and compares the key column with the context's own descriptor of the same member (`ColumnDescriptor.ReadsLike`); on a mismatch the dispatcher falls back to Default (`EagerLoadFallbackReason.KeySchemaMismatch`). A-11 compared configuration ids. The child column's converter is not checked: an operator over two columns with different converters is refused before this point (`CombinesDivergentStorage`), so such a predicate leaves no key to send.
+- **rejected:** building the VALUES source under the key's schema — the key has one field per leaf, each possibly from another handle, and the carried key is read back through a field with no descriptor. (A-12) Comparing every entity the child takes a member of — covers only columns that cannot be compared with the key.
+- **failure mode of the choice:** D-13's: a type setting of an unrelated type still ends keyed loading for older handles; rows stay right, the parent is read again.
 - **reach:** every keyed load with at least one dependency, previous keys and predicate keys included. With one schema throughout the ids are equal and nothing changes (TO-57).
 
-### D-12 (A-11) — Schema identity, not conversion equality, decides sharing
+### D-12 (A-11, withdrawn by A-12) — Schema identity, not conversion equality, decides sharing
 
 - **chosen:** `JoinsOptimizer.TryMergeSources` and the union carrier's slots require equal schemas.
 - **rejected:** comparing descriptors column by column — same reason as D-11.
 - **failure mode of the choice:** a redundant join or an extra carrier column when two schemas differ in something unrelated. L-12 rejected the same coarseness for `UNION ALL` written by the user; there it changed `Distinct` semantics, here both outcomes return the same rows.
+- **withdrawn (A-12):** the rows were the same, the SQL was not. `CreateTempTable(…, setTable)` puts a metadata-only schema on the context, so handles taken before and after it differ, and `UserTests.VeryLongRunning` kept ten self-joins master removes (16 modified baselines, SqlServer 2014 and later). That breaks SC-6 for code that never swaps a schema itself. Replaced by D-13.
+
+### D-13 (A-12) — Columns are interchangeable when they are read the same way
+
+- **chosen:** `MappingSchema.ReadsLike(other, type)`: equal schemas, or the same sequence of schema parts that hold type settings (conversions, default values, scalar types, data types, enum defaults), the same `MapValue`s of every enum a fluent mapping of either schema maps, and, for an enum `type`, of that enum. `ColumnDescriptor.ReadsLike(other)` adds the column name, nullability, `DbDataType` and `SequenceHelper.ReadTheSameWay`. The self-join merge compares the columns, the union slots the schema for the requested type and for both columns' member types (their converter and type were compared already), the nested union key the same. Its converters need no check: `UNION ALL` reads columns whose converters differ branch by branch (`SetOperationBuilder.ReadsTheSameWay`); a mutation that removed such a check stayed green.
+- **enums by schema, not only by type:** a value is read as its column's type and then converted to the requested one, both with the column's schema (`ToReadExpression`). So `(E)intColumn` depends on the values of an enum no column has, and `(int)enumColumn` on those of a type the reader does not ask for (critic round 12).
+- **type settings, not lazily cached ones:** `MappingSchemaInfo.HasTypeSettings` is set by the public setters only. The values a schema caches on first use (`resetId: false`) don't count, so the SQL does not depend on earlier queries. One exception: a generic convert provider registers its conversion on first use, so two separately built parts with one can differ by history, which only keeps handles apart.
+- **rejected:** excluding only `CreateTempTable`'s schema by name — any fluent mapping added between two handles has the same effect. Looking for converters in the metadata readers — a schema's first part carries the readers of all its parts, the attribute reader included, so the answer was always "maybe" (critic of the first draft).
+- **failure mode of the choice:** some differences that don't matter still keep two handles apart: a type setting of an unrelated type, fluent values of an unrelated enum, a `MappingSchema` subclass from another assembly, and in a self-join a difference in a column of that entity the query does not use. A redundant join or another strategy, same rows.
 
 ## P6 Edit-points
 
@@ -213,16 +222,21 @@ The message names the carrier found (`'{0}' is in scope: read its MappingSchema 
 - E-38 (A-7, code from A-6) `Source/LinqToDB/Internal/Linq/QueryRunner.cs` — `:218` the slow-mode copy passes the schema.
 - E-10a (A-10) `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.SqlBuilder.cs` — `:1639` resolves the `as` operand with `SequenceHelper.GetTableOrCteContext`, so a CTE operand's `CteTableContext` gives the schema.
 - E-40 (A-11) `Source/LinqToDB/Internal/Linq/Builder/FirstSingleBuilder.cs` — master's new `IsScalarType` read takes the argument's root schema.
-- E-41 (A-11) `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.EagerLoadKeyedQuery.cs` — `CanSendKeys` (D-11).
+- E-41 (A-11) `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.EagerLoadKeyedQuery.cs` — `CanSendKeys` (D-11); (A-12) `KeySchemaComparer`.
 - E-42 (A-11) `Source/LinqToDB/Internal/Linq/Builder/EagerLoadFallbackReason.cs` — `KeySchemaMismatch`.
-- E-43 (A-11) `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.EagerLoadUnion.cs` — the read schema is part of a slot's identity (D-12); a nested key read with another schema than the top-level key falls back (`IsNestedKeyReadApart`, D-11).
-- E-44 (A-11) `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.QueryBuilder.cs` — `GetReadSchema`, `IsContextSchema`.
-- E-45 (A-11) `Source/LinqToDB/Internal/SqlProvider/JoinsOptimizer.RemoveDuplicates.cs` — no merge across schemas (D-12).
+- E-43 (A-11) `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.EagerLoadUnion.cs` — the read schema is part of a slot's identity (D-12); a nested key read with another schema than the top-level key falls back (`IsNestedKeyReadApart`, D-11); (A-12) both through D-13.
+- E-44 (A-11) `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.QueryBuilder.cs` — `GetReadSchema`; `IsContextSchema` removed by A-12.
+- E-45 (A-11) `Source/LinqToDB/Internal/SqlProvider/JoinsOptimizer.RemoveDuplicates.cs` — (A-12) no merge of tables whose columns are read differently (D-13).
 - E-46 (A-11) `Source/LinqToDB/Internal/Linq/Builder/InsertBuilder.cs` — both output contexts take the target's schema.
 - E-47 (A-11) `Source/LinqToDB/Internal/Linq/Builder/DeleteBuilder.cs` — the deleted context takes the target's schema.
 - E-48 (A-11) `Source/LinqToDB/Internal/Linq/Builder/UnpivotBuilder.cs` — labels come from the source table's schema.
 - E-49 (A-11) `Tests/Linq/Update/InsertWithOutputTests.cs` — the provider list is `internal`, reused by TO-55.
 
+- E-50 (A-12) `Source/LinqToDB/Mapping/MappingSchema.cs` — `ReadsLike` (D-13).
+- E-51 (A-12) `Source/LinqToDB/Mapping/ColumnDescriptor.cs` — `ReadsLike` (D-13).
+- E-52 (A-12) `Source/LinqToDB/Internal/Mapping/MappingSchemaInfo.cs` — `HasTypeSettings`.
+- E-53 (A-12) `Source/LinqToDB/Metadata/FluentMetadataReader.cs` — `MappedEnums` (D-13).
+- E-54 (A-12) `Source/LinqToDB/Metadata/MetadataReader.cs` — `GetMappedEnums` (D-13).
 ## P7 Impact map (M/L)
 
 Census verdict per site (`report` = LINQ2DB0007 expected on unfixed master; drives TO-1). Searches: scout 1 `MappingSchema` over `Builder/ExpressionBuilder*.cs` (59 hits, 41 reads); scout 2 `[Bb]uilder\??\.MappingSchema\b` over `Source/LinqToDB/**/*.cs` + receiver/alias sweeps (35 reads); critic round 1 `MappingSchema` over `Builder/**` (326 hits read in full); this session `SelectContext\(` callers, `ProcessProjection\(`, `SqlQueryRootExpression.Create`, `ParametersContext.cs`, `ExposeExpressionVisitor.cs`, `ExpressionTreeOptimizationContext.cs`.
@@ -292,6 +306,9 @@ Consumers of a column's read schema (A-11), searched by operation and not by sch
 - (A-11) `Builder/ExpressionBuilder.EagerLoadUnion.cs` `AllocateSlot` — covered by E-43, TO-54
 - (A-11) `Builder/ExpressionBuilder.EagerLoadUnion.cs` shared key column against a nested lookup — covered by E-43, TO-59
 - (A-11) `Builder/ExpressionBuilder.EagerLoadKeyedQuery.cs` keys sent as VALUES or IN — covered by E-41, TO-56
+- (A-12) Writers of a schema part's type settings: `SetDefaultValue`, `SetCanBeNull`, `SetConvertInfo`, `SetScalarType`, `SetDataType`, `SetDefaultFromEnumType`, `SetGenericConvertProvider` — covered by E-52 — searched `ResetID\(\)` and `resetId` in `MappingSchemaInfo.cs`
+- (A-12) `SetValueToSqlConverter` is held by the schema, not by a part; it writes literals through the executing schema for every handle and reads nothing — Localized — searched `ValueToSqlConverter` in `MappingSchema.cs`
+- (A-12) Schemas added without a user swap: `CreateTempTable(…, setTable)` — covered by E-45, TO-60
 - (A-11) `Builder/SetOperationBuilder.cs`, `CASE` — deferred: P10 L-12, #6522
 - (A-11) `Builder/UpdateBuilder.cs:215` takes the source handle for the target — deferred: P10 L-16
 - (A-11) `IsEqualTables` in the MySql and Sybase optimizers chooses the update form, in `SqlUpdateStatement` the target; no column is replaced — Localized — searched `IsEqualTables` over `Source/LinqToDB/Internal`
@@ -360,6 +377,11 @@ Analyzer fixtures (E-3) use a miniature model in namespace `LinqToDB.Internal.Li
 - TO-57 (A-11) keyed loading stays keyed under one schema (`KeyedLoadStaysKeyedUnderOneSchema`) — providers: `[DataSources(false)]` without native Access and Sybase — proof: control (mutation `never-keyed`)
 - TO-58 (A-11) unpivot label after a join (`UnpivotOnSecondHandleFollowsItsSchema`) — providers: all `[DataSources]` incl. `.LinqService` — proof: red→green (mutation `unpivot-outer-schema`)
 - TO-59 (A-11) grandchildren keyed on a converted column (`EagerLoadNestedKeyFollowsItsSchema`) — providers: all `[DataSources]` incl. `.LinqService` — proof: red→green (mutation `ignore-nested-key`)
+- TO-60 (A-12) an unrelated mapping between two handles keeps the self-join merge, the keyed load and the union's commands (`SelfJoinIsMergedAcrossUnrelatedMapping`, `KeyedLoadStaysKeyedUnderOneSchema(unrelatedMapping: true)`, `UnionLoadIsTheSameAcrossUnrelatedMapping`) — providers: `[DataSources(false)]`, the keyed one without native Access and Sybase — proof: red→green (`Source/` of `dfea7d936`)
+- TO-61 (A-12) handles that differ in metadata only are not merged: a converter, enum values of a column, enum values behind a cast, a column name (`SelfJoinOfHandlesWithOtherConverterReadsEachWithItsSchema`, `SelfJoinOfHandlesWithOtherEnumValuesReadsEachWithItsSchema`, `SelfJoinOfHandlesWithOtherEnumValuesCastsEachWithItsSchema`, `SelfJoinOfHandlesWithOtherColumnNameReadsEachColumn`) — providers: all `[DataSources]` incl. `.LinqService` — proof: control (mutation `join-converter`, mutation `enum-values`, mutation `mapped-enums`, mutation `column-name`)
+- TO-62 (A-12) keys of handles that differ in metadata only: enum values, a converter both sides share and the context lacks, a nested key with a converter (`EagerLoadKeyMatchesHandleWithOtherEnumValues`, `EagerLoadKeyFollowsHandleConverter`, `EagerLoadNestedKeyFollowsHandleConverter`) — providers: all `[DataSources]` incl. `.LinqService` — proof: control (mutation `enum-values`, mutation `keyed-child-schema`, mutation `keyed-parent-column`); the nested key with a converter is a characterization
+- TO-64 (A-12) two children that cast an enum of handles with other values share no column (`EagerLoadCastsEnumOfEachHandleWithItsSchema`) — providers: all `[DataSources]` incl. `.LinqService` — proof: control (mutation `union-member-type`)
+- TO-63 (A-12) `UserTests.VeryLongRunning` writes master's SQL — providers: SqlServer 2014+ — proof: red→green (master's baseline; the 16 modified ones on `b594dd657`)
 - TO-36 (A-11) arm 2 re-drawn: since #6528 a `long` beside an `int` column keeps its type, so `ParameterConversionFollowsHandleSchema` compares an enum column with an `int` — providers: all `[DataSources]` incl. `.LinqService` — proof: red→green (mutation `parameter-live-schema`)
 
 ## P9 Verification gates
@@ -451,15 +473,23 @@ Analyzer fixtures (E-3) use a miniature model in namespace `LinqToDB.Internal.Li
     - Final `Source/`, counts include `CreateDatabase`, 0 failed everywhere: `UseMappingSchemaTests` on DuckDB 116 passed / 2 skipped, PostgreSQL.17 113, SqlServer.2017 112 / 2 skipped, Access.LibRed.Mdb 93, YDB 99; with `JoinOptimizeTests`, `PivotTests` and `LoadWithTests` on SQLite.MS 346 / 8 skipped; keyed and union strategy fixtures on SQLite.MS 574 / 10 skipped; `Tests.Analyzers.Internal` 138; Release net10.0 `Tests/Linq` and `netstandard2.0` `Source/LinqToDB` 0 warnings. `EagerLoadKeyMatchesAcrossHandles` was rewritten after that run, with no change under `Source/`: the final form ran on SQLite.MS (whole fixture, 132 / 3 skipped), DuckDB, Access.LibRed.Mdb and YDB, not on PostgreSQL or SQL Server.
     - Every other provider: `blocked — CI`.
     - `test-diff-sweep.ps1 -Base origin/master -Ref b594dd657` on `b594dd657`: chains 0, nestedChains 0, narrowedSets 8, narrowedWithoutReason 0, issueCitedExclusions 2, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 1, continuationChains 2, oneLineQueries 0, dbLessFixtures 0.
+  - A-12 (2026-12-26), measured on `dfea7d936` (master `c6f6bb0e5` merged) plus the A-12 changes, the last run on `9e796fecc` (master `2a1a7481b` merged):
+    - TO-60: pass — SQLite.MS, direct and `.LinqService`; red on the `Source/` of `dfea7d936`: `SelfJoinIsMergedAcrossUnrelatedMapping`, `KeyedLoadStaysKeyedUnderOneSchema(true)`, `UnionLoadIsTheSameAcrossUnrelatedMapping`. Other providers `blocked — CI`.
+    - TO-61: pass — SQLite.MS, direct and `.LinqService`; mutations `join-converter`, `enum-values` and `column-name` caught; `mapped-enums` caught on `9e796fecc`. Other providers `blocked — CI`.
+    - TO-62: pass — SQLite.MS, direct and `.LinqService`; mutations `enum-values`, `keyed-child-schema` and `keyed-parent-column` caught. Other providers `blocked — CI`.
+    - TO-64: pass — SQLite.MS, direct and `.LinqService`; mutation `union-member-type` caught. Other providers `blocked — CI`.
+    - TO-63: pass — SqlServer.2022.MS writes master's baseline. The other SQL Server versions `blocked — CI`.
+    - Also on SQLite.MS: mutations `type-settings` and `nested-key-schema` (TO-59) caught; the changed tests with their final text green.
+    - Release net10.0 `Source/LinqToDB` and `Tests/Linq`, `netstandard2.0` `Source/LinqToDB`: exit 0, no warnings, so 0 × LINQ2DB0010.
 - G-01b: pass — `/profile-analyzers rules` (2026-10-26, worktree, review-round-1 tree): LINQ2DB0007 1.142 s = 0.40 % of `LinqToDB`'s 284.7 s analyzer CPU, rank 43/577, verdict `ok`; ours total 2.399 s / 0.84 %. Baseline `docs/analyzer-own-perf-baseline.json` updated. A-5 (2026-10-26, same worktree): first run 0.63 % / rank 31 — the flow and `var` checks ran before the carrier-type gate; after moving the type gate first and computing the data flow once per read, 1.741 s = 0.20 % of 853.2 s (box ~3× loaded), rank 80/577; untouched `ProjectFlagsAnalyzer` +269 % in seconds on the same run (load). Baseline updated.
-- G-02: blocked — CI (A-11: Azure `test-all` 27494 and GH run 50631586351 on `b594dd657` write the baselines; #2357 predates the round 6 cells). Earlier: baselines PR [linq2db.baselines#2214](https://github.com/linq2db/linq2db.baselines/pull/2214): 969 files, all `added`, all under `Tests/Mapping/UseMappingSchemaTests/`; 0 existing baselines modified or removed (SC-6).
+- G-02: blocked — CI (A-12: the run on the pushed head has to show no modified baseline). A-11's run (Azure 27494, GH 50631586351) on `b594dd657` wrote [linq2db.baselines#2357](https://github.com/linq2db/linq2db.baselines/pull/2357): 4,295 files added, all under `UseMappingSchemaTests`, and 16 modified, all `VeryLongRunning` (D-12). Earlier: baselines PR [linq2db.baselines#2214](https://github.com/linq2db/linq2db.baselines/pull/2214): 969 files, all `added`, all under `Tests/Mapping/UseMappingSchemaTests/`; 0 existing baselines modified or removed (SC-6).
 - G-03: n/a — every touched type is internal (P3); no new public surface.
 - G-04: n/a — no public surface change, so no API baseline refresh.
 - G-05: pass — `dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f netstandard2.0` exit 0; `-f net10.0` exit 0 (TO-3); `dotnet build Tests/Tests.Analyzers.Internal/Tests.Analyzers.Internal.csproj -c Release` exit 0.
 - G-06: pass — `git diff --stat` identical with `--ignore-space-at-eol`; a stripped trailing-whitespace hunk in `GroupJoinBuilder.cs` was restored.
 - G-07: pass — no `Tests/Tests.Playground` changes.
 - G-08: pass — the builder change rests on the A-2 red→green cells; the unseparated sites are listed in P10 L-9.
-- G-09: pass — `code-reviewer` read the merged tree and a second model read the fix delta (2026-12-20, `ed61c3f08`; the nested-key check was read by critic round 11). covers: A-1..A-11. Earlier: adversarial diff read + critic delta walked 2026-10-25, 13 dispositions applied (P11 A-3, `walk.md`).
+- G-09: pass — `code-reviewer` read the merged tree and a second model read the fix delta (2026-12-20, `ed61c3f08`; the nested-key check was read by critic round 11). covers: A-1..A-11. A-12: a second model read the draft of its fix (2026-12-25) critic round 12 the next one, and critic round 13 its final form. Earlier: adversarial diff read + critic delta walked 2026-10-25, 13 dispositions applied (P11 A-3, `walk.md`).
 
 ## P10 Adjudicated (M/L)
 
@@ -477,11 +507,14 @@ Analyzer fixtures (E-3) use a miniature model in namespace `LinqToDB.Internal.Li
 - L-12 (A-10) A set operation (`Concat`, `Union`, `Except`, `Intersect`) or a `CASE` over columns of two handles whose schemas convert differently reads both sides through the first side's schema. Measured on SQLite.MS, `e0ff517d6` vs master `eb3c4e745`: with the scoped handle first the plain side is read through the scoped schema; with the plain handle first, and on master in both orders, the scoped side is read through the executing schema; `Except` keeping the scoped side is right on the branch only. One side is wrong in each order before and after — the PR moves which. Kept: these outputs have one reading; the build-time reading (`DbDataType`, `FromDatabase` conversion, `ExpressionBuilder.QueryBuilder.cs:683`) is decidable per column but the reader also converts the provider's field type at run time; a `UNION ALL` split on schema identity was tried and reverted (it splits every column whenever the schemas differ at all, A-10), and a schema clause in `SequenceHelper.ReadTheSameWay` refused 24 two-handle join cells (it also guards operators). Filed as [#6522](https://github.com/linq2db/linq2db/issues/6522) (Backlog).
 - L-13 (A-10, critic round 9) E-10a gives `as Derived` the CTE's schema, which is the handle's own only for a CTE built directly over the handle or a projection of it. For a CTE over a join (`(from p in db.Parent join s in shapes … select s).AsCte()`) the inner context is the join, which carries the outer source's schema (L-9), so the `as` there takes the outer handle's codes — as before E-10a, when the lookup fell back to the projecting context. During a recursive CTE's own build the schema is `TryGetRootMappingSchema(CteExpression)` (E-36). Reasoned from `CteTableContext.cs:14` and `CteContext.cs:23`, unprobed.
 - L-14 (A-10, critic round 10) Analyzer spellings left open, none present in `Source/LinqToDB/Internal/Linq/Builder` (critic grep): an explicit `IBuildContext.MappingSchema` getter is a root when root-shaped but not a definition site (`IsDefinitionSite` matches the property by name), so a live-reading one is reported through the carrier path with a self-referencing suggestion; the U10 receiver exclusion goes by symbol, so a `?.` receiver, a local alias of the receiver, or two alias-getter contexts can be suggested for a read that would be live itself; a type with both an explicit and a named `MappingSchema` is judged by one and suggested by the other; a parenthesised write `(dc) = other` is not seen as a write (pre-existing, population widened by U54). Kept as suggestion-quality or contrived-shape gaps (user decision); listed in the analyzer's class remarks.
-- L-15 (A-11) D-11's coarseness, and its remote consequence (P3), stated in the PR body. Ends with #6270 for remote contexts.
+- L-15 (A-11, narrowed by A-12) What is left of D-11's coarseness (D-13's failure mode), and its remote consequence (P3), stated in the PR body. Ends with #6270 for remote contexts.
 - L-16 (A-11) `source.Update(target, setter)` over two handles of one table takes the source handle for the target (`UpdateBuilder.cs:215`). A column only the target maps is refused with an exception; a column both map with different conversions is silently written with the source's conversion (stored 1 instead of 102 and the reverse, constant and parameter, SQLite.MS and DuckDB, direct and remote). Identical on master. Not fixed here: the overload is obsolete and goes away in version 7. User decision 2026-12-20: filed as [#6715](https://github.com/linq2db/linq2db/issues/6715) (Backlog).
 - L-17 (A-11) The keyed strategy throws on a key of a mapped struct type, with one schema and no scope, on master as well (SQLite.MS, DuckDB). Not this PR's subject; filed as [#6714](https://github.com/linq2db/linq2db/issues/6714) (Backlog). The cell of TO-56 uses enums instead.
 - L-18 (A-11) `E-40` (`FirstSingleBuilder.cs`) has no separating test: the schema matters only directly under a query batch's root, and an empty `First` throws either way.
 - L-19 (A-11) With no top-level dependency the nested-key check is skipped, so two nested branches under schemas that convert `int` differently would share the key column unchecked. Reasoned; needs a schema-specific `int` conversion.
+- L-20 (A-12) A self-join whose handles differ only in enum values that no fluent mapping supplies (attributes of a configuration one schema has, an XML mapping, a custom `IMetadataReader`), read through a cast from a column of another type (`(E)r.IntColumn`), is merged, and the right side is cast with the left side's values. Nothing at that point knows the cast: the merge sees SQL fields. Fluent values and columns of the enum's own type are compared. Master reads both sides with the context's schema.
+- L-22 (A-12) `DataContext` uses the schema it is given as is, while `DataConnection` combines it into one of the library's own. With a `MappingSchema` subclass from another assembly, `CreateTempTable(…, setTable)` therefore still keeps handles from before and after it apart, and a self-join of the two stays where master removes it. Kept: the temporary table's schema wraps the subclass without its overrides, so the two may convert differently.
+- L-21 (A-12) `ColumnDescriptor.ReadsLike` also compares nullability, `DbDataType`, the storage-transparent flag and the converter's provider type, and `MappingSchema.ReadsLike` the assembly of the schema class. None has a cell of its own: they only keep handles apart, so removing one could merge more, never less.
 - L-7 loses `EagerLoadUnion.cs:1256` (the harvester path is gone on master).
 
 ## P11 Amendments (M/L)
@@ -574,6 +607,13 @@ Analyzer fixtures (E-3) use a miniature model in namespace `LinqToDB.Internal.Li
   conventions: `test-diff-sweep.ps1 -Base origin/master -Ref b594dd657` on `b594dd657`, the pushed head — chains 0, nestedChains 0, narrowedSets 8, narrowedWithoutReason 0, issueCitedExclusions 2, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 1, continuationChains 2, oneLineQueries 0, dbLessFixtures 0 (the two `continuationChains` hits are calls inside a lambda); embedded `testing.md` *Test layout*, *A narrowed provider set is a claim*, *Gating an assertion failure*, the sibling's capability idioms: the added `[ThrowsForProvider]` names `AllYdb` as `InheritanceTests.DerivedAssociationKeepsOtherDerivedRows` does for the same shape, and YDB ran green with it (G-01).
   re-derives: P3 (insert, delete and unpivot deltas; keyed and union fallback), P5 (D-11, D-12), P6 (the `InsertOrUpdateBuilder.cs` row withdrawn, its site went with A-6's master merge; E-40 to E-49), P7 (the consumers of a column's read schema), P8 (TO-36, TO-53 to TO-59), P9 (G-01, G-02, G-09), P10 (L-7, L-15 to L-17).
 
+- A-12 (2026-12-26, CI and baselines of `b594dd657`).
+  class: every place A-11 compared whole schemas (`TryMergeSources`, `CanSendKeys`, `IsNestedKeyReadApart`, `AllocateSlot`), all four moved to D-13.
+  remedy: A-11 left the coarseness as "a redundant join, same rows" and named only schema swaps the user makes. The baselines of its first run showed one linq2db makes itself. TO-60 draws the cell from that cause (any metadata-only schema between two handles), TO-63 pins the reported query.
+  corrected while testing: the first draft let metadata-only differences through without comparing converters, the second compared every entity of the child, which guards a comparison linq2db never writes. Two cells had wrong expectations: an `int` `MapValue` is not read from SQLite's `long`, and a comparison of columns with different converters is made on the client with model values (same on master, one schema, every strategy).
+  CI of `b594dd657`: ClickHouse did not start (image, fixed on master by #6716), no test ran there; `EagerLoadMultiLevel("SqlServer.2012.MS")` on net462 hit a connection-pool timeout after 2 minutes on a leg that was slow throughout, with no earlier occurrence found. This PR changes nothing about connections. A repeat on the next run is a failure to explain, not a flake.
+  conventions: `test-diff-sweep.ps1 -Base origin/master` on the working tree over `9e796fecc` — chains 0, nestedChains 0, narrowedSets 8, narrowedWithoutReason 0, issueCitedExclusions 2, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 1, continuationChains 2, oneLineQueries 0, dbLessFixtures 0; embedded `testing.md` *Test layout*, *A narrowed provider set is a claim*, *Gating an assertion failure*, the sibling's capability idioms: A-12 adds no gate (the one `[ThrowsForProvider]` is A-11's), and its two `[DataSources(false)]` cells read the built statement or the commands of a direct context.
+  re-derives: P3 (fallback and remote deltas), P5 (D-11 revised, D-12 withdrawn, D-13), P6 (E-41, E-43 to E-45, E-50 to E-54), P7 (type-setting writers, schemas linq2db adds), P8 (TO-60 to TO-64), P9 (G-01, G-02, G-09), P10 (L-15, L-20 to L-22).
 ## P12 Critic verdict (M/L)
 
 ### Round 1 — refuted (fable, on 602484aca; plan pre-revision)
@@ -718,3 +758,19 @@ Objections, and what was done:
 - The `class:` line counted 7 sites for 6, and P3 and P7 were named without text. → Corrected, rows added.
 
 Searched: the fix delta in full; `IsEqualTables` and `GetColumnDescriptor(` over `Source/LinqToDB/Internal`; every merge path in `SqlProvider` and `SqlQuery`; every `TableContext` and `AnchorContext` construction; schema and root equality; the query cache and compiled query keys; G-01 against the logs. Strongest: the checks compare exactly what `ToReadExpression` reads with.
+
+### Round 12 — weak (fable, delta on A-12; uncommitted tree on `dfea7d936`)
+
+- `ReadsLike` compared the `MapValue`s of a column's own type only, while `(E)intColumn` is converted with those of `E`: a merged self-join casts the right side with the left side's values. → `MappedEnums`, TO-61; the attribute-configuration rest is L-20.
+- The union slots looked at the requested type only, so `(int)enumColumn` of two handles shared a slot. → Both columns' member types are compared, TO-64.
+- Four clauses of `ColumnDescriptor.ReadsLike` had no mutation. → `column-name` cell added, the others are L-21.
+- D-13's failure mode and P3 left out differences that still change SQL. → Both reworded.
+- "The SQL does not depend on earlier queries" is not true of generic convert providers. → Named in D-13.
+
+### Round 13 — weak (fable, delta on round 12's fold-ins; uncommitted tree on `9e796fecc`)
+
+No defect in the code; the removed converter check was confirmed redundant for composite, nullable and duration keys. Three gaps in the text:
+
+- L-20 named attributes as the only values the merge does not see. → XML and custom readers added.
+- The `CreateTempTable` case stays open for a `MappingSchema` subclass on a `DataContext`. → L-22, P3.
+- G-09 pointed at round 12, and a comment in `ExpressionBuilder.EagerLoadUnion.cs` contradicted D-13. → Both corrected (comment only, no rerun).

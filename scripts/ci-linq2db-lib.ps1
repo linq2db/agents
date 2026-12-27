@@ -18,6 +18,8 @@ Usage (via the PowerShell tool, from the linq2db checkout):
 -OutDir is created when missing. Files of the same name in it are overwritten.
 -Package is the package id (default linq2db). An id that is built in several versions needs the major version too:
 -Package linq2db.EntityFrameworkCore.10. Every DLL of its lib/<Tfm> folder is extracted, plus the .nuspec.
+-WaitMinutes waits up to that long for the package of a run that is still queued or running, and checks once a minute. It
+stops early when the run ends without the artifact. Start it with `run_in_background`. Default 0: no wait.
 
 Output is a single JSON document: { runId, package, files[], productVersion, commit, parents[], bytesRead }.
 `commit` is what CI built. For a PR run it is GitHub's merge of the head into the base, so check that `parents`
@@ -31,7 +33,8 @@ param(
     [string]$Tfm      = 'net10.0',
     [string]$Package  = 'linq2db',
     [string]$Artifact = 'nugets',
-    [string]$Repo     = 'linq2db/linq2db'
+    [string]$Repo     = 'linq2db/linq2db',
+    [int]$WaitMinutes = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -129,11 +132,24 @@ namespace Linq2DbCi
 '@
 }
 
-$listing = gh api "repos/$Repo/actions/runs/$RunId/artifacts?per_page=100" 2>&1
-if ($LASTEXITCODE -ne 0) { Exit-WithError "ci-linq2db-lib: cannot list the artifacts of run ${RunId}: $listing" }
+$deadline = [DateTime]::UtcNow.AddMinutes($WaitMinutes)
+while ($true) {
+    # Read before the artifacts, so a run that ends in between is still listed with everything it published.
+    $status  = if ($WaitMinutes -gt 0) { gh api "repos/$Repo/actions/runs/$RunId" --jq .status 2>$null }
+    $isLast  = $WaitMinutes -le 0 -or $status -eq 'completed' -or [DateTime]::UtcNow -ge $deadline
+    $listing = gh api "repos/$Repo/actions/runs/$RunId/artifacts?per_page=100" 2>&1
+    $listed  = $LASTEXITCODE -eq 0
+    if (-not $listed -and $isLast) { Exit-WithError "ci-linq2db-lib: cannot list the artifacts of run ${RunId}: $listing" }
 
-$artifacts = @(($listing | Out-String | ConvertFrom-Json).artifacts)
-$found     = @($artifacts | Where-Object { $_.name -eq $Artifact }) | Sort-Object created_at | Select-Object -Last 1
+    $artifacts = @(if ($listed) { ($listing | Out-String | ConvertFrom-Json).artifacts })
+    $found     = @($artifacts | Where-Object { $_.name -eq $Artifact }) | Sort-Object created_at | Select-Object -Last 1
+    if ($found -or $isLast) { break }
+    Start-Sleep -Seconds 60
+}
+
+if (-not $found -and $WaitMinutes -gt 0 -and $status -ne 'completed') {
+    Exit-WithError "ci-linq2db-lib: run $RunId has no artifact '$Artifact' after $WaitMinutes minutes, its status is '$status'" -NextAction 'wait longer, or build it locally'
+}
 if (-not $found) {
     Exit-WithError "ci-linq2db-lib: run $RunId has no artifact '$Artifact'; it has: $(@($artifacts.name) -join ', ')" -NextAction 'pass the run id of the build workflow, not of a test run'
 }
