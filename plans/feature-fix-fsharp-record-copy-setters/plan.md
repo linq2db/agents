@@ -1,0 +1,196 @@
+# Work plan: feature-fix-fsharp-record-copy-setters — unchanged columns in constructor setters
+
+**Tier:** M  ·  **Status:** approved  ·  **Approved-at:** 2026-12-27  ·  **Branch:** feature/fix-fsharp-record-copy-setters
+**Schema:** `.claude/docs/work-plan.md`  ·  **Gates:** `.claude/docs/definition-of-done.md`
+
+## P1 Problem
+
+A setter that builds the entity through its constructor has to pass every column: an F# copy-and-update expression `{ row with Price = 2 }`, or a C# positional record `new Product(row.Id, row.Name, 2)`. linq2db writes every argument to `SET`, so `[Id] = [t].[Id]` is there too.
+
+Measured on 2026-12-25 with F# records:
+
+- `Merge … UpdateWhenMatched(fun target source -> { target with Price = source.Price })`: SQL Server refuses with "Cannot update identity column 'Id'", Oracle with ORA-38104 (identity key and plain key). PostgreSQL 18 and Firebird 5 accept it and rewrite every column.
+- `InsertOrUpdate(…, fun p -> { p with Cost = 5m })`: Oracle refuses with ORA-38104.
+- `Update(fun p -> { p with Price = 2 })` over a `[<CLIMutable>]` record: every column incl. the identity is in `SET`; SQL Server refuses.
+- A class with a constructor (the shape of a C# positional record), SQLite: `SET [Id] = [P].[Id], [Name] = [P].[Name], [Price] = 7`.
+
+A plain `Update` over a normal F# record is handled today by `FSharpRewriteVisitor.RewriteUpdate` (#5627), which compares the argument with the lambda parameter only. Over a projection that is wrong, silently: `t.Select(fun a -> { a with Name = "zz" }).Update(fun r -> { r with Price = 5 })` writes only `Price` and loses `Name` (measured, SQLite). The same query over the constructor class writes both.
+
+## P2 Success criteria
+
+- SC-1 `UpdateWhenMatched` / `UpdateWhenMatchedThenDelete` / `UpdateWhenNotMatchedBySource` with a record copy don't assign the unchanged columns and change the right row  → TO-1, TO-2
+- SC-2 `InsertOrUpdate` with a record copy: the same  → TO-3
+- SC-3 `Update` and `UpdateWithOutput` with a copy of a `[<CLIMutable>]` record and of a C# positional record: the same  → TO-4, TO-5
+- SC-4 An argument that reads anything but its own target column is still written: a projected value, another row of the same table, another column  → TO-6
+- SC-5 A copy that changes nothing stays a valid statement and assigns no primary key, identity or read-only column while the table has another one; never a column that master's F# rewrite left out  → TO-7
+- SC-6 The existing F# record tests stay green; a copy that changes nothing no longer assigns identity and skip-on-update columns (D-3), which is the only `SET` difference for F# `Update` over a table  → TO-8
+- SC-7 A copy of an entity with members that have no column (`[NotColumn]`, an association) updates its columns through `Update` and `Merge`; a value for such a member that the setter does not read from the row it updates is refused, not dropped  → TO-9
+- SC-8 `Update` over a join that builds the entity from one table's columns finds that table; from two tables of the updated type, or from grouped rows, it is refused  → TO-10
+
+- SC-9 Comparing an argument leaves the value that is written alone: a projected value keeps its column's converter and type  → TO-11
+- SC-10 An F# record whose fields differ in case only is updated and merged field by field  → TO-12
+- SC-11 A member that is an object of several columns is unchanged when each of its columns is  → TO-13
+
+## P3 Constraints & anti-goals
+
+- `MemberInit` setters (`new Product { Id = p.Id }`) keep every assignment: there the user can leave a column out, so writing it is a choice.
+- `Insert`, `MultiInsert`, `INSERT … SELECT`, output projections (`outputExpression`, `OUTPUT INTO`) keep every argument.
+- No public API change. No change of the query-cache key.
+
+## P4 Unknowns
+
+- U-1 Does the target column of a merge setter resolve to the same `SqlField` object on both sides (`TargetPropAccess.Id` vs `TargetContextRef.Id`)? — resolved-by probe (DuckDB): yes for `UpdateWhenMatched` with a list, table, `UsingTarget` and subquery source
+- U-2 Can a setter over a projection reach the builder at all, i.e. is SC-4 real? — resolved-by probe: yes, see P1
+- U-3 Does building an argument early to compare it leave joins or columns behind? — resolved-by probe (SQLite, DuckDB): no extra join or column for `Take`, `Distinct`, `Skip` below the update, a merge with a subquery source, a correlated subquery; the unused constant of the `Take` shape disappears from the derived table. Only a member read whose member is the parameter's own member is built
+- U-4 What does `t.Member` look like in `UpdateWhenNotMatchedBySource`? — resolved-by reading: `PrepareSelfTargetLambda` replaces it with a `ContextRefExpression` over a private context, so no member read is left; `TableLikeQueryContext.IsSelfTargetMember` recognises it (E-9)
+- U-5 Can a value read through a subquery resolve to the target's own field and still differ from it? — resolved-by probe: yes, `other.Select(o => r.Name).FirstOrDefault()` is NULL when no row matches. So D-2 requires the field's table to be in the `FROM` of every derived table on the way
+- U-6 Which F# shapes that `RewriteUpdate` handled does the core not handle? — resolved-by probe, both arms: a `[<NotColumn>]` field, and an update over a join that builds the record (the `Set` chain finds its target table from the assigned member) → D-4, D-5. A record with a private representation fails on master as well, already in `Where`
+
+## P5 Decisions
+
+### D-1 — fix in the core setter parser, not in the F# rewrite
+
+- **chosen:** `UpdateBuilder` drops an unchanged constructor argument after `ParseGenericConstructor`; `RewriteUpdate` is deleted
+- **rejected:** extend `RewriteUpdate` to merge and `InsertOrUpdate` — these have no `Set` chain to rewrite to, a record has no settable members for a `MemberInit`, and a `SqlGenericConstructorExpression` in the raw tree would be compared by the query cache without its captured values being tracked
+- **rejected:** drop primary key and identity columns from every setter — silently ignores a key the user does change
+- **why this:** the failure is not about F#: a C# positional record fails the same way. Only the builder can tell a read of the target column from a projected value of the same name
+- **failure mode of the choice:** SQL text of C# setters with constructors changes (fewer `SET` items); a false "unchanged" would lose an update silently, hence D-2
+
+### D-2 — "unchanged" is decided on resolved SQL
+
+- **chosen:** the argument is a read of the parameter's own member. It is unchanged when the target member and the argument build to the same `SqlField` instance, directly or through derived tables whose own `FROM` contains it (no set operators). A by-source merge has the target row only, so there `IsSelfTargetMember` is enough
+- **rejected:** compare the argument with the lambda parameter — loses projected values (P1)
+- **why this:** a second reference to the same table has its own `SqlField` instances, a projected value is another expression, a correlated subquery fails the `FROM` test (U-5)
+- **failure mode of the choice:** a shape that resolves differently keeps today's behaviour, i.e. a redundant assignment, never a lost one
+
+### D-3 — a copy that changes nothing
+
+- **chosen:** keep the arguments of columns that may be assigned (no primary key, no identity, `IsUpdatable`); when none is left, those that are no key and no identity; then those that are no key; then the setter as written
+- **rejected:** drop them all — "Update query has no setters defined" / an empty `SET`
+- **rejected:** all non-key columns, as `RewriteUpdate` did — SQL Server refuses an identity or rowversion column
+- **failure mode of the choice:** a table with nothing but key, identity and read-only columns still fails on a database that refuses to assign them
+
+### D-4 — members without a column
+
+- **chosen:** an association, or a member that builds to no column, is left out when the argument reads it from the updated row itself. Each caller names that row: `sourceRef` for `Update(setter)`, the target path for `Update(target, setter)` and no row at all when the target is joined by its key, the target table for `InsertOrUpdate`, `TargetPropAccess` for the two matched merge operations; by-source uses `IsSelfTargetMember`
+- **rejected:** leave out any argument for such a member — `{ target with Note = source.Note }` would lose the value silently
+- **rejected:** keep them all — a constructor cannot leave them out, so such records could not be updated (they can be on master, F# only)
+- **failure mode of the choice:** a value from elsewhere throws "could not be converted to SQL", as on master. A value projected below the update into such a member (`Select(a => new R(…, "note")).Update(r => new R(…, r.Note))`) is passed through and ignored: it has no column, F# on master does the same, and refusing it would break those queries
+
+### D-5 — the target table of an update over a join
+
+- **chosen:** when the sequence itself is no table, `Update(setter)` takes the one table of the updated type that the projected columns come from; with two such tables, or when a `GROUP BY` lies between, it stays "Cannot find target table"
+- **rejected:** no lookup — F# `Update` over a join that rebuilds the record works on master through the `Set` chain, and would stop working
+- **rejected:** the table of the first changed member, as the `Set` chain does — for `{ a with Name = b.Name }` over a self-join it depends on which field the setter changes
+- **failure mode of the choice:** the refused shape ran on master and lost `Name` silently; now it is an error
+
+### D-6 — how the argument is built for the comparison
+
+- **chosen:** under the target column's descriptor and with the flags of `InitializeSetExpressions`. A derived table keeps the first translation of its column, so the early build is the one that is written
+- **rejected:** build it without a descriptor (the first version) — a captured value projected through a derived table was stored without its converter
+- **rejected:** roll the build back with `CreateSnapshot` — the column stays in the derived table, and `DISTINCT` keeps it
+- **failure mode of the choice:** a setter build that starts to use another flag has to change here too
+
+### D-7 — constructor parameter to member
+
+- **chosen:** `ParseSetterConstructor` passes the parsed constructor through the entity binding interceptor, as `ExpressionBuilder.Project` does; both `ParseSetter` and E-1 use it
+- **rejected:** only in E-1 — `InsertOrUpdate`, `Insert … select` and `InsertWhenNotMatched` assigned one column twice or the wrong one on master, for the same reason
+- **failure mode of the choice:** `Insert(fun () -> …)` builds its record in a `SelectContext` before it reaches the parser and stays wrong, as on master (P10)
+
+## P6 Edit-points
+
+- E-1 `Source/LinqToDB/Internal/Linq/Builder/UpdateBuilder.cs:ParseUpdateSetter` — new: `ParseSetter` for a statement that updates the row its setter reads, without the unchanged constructor arguments (D-2, D-3)
+- E-2 `Source/LinqToDB/Internal/Linq/Builder/UpdateBuilder.cs:BuildMethodCall` — `QueryableSetter` and `QueryableTarget` use E-1
+- E-3 `Source/LinqToDB/Internal/Linq/Builder/InsertOrUpdateBuilder.cs:BuildMethodCall` — the update setter uses E-1
+- E-4 `Source/LinqToDB/Internal/Linq/Builder/MergeBuilder.UpdateWhenMatched.cs`, `MergeBuilder.UpdateWhenMatchedThenDelete.cs`, `MergeBuilder.UpdateWhenNotMatchedBySource.cs` — use E-1
+- E-5 `Source/LinqToDB.FSharp/FSharpQueryExpressionInterceptor.fs:RewriteUpdate` — deleted with its two call sites and the mapping schema parameter of the visitor
+- E-6 `Tests/FSharp/UpdateTest.fs`, `Tests/Linq/Linq/FSharpTests.cs` — F# tests of SC-1 … SC-5
+- E-7 `Tests/Linq/Update/ConstructorSetterTests.cs` — new fixture, C# positional records: one subject across `Update`, `InsertOrUpdate` and `Merge`
+- E-8 `Source/LinqToDB/Internal/Linq/Builder/UpdateBuilder.cs:FindProjectedTable` — new, used by the `QueryableSetter` case (D-5)
+- E-10 `Source/LinqToDB/Internal/Linq/Builder/UpdateBuilder.cs:ParseSetterConstructor` — new, used by `ParseSetter` and E-1 (D-7)
+- E-9 `Source/LinqToDB/Internal/Linq/Builder/TableLikeQueryContext.cs:IsSelfTargetMember` — new
+
+## P7 Impact map
+
+Searched `ParseSetter(` across `Source/LinqToDB` (19 call sites):
+
+- `UpdateBuilder.cs:145`, `:238` — `Update` / `UpdateWithOutput` / `UpdateWithOutputInto`, own row and separate target — covered by E-2
+- `InsertOrUpdateBuilder.cs:46` — covered by E-3; `:38` (insert values), `:97` (keys) — out-of-scope, every value is needed
+- `MergeBuilder.UpdateWhenMatched.cs:42`, `…ThenDelete.cs:45`, `UpdateWhenNotMatchedBySource.cs:35` — covered by E-4
+- `MergeBuilder.InsertWhenNotMatched.cs:52`, `InsertBuilder.cs` (6), `MultiInsertBuilder.cs:112` — inserts — out-of-scope
+- `DeleteBuilder.cs:95/194`, `UpdateBuilder.cs:295/882`, `InsertBuilder.cs:247/375`, `MergeBuilder.cs:102`, `MergeBuilder.MergeContext.cs:86` — output projections — out-of-scope
+- `EntitySetterBuilder.cs`, `EntityUpdateBuilder.cs:87` (upsert and entity update) — build `SqlGenericConstructorExpression` with assignments and no constructor parameters, so E-1 leaves them alone — out-of-scope
+- `ConcurrencyExtensions.cs:84` — a `Set` chain — out-of-scope
+- `FSharpEntityBindingInterceptor.isRecord` / `TryMapMembersToConstructor` — `RewriteUpdate` was one of two users; the interceptor itself still uses both — covered by E-5
+- Constructor parameter → member for F# records without `TryMapMembersToConstructor`: `SqlGenericConstructorExpression.FindMember` (name, case-insensitive, same type), the way `Insert` of a record already works (`InsertRecordFromSetterLambda`); `static let` members don't shift it (TO-8) — covered by E-1
+- Fields `RewriteUpdate` dropped without looking at them: `[<NotColumn>]` — covered by D-4; association — covered by D-4; private representation — fails on master too, before the setter — out-of-scope
+- Shapes where the `Set` chain found a target table and the setter path does not: `join … select <new record>` (D-5); `join … select a` resolves to the table on both paths (TO-10) — covered by E-8
+- `CompiledQuery`, query cache: the decision reads mapping and the built SQL only, no value; a captured price is read again on every execution (probed) — out-of-scope
+- Remote context: the statement is built on the client by the same code (TO-1 … TO-6 with `includeLinqService`) — covered by E-1
+- Open branch `feature/fix-fsharp-captured-query-record` edits `ProcessExpression` in the same F# file: a one-line conflict with E-5 for whichever lands second — out-of-scope
+- `ParseSetter` with a constructor parsed through the interceptor (D-7): the insert, output and merge-insert callers above get the positional map for F# records; without an interceptor, or for any other type, `ConvertConstructorExpression` returns its input — covered by E-10
+- `SubQueryContext` and `TableLikeQueryContext` keep the first translation of a member per context (`ExpressionBuildVisitor.MakeWithCache`, no descriptor in the key), so E-1 builds what `InitializeSetExpressions` would (D-6) — covered by E-1
+- `docs/samples` of #6809 has no F# version of its merge sample because of this defect — deferred: restored there once this lands
+
+## P8 Test obligations
+
+- TO-1 F# `Merge().UpdateWhenMatched` with an identity key: row changed, `SET` has only the changed column; and `UpdateWhenMatchedThenDelete`, `UpdateWhenNotMatchedBySource` — providers: every merge provider, the two others where supported — proof: red→green (SQL Server, Oracle)
+- TO-2 C# positional record: `UpdateWhenMatched((t, s) => new R(t.Id, t.Name, s.Price))` — providers: every merge provider — proof: red→green (SQL Server, Oracle)
+- TO-3 F# and C# `InsertOrUpdate` with a copy, plain key — providers: all — proof: red→green (Oracle; `SET` text on SQLite)
+- TO-4 F# `Update` of a `[<CLIMutable>]` record with an identity key — providers: all that update — proof: red→green (SQL Server; `SET` text on SQLite)
+- TO-5 C# `Update` and `UpdateWithOutput` of a positional record with an identity key — providers: all that update / with output — proof: red→green (SQL Server; `SET` text on SQLite)
+- TO-6 `Select(a => new R(a.Id, "zz", a.Price)).Update(r => new R(r.Id, r.Name, 5))` writes both columns, C# and F#; a self-join that passes the other row's column writes it; `new R(r.Id, r.Other, …)` with swapped columns writes them — providers: SQLite, SQL Server, PostgreSQL — proof: red→green for F# over a projection, control for the rest (mutations: compare by the lambda parameter only; by member name only; without the `FROM` test of U-5)
+- TO-7 a copy that changes nothing: `Update`, `InsertOrUpdate`, `Merge` keep the key out of `SET` and the row as it was — providers: SQLite, SQL Server, Oracle, YDB (`Update`) — proof: red→green for merge and `InsertOrUpdate`, characterization for `Update`
+- TO-8 the existing `FSharpTests.UpdateRecordCopy*`, `UpdateNoOpRecordCopy*`, `UpdateWithStaticLet` stay green without `RewriteUpdate` — providers: SQLite, YDB — proof: characterization
+
+- TO-9 a record with a `[NotColumn]` member and an association: `Update` sets its columns (F#, C#); a merge that passes the source's value for the `[NotColumn]` member throws (C#) — providers: SQLite, SQL Server — proof: red→green for C#, characterization for F#, control for the merge (mutation: drop without the row test)
+- TO-10 `Update` over a join that builds the entity from one table, with a changed column: both columns are written to the right row (F#, C#); from two tables of the type it throws — providers: SQLite, SQL Server, PostgreSQL — proof: red→green
+
+- TO-11 a captured value projected through a derived table into a column with a converter: `Update` and `Merge`, two values in a row — providers: SQLite, SQL Server, PostgreSQL; every merge provider — proof: control (green on master), mutation: no descriptor
+- TO-12 `Update` of each of three fields that differ in case only, and a merge that updates one and inserts a row — providers: all; every merge provider — proof: red→green for the merge, characterization for `Update`, mutation: no positional map
+- TO-13 a record in a record: a change beside it leaves its columns out, a copy that changes nothing keeps them, a merge takes the inner record of another row; a value projected below the update into an inner field is written (`UpdateKeepsProjectedNestedValue`) — providers: all; every merge provider — proof: characterization, two mutations
+
+## P9 Verification gates
+
+- G-01: pass, 2026-12-27, on `c6f6bb0e5` plus the diff — `ConstructorSetterTests` (TO-2, TO-3, TO-5 … TO-7, TO-9 … TO-11, TO-13) and the F# tests (TO-1, TO-3, TO-4, TO-6 … TO-10, TO-12, TO-13) in `FSharpTests`: 459 cases, 186 red on master, all green with the fix (SQLite.MS, DuckDB, ClickHouse.Driver, SqlServer.2022, Oracle.23.Managed, PostgreSQL.18, Firebird.5, YDB, direct and remote); 22 mutations, each caught; TO-8 — `UpdateRecordCopy*`, `UpdateNoOpRecordCopy*`, `UpdateWithStaticLet`. `test-diff-sweep.ps1` at `3a9aeb5b3`: 3 chains (F#, in the style of the file), every narrowed set with its reason, every other count 0
+- G-02: (pending) — baselines of the CI run
+- G-03: n/a — no public member added or changed
+- G-04: n/a — no public member added or changed
+- G-05: pass — Release build of `Tests/Linq` (net10.0) without warnings
+- G-06: pass — `style-sweep.ps1` at `3a9aeb5b3`: 1 finding, the attribute of a positional record parameter, nothing to align with
+- G-07: pass — nothing under `Tests/Tests.Playground` changed
+- G-08: n/a
+- G-09: pass — independent read of the diff, 2026-12-26: two defects, fixed in A-3
+
+## P10 Adjudicated
+
+- A merge whose setter copies the *source* row (`fun target source -> { source with … }`) still assigns the key: it asks for the source's values, and they are not known to be equal for a custom match condition.
+- C# `Update(row => new R(…))` with unchanged columns gets a shorter `SET` list. Triggers that test `UPDATE(column)`, and `ON UPDATE` rules, no longer see the untouched columns; F# `Update` has worked this way since #5627.
+- `InsertOrUpdate` of an entity with a member without a column still throws, as on master: the insert setter cannot assign that member. Not part of SC-7.
+- `Update` over a self-join that projects the other row's column (D-5) throws where F# lost the value on master. The `Set` chain, and `Update(target, setter)` with the record spelled out, update that shape (probed, SQLite and DuckDB). `Update(target, fun x -> { x.row with … })` throws "Specified method is not supported" on master as well (not investigated).
+
+- Not fixed here, wrong on master as well (probed, SQLite): `Insert(fun () -> …)` of an F# record whose fields differ in case only ([#6845](https://github.com/linq2db/linq2db/issues/6845)); and a value for an inner record that is written with its constructor, which has a pull request of its own.
+- `FindProjectedTable` over the other operators that collapse rows (critic round 3, probed on SQLite and DuckDB): `Concat` and `Take` over a join are refused; `Distinct` is accepted and joins the derived table by key; a projection that replaces the key itself runs into the key constraint, as it does without a join on master.
+
+## P11 Amendments
+
+- A-1 (critic round 1 and the two-arm probe) — SC-6 narrowed, SC-7 and SC-8 added; U-1 … U-6 answered; D-2 states the row and the derived-table rule; D-4 and D-5 new; E-7 is a fixture of its own, E-8 and E-9 new; TO-6 has three mutations, TO-9 and TO-10 new.
+- A-2 (critic round 2) — D-3 has tiers; D-4 names the row per overload and states what happens to a projected value without a column; D-5 refuses grouped rows; SC-5, SC-7, SC-8 worded accordingly; P10 has the `InsertOrUpdate` limit and the spelling for a self-join. TO-7, TO-9 and TO-10 gained a test for every clause that had none: a table whose only free column is skip-on-update, another member of the row, a source association, each `Update(target, setter)` overload, a column of a joined table of another type, a joined group. 14 mutations, `.build/.agents/mutations.json`.
+
+- A-3 (independent read of the diff and critic round 3) — two wrong writes found and fixed: D-6 (value converter lost) and D-7 (fields that differ in case); SC-11 restores what F# `Update` did for a nested record. SC-9 … SC-11, TO-11 … TO-13 and E-10 are new. Tests for the clauses round 3 found bare: the third tier of D-3, a merge that keeps the row's own `[NotColumn]` member or association (matched, by source, then delete), a projected value without a column, an `ITable` target found in a projection. 22 mutations, one of them on Oracle.
+
+## P12 Critic verdict
+
+**Current verdict: weak**
+
+**Round 1 (2026-12-25, `fable`, whole plan) — refuted**
+
+Objections: by-source merges go through `PrepareSelfTargetLambda`, so no own-member read is recognisable (U-4, E-9); D-2 didn't say which expression is the row (D-4); a correlated subquery can return the target's own column as NULL (U-5); deleting `RewriteUpdate` loses its drop of members without a column (D-4); D-3 contradicted SC-6 (narrowed); U-3 had no evidence (probed); TO-6 lacked mutations (added). All answered in A-1.
+
+**Round 2 (2026-12-25, `fable`, A-1) — refuted**
+
+Narrowly. D-3's fallback assigned a key that master left out (tiers); D-4's row was wrong for `Update(target, setter)` (named per overload); `FindProjectedTable` accepted a grouped query and sent invalid SQL (probed on SQLite and DuckDB, refused now); a CTE in a join stays refused as on master (probed). D-2 held. Answered in A-2; runs on SQL Server, Oracle and the mutations are G-01.
+
+**Round 3 (2026-12-26, `fable`, A-2 and its implementation) — weak**
+
+No lost update and no unstated new error. Open objections were missing tests (third tier of D-3, the merge arm of SC-7, D-4's projected value, an `ITable` target) and one unprobed class, the operators besides `GROUP BY` that collapse rows. The tests are added and the class is probed (P10), both in A-3. The independent read of the diff attacked the same code and found the two defects that A-3 fixes, so A-3's D-6 and D-7 rest on their probes, tests and mutations; no critic has read them.
