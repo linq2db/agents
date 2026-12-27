@@ -35,6 +35,7 @@ Usage (via the PowerShell tool, from the linq2db checkout):
 -Providers  configuration names as in DataProviders.json. SqlCe, SQLite.MS, DuckDB, Access.LibRed.Accdb and
             Access.Ace.Odbc run on a new empty file that is deleted afterwards. The others use the connection string of
             that name from UserDataProviders.json, then DataProviders.json: start and reserve those servers first.
+            YDB creates a table only when it has a primary key: map one on every table of the probe.
 -Config     another file of that shape to read the connection strings from.
 -Package    extra NuGet package ids to load, for a provider this script has no list for.
 -Throttle / -TimeoutSeconds   processes at a time (default 4) and the limit of each one (default 120). On a busy machine use
@@ -312,6 +313,7 @@ try
 				'^Sybase\.Managed$'                   { 'AdoNetCore.AseClient'; break }
 				'^(DB2|Informix\.DB2)$'               { 'Net.IBM.Data.Db2'; break }
 				'^SapHana\.Native$'                   { 'Sap.Data.Hana.Net.v10.0'; break }
+				'^YDB$'                               { 'Ydb.Sdk'; break }
 				default { if (-not $Package) { throw "no driver list for $Provider, pass -Package" } }
 			}
 			@($list), $entry['ConnectionString'], $entry['Provider']
