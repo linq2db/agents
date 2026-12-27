@@ -68,7 +68,7 @@ Measured on YDB, 2026-12-26: rows sent with `TableName`, with `SchemaName`, with
 ## P9 Verification gates
 
 - G-01: pass, 2026-12-27, on `c6f6bb0e5` plus the diff — `BulkCopyTargetFromOptions` (TO-1), `BulkCopyTargetFromTable` (TO-2), `BulkCopyToTableFromOptions` (TO-3), `BulkCopyUnknownDatabase` (TO-4): 46 cases, 22 red on master (all YDB), all green with the fix (YDB, SQLite.MS, ClickHouse.Driver, SqlServer.2022, PostgreSQL.18). Mutations: `escaped-name` 21 red, `mapped-name-only` 14, `database-with-slash` 8, `database-dropped` 1. `test-diff-sweep.ps1` at `6f258e3a5`: 3 narrowed sets, each with its reason; every other count 0
-- G-02: (pending) — baselines of the CI run of #6858
+- G-02: pass, 2026-12-27 - full CI green; baselines [linq2db.baselines#2473](https://github.com/linq2db/linq2db.baselines/pull/2473) read: 310 new files, none changed: the copy goes to the folder and table of the options, the mapped table is counted separately
 - G-03: n/a — no public member added or changed
 - G-04: n/a — no public member added or changed
 - G-05: pass — Release build of `Tests/Linq` (net10.0) without warnings; the change uses no new API, other targets by CI
