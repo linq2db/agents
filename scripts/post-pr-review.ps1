@@ -87,6 +87,12 @@ silently corrupt non-ASCII content (e.g. the stdin-UTF-8 bug that posted
 on every run from the body each GraphQL mutation echoes back: a mismatch
 sets that entry's `ok` / `bodyOk` to false and exits 2.
 
+A read-back that fails is not a mismatch. It is retried while the error is
+transient; when it still fails, the entry gets `ok: null`, `unchecked: true`
+and the error, `verify.ok` is null, and the script exits 3. The review exists:
+read it again, don't post it again. (#5900: a TLS timeout looked like a
+mismatch.)
+
 Output (stdout, single JSON object): { reviewId, nodeId, url, lineComments[],
 fileThreads[], replyComments[], verify? }.
 
@@ -96,6 +102,7 @@ Exit codes
       (with -CheckOnly: the checks passed, nothing was posted)
   1 = hard failure (review creation failed, bad input, gh missing, etc.)
   2 = review created but >=1 file thread / reply attach failed, or verify found a mismatch
+  3 = review created and everything attached, but verify could not read all of it back; no mismatch found
 #>
 
 param([string]$ManifestScript, [string]$ManifestFile, [switch]$CheckOnly)
@@ -451,16 +458,17 @@ if ($m.verify -eq $true) {
     $verifyBody = $null
     $verifyLineComments = @()
     $verifyOk = $true
+    $verifyUnchecked = $false
 
-    $bodyFetch = if ($appendTo) { $null } else { Invoke-GhJson -ArgumentList @(
+    $bodyFetch = if ($appendTo) { $null } else { Invoke-GhRead -Json -ArgumentList @(
         'api', "repos/$owner/$repo/pulls/$pr/reviews/$reviewId"
     ) }
     if ($appendTo) {
         # Append mode sends no body; the appended comments are checked through the mutations' echoed bodies.
         $verifyBody = [pscustomobject]@{ ok = $true; skipped = 'appendToReview' }
     } elseif (-not $bodyFetch.ok) {
-        $verifyBody = [pscustomobject]@{ ok = $false; error = "fetch failed: $($bodyFetch.error)" }
-        $verifyOk = $false
+        $verifyBody = [pscustomobject]@{ ok = $null; unchecked = $true; error = "fetch failed: $($bodyFetch.error)" }
+        $verifyUnchecked = $true
     } else {
         $storedBody = [string]$bodyFetch.data.body
         $bodyOk = Test-BodyEquals $storedBody $body
@@ -487,14 +495,14 @@ if ($m.verify -eq $true) {
         # the body, and body-match anchoring covers that. When line *is*
         # populated (shouldn't happen for a pending review, but handle it
         # anyway), we prefer that; otherwise we fall back to (path, body).
-        $commentFetch = Invoke-GhJson -ArgumentList @(
+        $commentFetch = Invoke-GhRead -Json -ArgumentList @(
             'api', '--paginate', "repos/$owner/$repo/pulls/$pr/reviews/$reviewId/comments?per_page=100"
         )
         if (-not $commentFetch.ok) {
             $verifyLineComments = @(foreach ($c in $comments) {
-                [pscustomobject]@{ path = $c.path; line = $c.line; ok = $false; error = "fetch failed: $($commentFetch.error)" }
+                [pscustomobject]@{ path = $c.path; line = $c.line; ok = $null; unchecked = $true; error = "fetch failed: $($commentFetch.error)" }
             })
-            $verifyOk = $false
+            $verifyUnchecked = $true
         } else {
             $thisReview = @($commentFetch.data)
             $buckets         = @{}  # (path, line) -> queue of stored comments with populated line
@@ -561,7 +569,7 @@ if ($m.verify -eq $true) {
     }
 
     $verifyResult = [pscustomobject]@{
-        ok = $verifyOk
+        ok = if (-not $verifyOk) { $false } elseif ($verifyUnchecked) { $null } else { $true }
         body = $verifyBody
         lineComments = @($verifyLineComments)
     }
@@ -583,5 +591,6 @@ Write-JsonOutput $output
 $fileThreadsFailed = @($fileThreadResults | Where-Object { -not $_.ok }).Count -gt 0
 $replyCommentsFailed = @($replyCommentResults | Where-Object { -not $_.ok }).Count -gt 0
 $anyFailed = $fileThreadsFailed -or $replyCommentsFailed
-$verifyFailed = $null -ne $verifyResult -and -not $verifyResult.ok
-if ($anyFailed -or $verifyFailed) { exit 2 } else { exit 0 }
+$verifyFailed = $null -ne $verifyResult -and $verifyResult.ok -eq $false
+$verifyIncomplete = $null -ne $verifyResult -and $null -eq $verifyResult.ok
+if ($anyFailed -or $verifyFailed) { exit 2 } elseif ($verifyIncomplete) { exit 3 } else { exit 0 }
