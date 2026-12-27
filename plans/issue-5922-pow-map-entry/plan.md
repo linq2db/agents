@@ -103,7 +103,7 @@ Plain removal is not behaviour-neutral (critic round 1, verified at `ExpressionB
 - G-02: pass — Release build: CI `Build and pack` at `71a6790a1`, GitHub run 51045491671
 - G-03: pass — API-analyzer Release build with `-p:RunApiAnalyzersDuringBuild=true`, 0 errors (`.build/.agents/pr6151-split-probes3/api-pow.log`); forced `-t:Rebuild` with the same property at `daed7b68f`, exit 0 (`.build/.agents/pr6151-split-probes4/api-5922-pow.log`)
 - G-04: pass — CI `test-all` at `71a6790a1` (Azure 27545) green; baselines linq2db.baselines#2440 at `6451fca87`: 280 files added, all from the three new tests, 0 modified, 0 deleted; the 28 distinct SQL shapes read, every operand bare (no `Coalesce`)
-- G-05: — (pending) A-5: Release build net10.0 and TO-5 on SQLite.MS, then CI `test-all` with no baseline modified
+- G-05: pass — A-5 at `a8053d5e3`: Release build net10.0 with 0 warnings; TO-5 on SQLite.MS, 796 tests, 0 failed; CI `test-all` green (Azure 27798, GitHub run 51872285138 on attempt 2, attempt 1 red only on the StackUseTests flake that #6822 fixes); baselines linq2db.baselines#2440 unchanged by it (tip `8341f1800`, 280 files added, 0 modified, 0 deleted)
 
 ## P10 Adjudicated (M/L)
 
