@@ -10,6 +10,8 @@ Everything the skill needs up front — PR metadata, reviews, review comments, i
 pwsh -NoProfile -File .claude/scripts/pr-context.ps1 -Pr <n> -OutFile .build/.agents/pr<n>-context.json
 ```
 
+Start it with `run_in_background: true`: on a PR with many review threads and changed files it can take more than 5 minutes. (#6581, 2026-12-27: it ran past a 300-second limit.)
+
 Optional named parameters:
 
 - `-Pr <int>` — required
