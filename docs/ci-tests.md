@@ -362,6 +362,8 @@ exe was published, not how it runs: the CLR header decides.
 
 The runner prints a line per **skipped** or **failed** test and nothing at all for a passing one, so a test name's absence from a green job's log is not evidence it did not run — and *"did provider X actually run this test?"* is exactly the question a mis-attributed failure raises. The `Test run summary` block's `total:` is what answers it; cross-check against a leg you know ran the same assembly. (#5708: `PivotsWithACustomAggregate` appeared nowhere in the SQL CE log, which read as "SQL CE is excluded from it". `total: 8716` said otherwise — and SQL CE passing is what refuted the provider flag the Access failure had been attributed to. See [`evidence-discipline.md`](evidence-discipline.md) → *A capability flag that explains a provider failure is a claim too*.)
 
+**No artifact names the passed tests of a GitHub leg either:** `tests.yml` reads the TRX inside the job and doesn't upload it. When a claim depends on one test having passed on a platform, run that test there; `failed: 0` only shows that it didn't fail. (#6822: a review note said to read `StackUseTests` in the green Linux logs, which don't name it.)
+
 ### A red leg reporting `failed: 0` — read the exit code, not the summary
 
 The section above covers a task with no failures because the agent died. The sibling case is a task that
