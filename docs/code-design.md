@@ -285,6 +285,12 @@ The banned-API analyzer starts a comment at `//` **anywhere on a line**, and has
 
 To ask "does this expression depend on any source *outside* a given subtree" — e.g. is a join predicate purely right-side, in `SelectQueryOptimizerVisitor.MoveJoinConditionsToWhere` — use **`QueryHelper.IsDependsOnOuterSources(expr, currentSources: <subtree sources>)`**, which collects `field.Table` / `column.Parent` and excepts `currentSources` at the field level. Reaching for `IsDependsOnSources(..., sourcesToIgnore:)` here is a dead end.
 
+### Interchangeable columns are compared by how they are read, not by mapping schema
+
+Code that lets one column stand in for another (merging a self-join, reusing a key, sharing a union slot) must not compare the two `MappingSchema`s. Schema equality is `ConfigurationID`, so any difference counts, also one unrelated to the column. `CreateTempTable` with its own mapping adds a schema that differs only in metadata, and a whole-schema check then turns the optimization off wherever that schema meets the context's own.
+
+Compare what the reader applies: `ColumnDescriptor.ReadsLike` for two descriptors of one member, `MappingSchema.ReadsLike(other, type)` for one type. A value is read as its column's type and then converted to the requested type, both with the column's schema, so check both types; a cast such as `(int)enumColumn` makes them differ. Set-operation pairing has its own limits: [`dead-ends.md`](dead-ends.md) → *reading set-operation branches through each handle's own schema by schema identity*. (#6145, which adds both `ReadsLike` methods: four whole-schema checks kept self-joins that master removes.)
+
 ### A `SqlParameter` is shared by every usage — change one usage through a per-usage node
 
 `ParametersContext` reuses one `SqlParameter` instance for every usage of a captured value, so a property set on that instance applies to all of them. Setting `IsQueryParameter = false` to inline the value at one position also inlines it in every other usage, such as a WHERE predicate on the same variable. That loses parameterization and plan reuse, and on a Transform pass it writes into the cached statement. Change a single usage by replacing the node at that position:
