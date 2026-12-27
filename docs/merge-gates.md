@@ -50,6 +50,9 @@ and an up-front batch authorization (`merge-milestone`) does not either.
    stacked PR through `merge-async` with `sha=<sha>`, [`merge-milestone`](../skills/merge-milestone/SKILL.md) step 2c).
 3. The baselines PR: `gh pr ready <b> --repo linq2db/linq2db.baselines`, then
    `gh pr merge <b> --repo linq2db/linq2db.baselines --squash`.
+   First read its diff against baselines master. When every change only undoes a baseline from a linq2db commit that the
+   tested head lacks, don't merge it: run `close-stale-baselines.ps1 -Pr <n> -Comment <reason>` after the merge. (#6709 /
+   baselines #2467, 2026-12-27: it would have removed the `ORDER BY` lines from #6708)
 4. `merge-gate.ps1 -Pr <n> -Post` passes: merged, milestone set, no baselines PR left open. The merge is not done
    until it does.
 
