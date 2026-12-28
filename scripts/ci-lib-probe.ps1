@@ -35,6 +35,9 @@ Usage (via the PowerShell tool, from the linq2db checkout):
             Firebird: `DROP TABLE` in the `finally` can fail with "object in use". Close the connection, call
             `FbConnection.ClearAllPools()` and drop on a new connection. Drop only the tables that end with this run's
             `id`: a cleanup by name prefix also drops the tables of a parallel run. (#6033)
+            Sybase: a mapped insert of a decimal into a text column is refused, so fill such a column with plain SQL. Put a
+            decimal division last or in a probe of its own: one broke the connection on both builds, which lost every case
+            after it and left the tables behind. (#6033)
 -Providers  configuration names as in DataProviders.json. SqlCe, SQLite.MS, DuckDB, Access.LibRed.Accdb and
             Access.Ace.Odbc run on a new empty file that is deleted afterwards. The others use the connection string of
             that name from UserDataProviders.json, then DataProviders.json: start and reserve those servers first.
@@ -260,23 +263,55 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 $cache = $env:NUGET_PACKAGES ? $env:NUGET_PACKAGES : "$HOME/.nuget/packages"
 $pins  = (Test-Path 'Directory.Packages.props') ? (Get-Content -Raw 'Directory.Packages.props') : ''
 
-# Finds what a driver references and nobody loaded: the package named like the assembly, in the lowest version that is
-# high enough, as NuGet would. In C#, because a driver can ask from a thread without a PowerShell runspace.
+# Finds what a driver references and nobody loaded: the package named like the assembly, in the version Import-Package
+# would take, else the lowest one that is high enough, as NuGet would. The runtime can ask for the driver itself, from
+# another thread and before Import-Package loads it. Two versions with one assembly version then fail with "A different
+# copy of assembly … is already loaded", so both must pick the same file. (#6033: Microsoft.Data.SqlClient 7.1.1 and 7.1.2)
+# In C#, because a driver can ask from a thread without a PowerShell runspace.
 Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Text.RegularExpressions;
 
 public static class NuGetCache
 {
     static string _root;
+    static string _pins;
 
-    public static void Resolve(string root)
+    static readonly ConcurrentDictionary<string, string> _imported = new(StringComparer.OrdinalIgnoreCase);
+
+    public static void Resolve(string root, string pins)
     {
         _root = root;
+        _pins = pins;
         AssemblyLoadContext.Default.Resolving += Load;
+    }
+
+    // The folder Import-Package loads from: the pinned version, else the newest.
+    public static string Import(string id)
+    {
+        var folder = Pinned(id) ?? Folders(id).LastOrDefault().dir;
+        if (folder != null) _imported[id] = folder;
+        return folder;
+    }
+
+    static (string dir, Version version)[] Folders(string id)
+    {
+        var package = Path.Combine(_root, id.ToLowerInvariant());
+        return !Directory.Exists(package) ? new (string, Version)[0] : Directory.GetDirectories(package)
+            .Select(d => (dir: d, version: Parse(Path.GetFileName(d))))
+            .OrderBy(d => d.version)
+            .ToArray();
+    }
+
+    static string Pinned(string id)
+    {
+        var pinned = Regex.Matches(_pins, "Include=\"" + Regex.Escape(id) + "\"[^>]*Version=\"([^\"]+)\"", RegexOptions.IgnoreCase).Select(m => m.Groups[1].Value).ToList();
+        return Folders(id).LastOrDefault(d => pinned.Contains(Path.GetFileName(d.dir), StringComparer.OrdinalIgnoreCase)).dir;
     }
 
     static Assembly Load(AssemblyLoadContext context, AssemblyName name)
@@ -284,16 +319,12 @@ public static class NuGetCache
         // Only the build under test: the cache holds a released linq2db, which then runs in its place.
         if (name.Name == "linq2db") return null;
 
-        var package = Path.Combine(_root, name.Name.ToLowerInvariant());
-        if (!Directory.Exists(package)) return null;
-
-        var folders = Directory.GetDirectories(package)
-            .Select(d => (dir: d, version: Parse(Path.GetFileName(d))))
-            .OrderBy(d => d.version)
-            .ToList();
-        var best = folders.Where(d => name.Version == null || d.version >= new Version(name.Version.Major, name.Version.Minor, Math.Max(0, name.Version.Build)))
-            .Concat(folders.AsEnumerable().Reverse())
-            .FirstOrDefault().dir;
+        var folders = Folders(name.Name);
+        var fitting = folders.Where(d => name.Version == null || d.version >= new Version(name.Version.Major, name.Version.Minor, Math.Max(0, name.Version.Build))).ToList();
+        var pinned  = Pinned(name.Name);
+        var best    = _imported.TryGetValue(name.Name, out var imported) ? imported
+            : fitting.Any(d => d.dir == pinned) ? pinned
+            : fitting.Concat(folders.AsEnumerable().Reverse()).FirstOrDefault().dir;
         var lib  = best == null ? null : LibFolder(best);
         var file = lib  == null ? null : Path.Combine(lib, name.Name + ".dll");
         return file != null && File.Exists(file) ? context.LoadFromAssemblyPath(file) : null;
@@ -337,16 +368,13 @@ public static class ProbeError
     }
 }
 '@
-[NuGetCache]::Resolve($cache)
+[NuGetCache]::Resolve($cache, $pins)
 
 function Get-PackageFolder([string]$PackageId)
 {
-	$cached = @(Get-ChildItem "$cache/$($PackageId.ToLowerInvariant())" -Directory -ErrorAction Ignore)
-	if ($cached.Count -eq 0) { throw "package $PackageId is not in $cache" }
-	$pinned  = [regex]::Matches($pins, "Include=""$([regex]::Escape($PackageId))""[^>]*Version=""([^""]+)""", 'IgnoreCase') | ForEach-Object { $_.Groups[1].Value }
-	$ordered = $cached | Sort-Object { [NuGetCache]::Parse($_.Name) } -Descending
-	$pick    = $ordered | Where-Object { $_.Name -in $pinned } | Select-Object -First 1
-	($pick ?? $ordered[0]).FullName
+	$folder = [NuGetCache]::Import($PackageId)
+	if (-not $folder) { throw "package $PackageId is not in $cache" }
+	$folder
 }
 
 function Import-Package([string]$PackageId)
