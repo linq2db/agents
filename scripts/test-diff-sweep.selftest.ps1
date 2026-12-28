@@ -16,6 +16,9 @@ Re-run it after touching `Get-RawStringLines` or the sweep's per-line checks.
 A second head file, `testdata/test-diff-sweep.lambda-chains.fixture.cs`, checks `Test-LambdaRootChain`: a chain rooted
 at a lambda's own parameter (lines 7-8) goes to `chains`, while a nested chain that is not (lines 9-11) stays in
 `nestedChains`.
+
+A third, `testdata/test-diff-sweep.any-exception.fixture.cs`, checks `anyExceptionAssertions` (bare `Throws.Exception` on lines 36
+and 42, none of the constrained ones) and `longIdentityTables` (lines 8 and 20, not the short table name or the class without identity).
 #>
 
 [CmdletBinding()]
@@ -26,6 +29,7 @@ $ErrorActionPreference = 'Stop'
 $sweep   = Join-Path $PSScriptRoot 'test-diff-sweep.ps1'
 $fixture = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.raw-strings.fixture.cs'
 $lambdas = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.lambda-chains.fixture.cs'
+$anyExc  = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.any-exception.fixture.cs'
 $dir     = Join-Path ([IO.Path]::GetTempPath()) ("sweep-selftest-" + [guid]::NewGuid().ToString('N'))
 $failed  = $false
 
@@ -47,6 +51,7 @@ try {
 	git -C $dir update-ref refs/remotes/origin/master HEAD
 	Copy-Item -LiteralPath $fixture -Destination "$dir/Tests/RawStringFixture.cs"
 	Copy-Item -LiteralPath $lambdas -Destination "$dir/Tests/LambdaChainFixture.cs"
+	Copy-Item -LiteralPath $anyExc -Destination "$dir/Tests/AnyExceptionFixture.cs"
 	git -C $dir add -A
 	git -C $dir commit -q -m head
 
@@ -59,6 +64,8 @@ try {
 	Assert-Lines 'continuationChains' (& $raw $r.continuationChains) @()
 	Assert-Lines 'lambda-rooted chains' (& $lam $r.chains) @(7, 8)
 	Assert-Lines 'other nested chains' (& $lam $r.nestedChains) @(9, 10, 11)
+	Assert-Lines 'bare Throws.Exception' @($r.anyExceptionAssertions | Where-Object { $_.file -like '*AnyExceptionFixture.cs' } | ForEach-Object { $_.line }) @(36, 42)
+	Assert-Lines 'long identity table names' @($r.longIdentityTables | ForEach-Object { $_.line }) @(8, 20)
 	Assert-Lines 'clean tree: files not swept' @($r.uncommittedNotSwept.Count) @(0)
 
 	Add-Content -LiteralPath "$dir/Tests/LambdaChainFixture.cs" -Value '// changed'

@@ -53,8 +53,9 @@ one asked for is `ok: false`. The comparison leaves that line out. (#6581: one l
 result, and nothing in it showed which build had run.)
 
 -Table      build names in column order, e.g. 'base,head'. Writes <OutDir>/table.txt: for each provider one row per case, one column
-            per build. It leaves out the cases that gave the same value on every build and only counts them; a case that throws is
-            always listed. A name that isn't in -Libs is read from the log an earlier run left in the same -OutDir, so a new head can
+            per build. The cases that gave the same value on every build follow below it, one line each with that value: the same
+            wrong value on every build is a result too. (#6863: an insert that returned no identity on any build was only counted.)
+            A name that isn't in -Libs is read from the log an earlier run left in the same -OutDir, so a new head can
             be compared without running the old builds again. Its column is marked `earlier log`: keep the probe unchanged between
             the two runs. (#6581: seven rounds each had a table script of their own.)
 
@@ -147,15 +148,17 @@ function Write-Table([string[]]$ProviderNames, [string[]]$Columns, [object[]]$Re
 		$names = @($tested | Where-Object { $_ -isnot [string] } | ForEach-Object column)
 		if ($names.Count -eq 0) { continue }
 
+		$same = [System.Collections.Generic.List[string]]::new()
 		$rows = @(foreach ($case in $cases.Keys)
 		{
 			$values = @($names | ForEach-Object { $cases[$case].Contains($_) ? $cases[$case][$_] : '(no such case)' })
 			$isSame = @($values | Select-Object -Unique).Count -eq 1
-			if ($isSame -and $values[0] -notlike 'THROWS*') { continue }
+			if ($isSame -and $values[0] -notlike 'THROWS*') { $same.Add(("    {0,-32} {1}" -f $case, (Get-TableCell $values[0])).TrimEnd()); continue }
 			"  {0} {1,-32} {2}" -f ($isSame ? ' ' : '*'), $case, (@($values | ForEach-Object { '{0,-62}' -f (Get-TableCell $_) }) -join '').TrimEnd()
 		})
-		"  $($cases.Count) cases, $($cases.Count - $rows.Count) with the same value on every build are not listed; * = the builds differ"
+		"  $($cases.Count) cases, $($cases.Count - $rows.Count) with the same value on every build, listed last; * = the builds differ"
 		if ($rows.Count) { "    {0,-32} {1}" -f 'case', (@($names | ForEach-Object { '{0,-62}' -f $_ }) -join '').TrimEnd(); $rows }
+		if ($same.Count) { '    same on every build:'; $same }
 	}
 	[IO.File]::WriteAllLines($Path, [string[]]@($lines))
 }
