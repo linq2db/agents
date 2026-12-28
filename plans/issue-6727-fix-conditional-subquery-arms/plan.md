@@ -61,6 +61,9 @@ Two populations reach that block:
 - E-7 `Source/LinqToDB/Internal/Linq/Builder/Visitors/ExposeExpressionVisitor.cs:IsQueryChoice` — A-1
 - E-8 `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.cs:ExposeExpression`, `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.SqlBuilder.cs:ConvertExpression`, `Source/LinqToDB/Internal/Linq/CompiledTable{T}.cs:BuildQuery` — A-1, pass `isCacheKey`
 - E-9 `Source/LinqToDB/Internal/Linq/Query{T}.cs:GetQuery` — A-1
+- E-10 `Tests/Linq/Linq/ExpressionTests.cs:ConditionalSequenceOverContextMember` — A-2
+- E-11 `Tests/Linq/Update/InsertTests.cs:InsertConditionalRepeatingSubquery_ExpressionMethod` — A-2
+- E-12 `Tests/Linq/Linq/ExpressionTests.cs:ConditionalSequenceOverContextMember_QueryFilterCapturedQueries` — A-2
 
 ## P7 Impact map (M/L)
 
@@ -89,9 +92,9 @@ Two populations reach that block:
 
 ## P9 Verification gates
 
-- G-01: blocked — waits for the full provider run in CI. Final tree of A-1, Testing, net11.0, SQLite.MS, DuckDB, SqlCe, Access.LibRed.Accdb, Access.Ace.OleDb with their remote contexts: 91 passed, 0 failed, 0 skipped. TO-1 `InsertConditionalRepeatingSubquery`, TO-2 `InsertConditionalRepeatingSubquery_StaticTable`, TO-3 `InsertConditionalRepeatingSubquery_ExpressionMethod`, TO-4 `UpdateConditionalRepeatingSubquery`, TO-7 `ConditionalOverContextMemberRunsOneCommand` fail on master by command count (5 or 2 instead of 1); TO-5 `ComplexStringProjectionTest` and TO-6 `HandBuiltArrayAccessInUnvisitedConditionalBranch` pass on both. Before A-1, TO-1 … TO-3 and TO-7 also passed on Firebird.5 and YDB, and TO-4 failed on Firebird.5 until #6642. TO-8 `ConditionalSequenceOverContextMember`, TO-9 `ConditionalSequenceOverContextMember_ReusedQuery`, TO-10 `ConditionalSequenceOverContextMember_QueryFilter`, TO-11 `ConditionalOverContextMember_CompiledQuery`, TO-12 `ConditionalSequenceOverContextMember_OtherReads`, TO-13 `ConditionalOverCapturedValue_ReusedQuery`, TO-14 `ConditionalOverContextMember_QueryFilter`, TO-15 `ConditionalSequenceOverExpressionMethod`, TO-16 `ConditionalSequenceOverContextMember_QueryFilterCapturedQueries`; the mutations of TO-9, TO-10 and TO-15 change the result as predicted. `test-diff-sweep.ps1` at `443be3d98`: chains 0, narrowedSets 12 (narrowedWithoutReason 0), throwsGates 1 (YDB on TO-4, measured), every other category 0, listed in the `conventions:` line of A-1
+- G-01: blocked — waits for the full provider run in CI. The run on `443be3d98` was red on five cases of three new tests (A-2) and green elsewhere. Working tree of A-2 on `cbd858cef`, Testing, net11.0: YDB 6 passed, the four SQLite configurations 81 passed, 0 failed; the Informix gate is not run yet. Final tree of A-1, Testing, net11.0, SQLite.MS, DuckDB, SqlCe, Access.LibRed.Accdb, Access.Ace.OleDb with their remote contexts: 91 passed, 0 failed, 0 skipped. TO-1 `InsertConditionalRepeatingSubquery`, TO-2 `InsertConditionalRepeatingSubquery_StaticTable`, TO-3 `InsertConditionalRepeatingSubquery_ExpressionMethod`, TO-4 `UpdateConditionalRepeatingSubquery`, TO-7 `ConditionalOverContextMemberRunsOneCommand` fail on master by command count (5 or 2 instead of 1); TO-5 `ComplexStringProjectionTest` and TO-6 `HandBuiltArrayAccessInUnvisitedConditionalBranch` pass on both. Before A-1, TO-1 … TO-3 and TO-7 also passed on Firebird.5 and YDB, and TO-4 failed on Firebird.5 until #6642. TO-8 `ConditionalSequenceOverContextMember`, TO-9 `ConditionalSequenceOverContextMember_ReusedQuery`, TO-10 `ConditionalSequenceOverContextMember_QueryFilter`, TO-11 `ConditionalOverContextMember_CompiledQuery`, TO-12 `ConditionalSequenceOverContextMember_OtherReads`, TO-13 `ConditionalOverCapturedValue_ReusedQuery`, TO-14 `ConditionalOverContextMember_QueryFilter`, TO-15 `ConditionalSequenceOverExpressionMethod`, TO-16 `ConditionalSequenceOverContextMember_QueryFilterCapturedQueries`; the mutations of TO-9, TO-10 and TO-15 change the result as predicted. `test-diff-sweep.ps1` at `443be3d98`: chains 0, narrowedSets 12 (narrowedWithoutReason 0), throwsGates 1 (YDB on TO-4, measured), every other category 0, listed in the `conventions:` line of A-1
 - G-02: blocked — baselines need CI on the PR
-- G-05: pass — final tree of A-1: `dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f netstandard2.0` and `Tests/Linq/Tests.csproj -c Release -f net10.0`, 0 warnings, 0 errors
+- G-05: pass — working tree of A-2 on `cbd858cef`: `Tests/Linq/Tests.csproj -c Release -f net10.0`, exit 0. Final tree of A-1: `dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f netstandard2.0` and `Tests/Linq/Tests.csproj -c Release -f net10.0`, 0 warnings, 0 errors
 - G-09: pass — `code-reviewer` read the first diff (2026-12-23, `725ef4d5d`: 3 MAJ of one cause, #6421, plus YDB on TO-4, 5 MIN, 4 NIT) and the diff of A-1 (2026-12-27: `IEnumerable<T>` arms and filters over captured queries were refused, fixed); critic round 5 read the change after that. `style-sweep.ps1` 0
 - PR: [#6743](https://github.com/linq2db/linq2db/pull/6743), draft, merges after [#6863](https://github.com/linq2db/linq2db/pull/6863)
 
@@ -99,7 +102,7 @@ Two populations reach that block:
 
 - The `HandBuiltArrayAccessInUnvisitedConditionalBranch` name stays although the branch is now visited: #6138's closing comment cites it.
 - An arm that worked since 6.4.0 only because the client evaluated it now goes to the database, as it does outside a conditional and did before 6.4.0: a table of another data context (read from this one), a query followed by client-only code (refused), a sub-query as an inserted value on a provider that refuses it (server error). Read, not probed. Stated in the PR.
-- DB2, Informix and Firebird typing of `sub + "!"` (TO-3) is not probed locally; CI measures it.
+- DB2, Informix and Firebird typing of `sub + "!"` (TO-3): CI on `443be3d98` passes on DB2 and Firebird; Informix stores it padded (#6645, A-2).
 
 ## P11 Amendments (M/L)
 
@@ -158,6 +161,22 @@ Merge commit `b9cba33d4` (master 2a1a7481b): no conflict, no file that P7 names 
 - An `[ExpressionMethod]` whose expression only reads the context (`c => c.Flag`) is answered by its C# body, not by its expression. Both give the same answer unless the body is a stub, which then throws.
 - Nested members, negation and a static helper as the test are measured by `probe6.cs`, not by a test of their own.
 
+### A-2 (2026-12-28) — three provider failures of the new tests, no product change
+
+class: a provider that fails a test of this branch. Enumerated from the whole `test-all` of `443be3d98` (GitHub 52124817513, Azure 27942): three red legs, five failing cases (`YDB` and `YDB.LinqService`, `Informix.DB2`, `SQLite.Classic` and `SQLite.Classic.MPU`), nothing else.
+
+Merge commit `cbd858cef` (master 13143020e): no conflict.
+
+- E-10 `Tests/Linq/Linq/ExpressionTests.cs:ConditionalSequenceOverContextMember` — `Count(q => q.ID < 2)` becomes `Count(q => q.ID == 1)`. YDB 26.2.1.14 returns the row with key 2 for `Id = 2 AND Id < 2` on a primary key column and none for the same filter on another column (measured with the ADO.NET client alone, without linq2db). The SQL is right, and the counts the test expects are the same for both forms. The new test's statement returns the right row on the same server for both flag values.
+- E-11 `Tests/Linq/Update/InsertTests.cs:InsertConditionalRepeatingSubquery_ExpressionMethod` — `[ActiveIssue(6645)]` for Informix, which stores the concatenation padded. Measured without linq2db: `V || '!'` over `NVARCHAR(255)` is stored with length 255, with and without `Nvl` and `CASE`; over `NVARCHAR(50)` and `VARCHAR(255)` it is not padded. So neither the CASE this branch produces nor the `Nvl` is the cause. The gate stops at the first source row, so the NULL row and the third row are not asserted on Informix until #6645 is fixed.
+- E-12 `Tests/Linq/Linq/ExpressionTests.cs:ConditionalSequenceOverContextMember_QueryFilterCapturedQueries` — runs on `SQLite.MS` alone: the query is chosen before any SQL is built.
+
+  re-derives: P6 (E-10 … E-12), P7 (none), P8 (TO-3: Informix is gated; TO-8: the count predicate; TO-16: one SQLite configuration), P9 (G-01), P10 (the TO-3 typing line)
+
+  P7: none - searched `git diff` of the working tree: three test edits, no file under `Source/`
+
+  conventions: testing.md → *A narrowed provider set is a claim*, *Gating an assertion failure*, *A new test in an existing fixture copies its sibling's capability idioms*; swept `origin/master` against the working tree with `test-diff-sweep.ps1 -IncludeWorkingTree`: chains 0, nestedChains 0, narrowedSets 12 (narrowedWithoutReason 0), issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 1 (YDB on TO-4, measured), continuationChains 0, oneLineQueries 0, dbLessFixtures 0, anyExceptionAssertions 0, longIdentityTables 0.
+
 ## P12 Critic verdict (M/L)
 
 **Current verdict: holds**
@@ -198,3 +217,11 @@ Merge commit `b9cba33d4` (master 2a1a7481b): no conflict, no file that P7 names 
 **Round 5 (2026-12-27, delta: sequence arms and filters over captured queries, committed as `443be3d98`, `fable`) — holds**
 
 - No objection. Taken after the diff read, which had found that `IEnumerable<T>` arms and filters over captured queries were refused although master answers them. Changed before the round: `IsQueryChoice`, D-2, U-5, TO-8, TO-16.
+
+**Round 6 (2026-12-28, delta A-2 on `cbd858cef`, uncommitted, `fable`) — weak**
+
+- The number of failing cases was wrong. Changed: five.
+- The reason given for E-12 did not match its siblings. Changed: A-2.
+- The new YDB statement was not measured. Measured on the server: right for both flag values.
+- The Informix gate leaves two source rows unasserted. Changed: stated in E-11.
+- Sound: no edit weakens a red→green claim, and the gate matches only the padded value.
