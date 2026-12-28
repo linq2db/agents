@@ -19,3 +19,21 @@ One finding, one class (GAP-03): a mechanism, not a distribution. The check deci
 - GAP-03 × 1 → `plan-critic.md`, the operand vector: widen "a design that wraps one operand" to "wraps or classifies"; name a `SqlSearchCondition` below a conditional, a cast or a selected column, and a `SqlRowExpression` in every operand slot of every predicate kind.
 - GAP-05 × 1 (secondary) → `work-plan.ps1 -Action validate`: warn when a `P12` response to a `weak` round names a `TO-n` that no later round names and no `not re-attacked` line lists.
 - `rules/engine-edits.md`: one line saying that `SqlSearchCondition.CanBeNullable` is always false for callers and that a row is NULL only when all its values are.
+
+## Round 2 — review by igor-tkachev on bd90086c384cc621961433759caee50d5e19d79c
+
+## Attribution
+
+- **MAJ001** (an AND pair in a plain filter lost master's `1 = 0`) — GAP-01 — no success criterion says that the SQL may not get longer than master's where the rows are the same; `D-2` named the better variant and rejected it because it "needs new state in the visitor for a query that can't return a row anyway"; `P10` then listed the worse SQL as adjudicated, so no critic round attacked it again — — — preventable: yes
+  - The rows were right, and every probe and gate compared rows. The SQL was compared with master only for `LikeClr`.
+- **SUG001** (a selected `V == 3 || V != 3` changed from true to false for a NULL `V`) — GAP-05 — U-9 measured the negated AND pair on the client only; no `TO-n` read the value of a selected pair, and neither `P10` nor the PR description named the change — — — preventable: yes
+- **MIN001** (`Sql.ToNullable(pair) == null` reaches the loop of #6884) — not a gap of this plan: the loop is on master, the pair only stopped hiding it.
+
+## Aggregate
+
+Two findings, two classes. Both are about what a reader sees apart from the returned ids: the SQL text and a selected value.
+
+## Recommended durable fixes
+
+- GAP-01 × 1 → `work-plan/SKILL.md`, success criteria: a fix that stops an optimization names the queries that keep master's SQL. A rejected alternative that is correct and renders master's SQL needs a reason other than extra state in the code.
+- GAP-05 × 1 → `plan-critic.md`: for a change to a condition, ask for one test that selects it, beside those that filter by it.
