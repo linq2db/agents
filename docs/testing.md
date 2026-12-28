@@ -192,6 +192,8 @@ A test verdict must come from something you actually observed — parsed pass/fa
 
 **A provider the test's data-source attribute leaves out runs nothing — and a per-provider sweep reports that leg as `failed: 0`.** `--provider X` does not add `X` to a test declared `[IncludeDataSources(TestProvName.AllSQLite)]` (or one whose `[DataSources(...)]` excludes it): the leg resolves zero cases and exits green, exactly like a pass. A probe written against one provider and then widened to a cross-provider comparison by adding names to `-Provider` is the usual shape. Before citing any leg of a `worktree-test.ps1 -PerProvider` comparison, check that leg's `total` against the cases you expect it to run, or pass `-ExpectTests` (checked per leg). (#6169: "PostgreSQL 18 passes" came from a probe still pinned to `AllSQLite`; the claim went into the issue body and needed a public correction once PostgreSQL was actually run — it failed like SQLite.)
 
+**Run a new `[IncludeDataSources(TestProvName.AllSQLite)]` test on every SQLite configuration, in one process, before the push:** `-Provider SQLite.MS,SQLite.Classic,SQLite.Classic.MPU,SQLite.Classic.MPM`. A run on `SQLite.MS` alone executes one case and can't show a case that fails because another configuration ran first, which CI does show. None of them needs a server. (#6743: a test green on `SQLite.MS` was red on two other configurations in CI; the 81 cases of the four took under a minute after the build.)
+
 **Keep `worktree-test.ps1`'s result with `-OutFile <json>`, not by redirecting its stdout.** A `*>` redirect mixes the script's stderr (a failed launch, `dotnet` noise) into the JSON, and in a background chain it can leave the file empty, so `ConvertFrom-Json` fails or reads nothing while the run itself passed; the per-run logs then have to be grepped by hand. `-OutFile` writes the JSON on its own and prints one compact summary line. (#6277: one empty `*>` result file and two unparseable ones in a session.)
 
 **A pass in a suite run is not evidence until the test is run alone.** Tests share process state (linq2db
@@ -1028,6 +1030,10 @@ Two details the obvious fix gets wrong:
 ### YDB accepts only `=` conjunctions in JOIN ON
 
 A correlated outer join whose condition is anything but `a = b AND …` (a range `x >= p AND x <= p`, an `OR`, a function) stays in ON when it references both join inputs. YDB rejects it with `JOIN ON expression must be a conjunction of equality predicates`, on CI's `Lin u_YdbSybase` leg, direct and `LinqService`. Put the `=` variants of a test first and gate the test with `[ThrowsForProvider("Ydb.Sdk.Ado.YdbException", TestProvName.AllYdb, ErrorMessage = "JOIN ON expression must be a conjunction of equality predicates")]`, so the `=` variants still run on YDB. (#6342 MAJ001: 5 tests whose range variant was added in a review-response commit.)
+
+### YDB returns a row for a contradictory range on a key column
+
+`Id = 2 AND Id < 2` on a primary key column returns the row with key 2; `Id = 2 AND Id > 2` and `Id > 2 AND Id < 2` return a row too. The same filter on a column outside the key is right, and so is `Id = 2 AND Id = 1` (YDB 26.2.1.14, measured with the ADO.NET client alone). So a test that gets "no rows" from such a filter fails on YDB while its SQL is correct. Write the contradiction with `==` instead of gating YDB. (#6743: `(flag ? first : second).Count(q => q.ID < 2)` counted 1 instead of 0.)
 
 ### Access has no 64-bit integer column
 
