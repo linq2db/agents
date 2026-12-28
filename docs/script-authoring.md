@@ -132,6 +132,10 @@ A script that filters its steps with `$steps | Where-Object { $args -contains $_
 
 The same name used **as a function parameter** (`function Build([string]$name, [string[]]$args)`) collides with the automatic variable; call it `$buildArgs`.
 
+## A `Sort-Object` key block gets the item as `$_`, not as a parameter
+
+`Sort-Object @{ Expression = { param($file) $file.Length } }` leaves `$file` empty: every item gets the same key, the input order stays, and no error appears. When that order happens to be right, the code looks correct until the input changes. `Build/CI/report-trx.ps1` replayed test retries in directory-listing order this way, so a test that passed on retry turned its CI leg red. Read `$_` in the block, and test the sort with input in the wrong order. (linq2db#6881)
+
 ## An inline block that publishes stops at the first error
 
 An inline PowerShell block that ends in a publish or a state change (`gh api -X PATCH`, a queue or status script) starts with `$ErrorActionPreference = 'Stop'`, and its helper functions have Verb-Noun names. A helper named `R` ran the built-in alias `r` (`Invoke-History`) instead. That error did not end the block, so it published a PR body without the two replacements and then recorded the step as done. The read-back check passed too: it compared the stored body with the same unedited text. (2026-12-07.)

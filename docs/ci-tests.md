@@ -178,6 +178,13 @@ On test-all, the Azure Windows SQL Server ≤2016 legs run the Linq tests on NET
 
 **Never re-run a `build` run of an older head.** Before `gh run rerun` on a PR's `build` run, read the PR's head and compare it with the run's `headSha`. If they differ, don't re-run: `build.yml` has one concurrency group per PR with `cancel-in-progress`, so the old head's run cancels the new head's. If it already happened, `gh run rerun <new head's run>` restores it. (#6581, 2026-12-27)
 
+**A client timeout in the log: tell a hang from thread pool starvation before naming a cause.** Read the `running... <n> completed | active: …` lines during the wait, and the duration of the failed test.
+
+- **Hang:** the failed test is the only active one, `<n>` doesn't change, and the test ends right at the timeout (`1m 40s 027ms` for 100 s). The pool was free to fire the timer, so moving other tests off the pool changes nothing.
+- **Starvation:** tests of other provider lanes are active, usually one that blocks many pool threads, and the timeouts hit a different test each time ([`testing.md`](testing.md) has the test-side rule).
+
+(#6856 against #6327: both are remote calls that time out. The five SQL Server hits of #6856 all had the first pattern, so #6709, the fix for #6327, didn't make #6872 redundant.)
+
 **The annotations can leave out the failure that caused the rest.** They list about 10 failing tests, not the first 10 by time. When they look like missing seed data (no `Person` or `AllTypes` rows), fetch the log and read its first `failed` line, usually `CreateDatabase`, before judging any listed test. (#6708: 10 of 70 SqlCE failures were annotated and `CreateDatabase` was not among them. SQL CE had rejected its CRT binary as unsigned while loading, so no seed data was written.)
 
 **"The CRT binary present in application/bin folder is not signed" on `CreateDatabase("SqlCe")` is environmental.** It started with runner image `windows-2025-vs2026` 20261213.340.1 (December OS update), hit 4 runs on 3 PRs from 2026-12-18 to 12-20, all in the net11.0 suite, and a rerun of the failed legs passes. SQL CE runs `ValidateCRT` (WinVerifyTrust on `msvcr90.dll`) only when that file sits next to its natives or in their `Microsoft.VC90.CRT\` folder. The MSI's `Private\amd64\` has one (net10/net11 loaded from there), while the install root the GAC path uses (net462) has none. The failed `CreateDatabase` leaves the rest of the leg without seed data, so its other failures validate nothing: re-run the failed legs (`gh run rerun <run> --failed`) rather than calling the run green. #6726 removes the check by deploying the natives without the private CRT.
@@ -273,6 +280,8 @@ then `gh run view <id> --repo linq2db/linq2db --json jobs` for the per-leg verdi
 The release PR's matrix is in `tests-release.yml` instead, one run per push to that PR, titled like the PR. [`gh-leg-history.ps1`](../scripts/gh-leg-history.ps1) lists a leg across both workflows.
 
 Every PR comment — Azure Pipelines' own status reply included — starts a `tests (comment)` run titled `tests #<n>` (#6485); non-`/azp` ones end `skipped`. To find the run a trigger started, take the first `tests #<n>` run created at or after the comment's `created_at`, not the newest.
+
+**A `tests (comment)` run that waited in the queue tests the PR head at the time its jobs start, not the head at the trigger.** Before starting `test-all` after a push, list the `tests #<n>` runs, queued and finished, and check which commit the latest one tested. (#6033: a run triggered for the old head had tested the new one, and a duplicate `test-all` was started.)
 
 **A run lost to a GitHub Actions outage stays `queued` with zero jobs, and the push may have no `build` run at all.** Check `actions/runs/<id>/jobs` (empty hours after creation) and `actions/runs?head_sha=<head>` (empty). Don't wait for it: sync if behind and trigger again. (#6282: run 47900332525 was still queued with no jobs five hours later; another run 12 minutes before it ended in `startup_failure`.)
 

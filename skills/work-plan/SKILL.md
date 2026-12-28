@@ -15,7 +15,7 @@ Block semantics, tiers, and the location rule are canonical in [`work-plan.md`](
 
 - **Schema, tiers, lifecycle, consumers**: `.claude/docs/work-plan.md`
 - **Fillable template**: `.claude/docs/work-plan-template.md`
-- **Gate ids** (`G-01`…`G-08`): `.claude/docs/definition-of-done.md` — the plan records results, it does not define gates
+- **Gate ids** (`G-01`…`G-10`): `.claude/docs/definition-of-done.md` — the plan records results, it does not define gates
 - **Critic agent contract**: `.claude/agents/plan-critic.md`
 - **Gap-attributor contract** (the review-side feedback loop): `.claude/agents/review-gap-attributor.md`
 - **Script**: `.claude/scripts/work-plan.ps1` — `-Action init | validate | gates | reconcile | gap-report`

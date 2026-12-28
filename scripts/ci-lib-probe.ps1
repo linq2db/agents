@@ -32,6 +32,9 @@ Usage (via the PowerShell tool, from the linq2db checkout):
             In a CompiledQuery, write `db.GetTable<T>().TableName(_name)` inside the lambda, with the name in a static
             field. A helper method that returns the table fails there on every build with "The LINQ expression could not
             be converted to SQL", which reads like a library error.
+            Firebird: `DROP TABLE` in the `finally` can fail with "object in use". Close the connection, call
+            `FbConnection.ClearAllPools()` and drop on a new connection. Drop only the tables that end with this run's
+            `id`: a cleanup by name prefix also drops the tables of a parallel run. (#6033)
 -Providers  configuration names as in DataProviders.json. SqlCe, SQLite.MS, DuckDB, Access.LibRed.Accdb and
             Access.Ace.Odbc run on a new empty file that is deleted afterwards. The others use the connection string of
             that name from UserDataProviders.json, then DataProviders.json: start and reserve those servers first.
@@ -49,10 +52,18 @@ Every log starts with `# linq2db <version>, <provider class>`, the build that re
 one asked for is `ok: false`. The comparison leaves that line out. (#6581: one log of the PR build was a copy of the master
 result, and nothing in it showed which build had run.)
 
-Output is a single JSON document: { ok, libs[], runs[], differences[] }. A run is { lib, provider, ok, timedOut, version,
+-Table      build names in column order, e.g. 'base,head'. Writes <OutDir>/table.txt: for each provider one row per case, one column
+            per build. The cases that gave the same value on every build follow below it, one line each with that value: the same
+            wrong value on every build is a result too. (#6863: an insert that returned no identity on any build was only counted.)
+            A name that isn't in -Libs is read from the log an earlier run left in the same -OutDir, so a new head can
+            be compared without running the old builds again. Its column is marked `earlier log`: keep the probe unchanged between
+            the two runs. (#6581: seven rounds each had a table script of their own.)
+
+Output is a single JSON document: { ok, libs[], runs[], differences[], table }. A run is { lib, provider, ok, timedOut, version,
 log }, and `log` has the whole output. `ok: false` means that the run did not finish or ran another build, so it is "not
 tested", never "same".
-A difference is { provider, lib, onlyInFirst[], onlyHere[] }. Exit codes: 0 = every run finished, 2 = some did not.
+A difference is { provider, lib, onlyInFirst[], onlyHere[] }. The number of an expression in an error text, `(#-412531623)`, is
+new in every process: the comparison and the table read it as `(#)`. `table` is the path of the table, or null. Exit codes: 0 = every run finished, 2 = some did not.
 #>
 
 [CmdletBinding(DefaultParameterSetName = 'Parent')]
@@ -63,6 +74,7 @@ param(
 	[Parameter(Mandatory)][string]$OutDir,
 	[string]$Config,
 	[string]$Package,
+	[Parameter(ParameterSetName = 'Parent')][string]$Table,
 	[Parameter(ParameterSetName = 'Parent')][int]$Throttle       = 4,
 	[Parameter(ParameterSetName = 'Parent')][int]$TimeoutSeconds = 120,
 
@@ -94,6 +106,61 @@ function Get-ConnectionEntry([string]$Name)
 			if ($connections -and $connections[$Name] -and $connections[$Name]['ConnectionString']) { return $connections[$Name] }
 		}
 	}
+}
+
+# The lines of a log that two builds can be compared by.
+function Get-ComparableLines([string]$Log)
+{
+	@(Get-Content $Log | Where-Object { $_ -notlike '# linq2db *' } | ForEach-Object { $_ -replace '\(#-?\d+\)', '(#)' })
+}
+
+# The start of a value. For a translation error, its details, because every one starts with the same sentence.
+function Get-TableCell([string]$Value)
+{
+	if ($Value -match "^(THROWS \w+): .*Additional details: '(.+)") { $Value = "$($Matches[1]): $($Matches[2])" }
+	$Value.Length -le 60 ? $Value : $Value.Substring(0, 59) + '…'
+}
+
+function Write-Table([string[]]$ProviderNames, [string[]]$Columns, [object[]]$Results, [string]$Path)
+{
+	$lines = foreach ($p in $ProviderNames)
+	{
+		"##### $p"
+		$cases  = [ordered]@{}
+		$tested = @(foreach ($column in $Columns)
+		{
+			$log    = "$(Split-Path $Path)/$p-$column.log"
+			$run    = $Results | Where-Object { $_.provider -eq $p -and $_.lib -eq $column }
+			$text   = (Test-Path $log) ? (Get-Content -Raw $log) : ''
+			$header = [regex]::Match($text, '(?m)^# linq2db (\S+), ').Groups[1].Value
+			$isDone = $header -and ($run ? $run.ok : $text -notmatch '(?m)^(TIMED OUT|RUN FAILED|WRONG BUILD)')
+			"  $column = " + ($text ? "$($header)$($run ? '' : ', earlier log')$($isDone ? '' : ', NOT TESTED - the run did not finish')" : 'NOT TESTED - no log')
+			if (-not $isDone) { continue }
+			foreach ($line in Get-ComparableLines $log)
+			{
+				if ($line -notmatch '^(.+?) = (?!= )(.*)$') { continue }
+				if (-not $cases.Contains($Matches[1])) { $cases[$Matches[1]] = @{} }
+				$cases[$Matches[1]][$column] = $Matches[2]
+			}
+			[pscustomobject]@{ column = $column }
+		})
+		$tested | Where-Object { $_ -is [string] }
+		$names = @($tested | Where-Object { $_ -isnot [string] } | ForEach-Object column)
+		if ($names.Count -eq 0) { continue }
+
+		$same = [System.Collections.Generic.List[string]]::new()
+		$rows = @(foreach ($case in $cases.Keys)
+		{
+			$values = @($names | ForEach-Object { $cases[$case].Contains($_) ? $cases[$case][$_] : '(no such case)' })
+			$isSame = @($values | Select-Object -Unique).Count -eq 1
+			if ($isSame -and $values[0] -notlike 'THROWS*') { $same.Add(("    {0,-32} {1}" -f $case, (Get-TableCell $values[0])).TrimEnd()); continue }
+			"  {0} {1,-32} {2}" -f ($isSame ? ' ' : '*'), $case, (@($values | ForEach-Object { '{0,-62}' -f (Get-TableCell $_) }) -join '').TrimEnd()
+		})
+		"  $($cases.Count) cases, $($cases.Count - $rows.Count) with the same value on every build, listed last; * = the builds differ"
+		if ($rows.Count) { "    {0,-32} {1}" -f 'case', (@($names | ForEach-Object { '{0,-62}' -f $_ }) -join '').TrimEnd(); $rows }
+		if ($same.Count) { '    same on every build:'; $same }
+	}
+	[IO.File]::WriteAllLines($Path, [string[]]@($lines))
 }
 
 if ($PSCmdlet.ParameterSetName -eq 'Parent')
@@ -158,7 +225,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 		foreach ($other in $results | Where-Object { $_.provider -eq $p -and $_.lib -ne $libList[0].name })
 		{
 			if (-not $first.ok -or -not $other.ok) { continue }
-			$diff = @(Compare-Object @(Get-Content $first.log | Where-Object { $_ -notlike '# linq2db *' }) @(Get-Content $other.log | Where-Object { $_ -notlike '# linq2db *' }) -CaseSensitive)
+			$diff = @(Compare-Object (Get-ComparableLines $first.log) (Get-ComparableLines $other.log) -CaseSensitive)
 			if ($diff.Count -eq 0) { continue }
 			[pscustomobject]@{
 				provider    = $p
@@ -169,12 +236,20 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 		}
 	})
 
+	$tableFile = $null
+	if ($Table)
+	{
+		$tableFile = "$outFull/table.txt"
+		Write-Table -ProviderNames $providerList -Columns (Split-List $Table) -Results $results -Path $tableFile
+	}
+
 	$ok = -not ($results | Where-Object { -not $_.ok })
 	Write-JsonOutput ([pscustomobject]@{
 		ok          = $ok
 		libs        = @($libList | Select-Object name, productVersion)
 		runs        = @($results | Sort-Object provider, lib)
 		differences = $differences
+		table       = $tableFile
 	})
 	exit ($ok ? 0 : 2)
 }

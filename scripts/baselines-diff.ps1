@@ -55,16 +55,24 @@ Input — two forms (preferred first)
       -CompareTo <path>         — a second -OutFile JSON; prints archetype hits gained
                                   and lost from it to -From (gate for an archetype edit)
 
-    Own-set compare mode (with -Pr; no diff bodies, no gh):
+    Own-set compare mode (with -Pr; no gh):
       -CompareTips <old>,<new>  — has the PR's own baselines set changed between two tips of
                                   its branch? Per tip: merge-base with -BaseRef, then path and
                                   new blob from `git diff --raw --no-renames <merge-base> <tip>`.
                                   A moved tip often only rebased onto baselines master, and a
                                   tip-to-tip diff then shows other PRs' files (#6438). Prints
                                   { status = "compared", old/new = { tip, mergeBase, files },
-                                  differenceCount, differences[] = { path, old, new } }; a
-                                  blob of all zeros means the file is absent on that side.
+                                  differenceCount, differences[] = { path, old, new },
+                                  changePatterns[], withoutDiff[] }; a blob of all zeros
+                                  means the PR doesn't change the file on that side.
                                   Empty differences: nothing new to read.
+                                  `changePatterns` groups the differing files by test and
+                                  normalised old-to-new SQL change, as below, plus
+                                  `fileCount`. `withoutDiff` names files that are the same
+                                  at both tips although the PR's set differs (master took
+                                  the change over). With -OutFile, read every change with
+                                  -From <path> -Select digest -WithDiff -MaxDiffLines 0
+                                  instead of diffing the blob pairs (#6749: 108 files).
 
     Pass a Windows path through -BaselinesPath, never through the stdin JSON: its
     backslashes are JSON escapes, and the call dies with "Bad JSON escape sequence".
@@ -241,6 +249,23 @@ if ($From) {
             if ($g.Count -gt 2) { "$($g.Name).* ($($g.Count))" } else { $g.Group }
         }
         return (@($parts) -join ', ')
+    }
+
+    if ($doc.status -eq 'compared') {
+        if ($CompareTo -or $Select -in 'regressionCandidates', 'sizeOutliers') { Exit-WithError 'a -CompareTips result has only: digest | archetype:<name> | testBase:<regex>' }
+        if ($null -eq $doc.PSObject.Properties['changePatterns']) { Exit-WithError 'this -CompareTips result predates changePatterns, rerun it' }
+        if ($Select -eq 'digest') {
+            "# $($doc.branch): $($doc.old.tip) ($($doc.old.files) files) -> $($doc.new.tip) ($($doc.new.files) files)"
+            "# differences=$($doc.differenceCount) patterns=$(@($doc.changePatterns).Count) withoutDiff=$(@($doc.withoutDiff).Count)"
+            foreach ($path in @($doc.withoutDiff)) { "#   no diff between the tips: $path" }
+            '## testBase | fileCount | providerCount | sampleStatus | [archetypes] | patternHash | netDelta'
+            foreach ($p in @($doc.changePatterns)) {
+                "$($p.testBase) | $($p.fileCount) | $($p.providerCount) | $($p.sampleStatus) | [$(@($p.regressionArchetypes) -join ',')] | $($p.patternHash) | $($p.sizeMetrics.netDelta)"
+                "    $(Format-Providers $p 0)"
+                Format-SampleDiff $p
+            }
+            return
+        }
     }
 
     # The whole branch on one screen: header, then every pattern grouped by status, deletions and modifications first.
@@ -679,6 +704,61 @@ if ($CompareTips) {
         $n = $sides[1].set[$p] ?? $absent
         if ($o -ne $n) { [pscustomobject]@{ path = $p; old = $o; new = $n } }
     })
+
+    # The bodies come tip to tip, limited to the differing paths. Chunked, because a Windows command line ends at 32K.
+    $bodies = @{}
+    $chunk = [System.Collections.Generic.List[string]]::new()
+    $chunkLength = 0
+    for ($i = 0; $i -le $differences.Count; $i++) {
+        $path = if ($i -lt $differences.Count) { $differences[$i].path } else { $null }
+        if ($chunk.Count -gt 0 -and ($null -eq $path -or $chunkLength + $path.Length -gt 24000)) {
+            $d = Invoke-Git (@('--literal-pathspecs','-C',$clonePath,'-c','core.quotePath=false','diff','--text','--no-renames',$sides[0].tip,$sides[1].tip,'--') + $chunk)
+            if (-not $d.ok) { Exit-WithError "git diff $($sides[0].tip) $($sides[1].tip): $($d.error)" }
+            $part = Split-DiffByFile -DiffText $d.stdout
+            foreach ($k in $part.Keys) { $bodies[$k] = $part[$k] }
+            $chunk.Clear()
+            $chunkLength = 0
+        }
+        if ($null -ne $path) { $chunk.Add($path); $chunkLength += $path.Length + 3 }
+    }
+
+    $patternMap = @{}
+    $withoutDiff = [System.Collections.Generic.List[string]]::new()
+    foreach ($x in $differences) {
+        $body = $bodies[$x.path]
+        if (-not $body) { $withoutDiff.Add($x.path); continue }
+        $parsed = ConvertFrom-SqlPath $x.path
+        $testBase = if ($parsed) { $parsed.testBase } else { $x.path }
+        $provider = if ($parsed) { $parsed.provider } else { ($x.path -split '/')[0] }
+        $hash = Get-ShortHash -Text (Get-DiffFingerprint -Body $body)
+        $key = "${testBase}::${hash}"
+        if (-not $patternMap.ContainsKey($key)) {
+            $diffSides = Split-DiffSides -Diff $body
+            $sample = Get-TruncatedDiff -body $body -limit $maxDiffBytes
+            $patternMap[$key] = [pscustomobject]@{
+                testBase             = $testBase
+                patternHash          = $hash
+                fileCount            = 0
+                providerCount        = 0
+                providers            = [System.Collections.Generic.SortedSet[string]]::new([System.StringComparer]::Ordinal)
+                sampleProvider       = $provider
+                samplePath           = $x.path
+                sampleStatus         = if ($body -match '(?m)^new file mode ') { 'A' } elseif ($body -match '(?m)^deleted file mode ') { 'D' } else { 'M' }
+                sampleDiff           = $sample.body
+                sampleDiffTruncated  = $sample.truncated
+                sizeMetrics          = Get-PatternSizeMetrics -Sides $diffSides
+                regressionArchetypes = @(Get-RegressionArchetypes -Sides $diffSides | ForEach-Object { $_.name })
+            }
+        }
+        $patternMap[$key].fileCount++
+        [void]$patternMap[$key].providers.Add($provider)
+    }
+    foreach ($v in $patternMap.Values) {
+        $v.providerCount = $v.providers.Count
+        $v.providers = @($v.providers)
+    }
+    $patterns = @($patternMap.Values | Sort-Object -Property @{ Expression = 'providerCount'; Descending = $true }, testBase, patternHash)
+
     Write-JsonOutput ([pscustomobject]@{
         status          = 'compared'
         pr              = $pr
@@ -688,7 +768,9 @@ if ($CompareTips) {
         new             = [pscustomobject]@{ tip = $sides[1].tip; mergeBase = $sides[1].mergeBase; files = $sides[1].set.Count }
         differenceCount = $differences.Count
         differences     = $differences
-    }) -OutFile $outFile -Summary ([ordered]@{ status = 'compared'; differenceCount = $differences.Count })
+        changePatterns  = $patterns
+        withoutDiff     = @($withoutDiff)
+    }) -OutFile $outFile -Summary ([ordered]@{ status = 'compared'; differenceCount = $differences.Count; patternCount = $patterns.Count; withoutDiff = $withoutDiff.Count })
     return
 }
 

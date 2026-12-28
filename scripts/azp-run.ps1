@@ -94,7 +94,9 @@ first `gh` failure, leaving the already-posted triggers in place (a partially
 triggered run is visible in the URLs printed before the error), or when
 verification times out. Exit 2, with nothing posted, when the PR conflicts with its base;
 exit 3, with nothing posted, when the PR head is behind master; exit 4 when Azure
-refused the pipeline's YAML (the reason is on stderr).
+refused the pipeline's YAML (the reason is on stderr); exit 5 when only the GitHub half
+started: Azure refused the comment, but `tests (comment)` took it. (#6881: reported as
+"no run started, re-run", which would have started a second Oracle run.)
 
 `-BranchMatrix` (with `test-all`) also dispatches `tests.yml` on the PR's own branch with
 `surface=[all]`, before posting. The `tests (comment)` run uses master's copy of the
@@ -195,6 +197,7 @@ if ($BranchMatrix -and $Pipeline -contains 'test-all') {
 }
 
 $notStarted = @()
+$githubOnly  = @()
 $invalid     = @()
 $claimedRuns = @{}
 # The `run-name` in tests-comment.yml; keep the two in step. Another PR's comment run started in the same seconds is
@@ -339,6 +342,13 @@ foreach ($name in $Pipeline) {
             Write-Output "azp-run: '$name' started (azure-pipelines confirmed); no build id or PR check yet - do not re-run."
             Stop-CommentRun $name $postedAt $null
         }
+        elseif ($dispatch = Get-DispatchRun $postedAt) {
+            $githubOnly += $name
+            $claimedRuns[[string]$dispatch.databaseId] = $true
+            Write-Output "azp-run: '$name' GitHub run $($dispatch.databaseId) ($($dispatch.status))."
+            [Console]::Error.WriteLine("azp-run: '$name' did not start on Azure - see the azure-pipelines bot's reply on the PR. The GitHub run above did start. Trigger again only if the Azure legs are needed: that starts a second GitHub run, and only test-all cancels the first.")
+            Stop-CommentRun $name $postedAt $dispatch
+        }
         else {
             $notStarted += $name
             [Console]::Error.WriteLine("azp-run: '$name' did not register a check within $VerifyTimeoutSeconds s and neither Azure nor the bot reports a run - the comment posted but no run started. Re-run this trigger.")
@@ -348,4 +358,5 @@ foreach ($name in $Pipeline) {
 
 if ($invalid.Count -gt 0)    { exit 4 }
 if ($notStarted.Count -gt 0) { exit 1 }
+if ($githubOnly.Count -gt 0) { exit 5 }
 exit 0

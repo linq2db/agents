@@ -4,7 +4,7 @@ Tests use **NUnit3** with **Shouldly** assertions (not NUnit Assert), running on
 
 **"Not NUnit Assert" covers *value* assertions only.** Use Shouldly (`.ShouldBe`, `.ShouldBeGreaterThan`, …) for value checks. **Exception assertions use NUnit's constraint form:**
 
-- `Assert.That(() => …, Throws.TypeOf<T>())` for an exact type; `Throws.InstanceOf<T>()` when subclasses are allowed; `Throws.Exception` for any exception.
+- `Assert.That(() => …, Throws.TypeOf<T>())` for an exact type; `Throws.InstanceOf<T>()` when subclasses are allowed; `Throws.Exception.With.Message.Contains("…")` when the type differs per provider, never a bare `Throws.Exception` (*Any exception accepted* below).
 - In async code, `await Assert.ThatAsync(() => …, Throws…)`. Sync `Assert.That` over an async lambda also asserts, but it blocks on the task.
 - Add one check chain where needed: `.With.Message.Contains(…)`, `.With.Property(nameof(X.P)).EqualTo(…)` or `.With.InnerException.TypeOf<T>()`. A second message check repeats the property, `.And.Message.Contains(…)`: a bare `.And.Contains(…)` applies to the exception and throws `ArgumentException: Expected: IEnumerable`. NUnit's `Contains` is case-sensitive, while Shouldly's `ShouldContain` is not, so add `.IgnoreCase` when converting one.
 - **Pin the reason, not only the type, when the code under test throws that type for more than one reason.** `LinqToDBException` almost always qualifies. Compare with the `ErrorHelper` constant: `Throws.TypeOf<LinqToDBException>().With.Message.EqualTo(ErrorHelper.Oracle.Error_ForUpdateColumns)`. A type-only check stays green when a different guard rejects the query. (#6448 round 3 MIN008: three rejection tests checked only the type, in a fixture whose `AssertRejected` helper already pinned the message.)
@@ -1491,7 +1491,7 @@ When a change alters *which exception* a member throws — or removes a throw en
 | Shape | Example | Where it sits |
 |---|---|---|
 | NUnit classic (banned since #6330; older refs only) | `Assert.Throws<T>(…)` / `Assert.ThrowsAsync<T>(…)` / `Assert.Catch<T>(…)` / `Assert.CatchAsync(…)` | at the call |
-| NUnit constraint | `Assert.That(() => …, Throws.TypeOf<T>())`, `Throws.InstanceOf<T>()`, `Throws.Exception`, `await Assert.ThatAsync(…)` | at the call |
+| NUnit constraint | `Assert.That(() => …, Throws.TypeOf<T>())`, `Throws.InstanceOf<T>()`, `Throws.Exception.With.Message.Contains("…")`, `await Assert.ThatAsync(…)` | at the call |
 | Shouldly delegate (older fixtures; not for new tests) | `Action act = () => …;` then `act.ShouldThrow<T>()` / `await act.ShouldThrowAsync<T>()` | **two lines apart** |
 | Shouldly static | `Should.Throw<T>(…)` — only outside the `Tests` namespace (see above) | at the call |
 | Attribute-borne | `[ThrowsForProvider(typeof(T))]`, `Tests/Linq/ExpectedExceptionAttribute.cs` | on the **test method**, arbitrarily far from anything |

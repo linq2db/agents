@@ -390,6 +390,17 @@ function Invoke-Validate {
         if ($row -match '^\-\s*Localized' -and $row -notmatch 'searched') {
             $errors += "P7 : a bare 'Localized' with no named search is invalid -- $row"
         }
+        # work-plan.md -> P7: an unprobed deferral is an open P4 question, and a borrowed owner has to name the item
+        # (#6755 MAJ001). A P10 L-n accepts the limit in writing, so a row naming one is settled.
+        if ($row -match '(?i)deferred:(.*)$') {
+            $reason = $Matches[1]
+            if ($reason -match '(?i)\b(unprobed|not (been )?probed|reasoned)\b' -and $row -notmatch '\bL-\d+\b') {
+                $warnings += "P7 : deferred without a probe -- probe it as a P4 row, or name the P10 L-n that accepts the limit -- $row"
+            }
+            if ($reason -match '(?i)\bowner as the (row|one|item)s? above\b' -and $reason -notmatch '#\d+') {
+                $warnings += "P7 : borrows the owner of another row -- cite the issue, and check that it names this item -- $row"
+            }
+        }
     }
 
     # P8 rows declare a proof mode.
@@ -698,7 +709,7 @@ function Invoke-Validate {
     }
     # A category added to the sweep is owed only by records dated from its arrival; keylessLocalTables, added
     # without a date, failed #5708's A-24 written the same day.
-    $sweepCatSince = @{ throwsGates = '2026-11-30'; limitationGates = '2026-12-15' }
+    $sweepCatSince = @{ throwsGates = '2026-11-30'; limitationGates = '2026-12-15'; anyExceptionAssertions = '2026-12-29'; longIdentityTables = '2026-12-29' }
     $sweepCatsAt = { param([string]$date) @($sweepCats | Where-Object { -not $sweepCatSince.ContainsKey($_) -or ($date -and $date -ge $sweepCatSince[$_]) }) }
     if ($g01Rows.Count -gt 0 -and $sweepCats.Count -gt 0) {
         $sweepRecs = @()
@@ -1440,6 +1451,7 @@ function Invoke-Gates {
     $gates += [ordered]@{ id = 'G-07'; name = 'No playground scratch staged';                       applies = $true;            why = 'always' }
     $gates += [ordered]@{ id = 'G-08'; name = 'Cross-cutting core change surfaced, proven by test'; applies = $touchesCore;     why = 'P6 touches shared engine code' }
     $gates += [ordered]@{ id = 'G-09'; name = 'Diff got an adversarial read before the PR opened';  applies = $needsReview;     why = "plan is Tier $planTier" }
+    $gates += [ordered]@{ id = 'G-10'; name = 'PR body matches the code and the plan';               applies = $true;            why = 'always; blocked until the PR exists' }
 
     Write-JsonOutput ([ordered]@{
         ok          = $true

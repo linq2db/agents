@@ -20,6 +20,7 @@ Usage (via the PowerShell tool, from the linq2db checkout):
 -Package linq2db.EntityFrameworkCore.10. Every DLL of its lib/<Tfm> folder is extracted, plus the .nuspec.
 -WaitMinutes waits up to that long for the package of a run that is still queued or running, and checks once a minute. It
 stops early when the run ends without the artifact. Start it with `run_in_background`. Default 0: no wait.
+Every request is tried up to three times, so one dropped connection doesn't end a long wait. (#6581: a TLS handshake timeout did)
 
 Output is a single JSON document: { runId, package, files[], productVersion, commit, parents[], bytesRead }.
 `commit` is what CI built. For a PR run it is GitHub's merge of the head into the base, so check that `parents`
@@ -47,6 +48,8 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Linq2DbCi
 {
@@ -75,18 +78,32 @@ namespace Linq2DbCi
 
         HttpResponseMessage Get(long from, long to)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, _url);
-            request.Headers.Range = new RangeHeaderValue(from, to);
-
-            var response = _http.Send(request);
-            if (response.StatusCode != HttpStatusCode.PartialContent)
+            for (var attempt = 1; ; attempt++)
             {
+                using var request = new HttpRequestMessage(HttpMethod.Get, _url);
+                request.Headers.Range = new RangeHeaderValue(from, to);
+
+                HttpResponseMessage response;
+                try
+                {
+                    response = _http.Send(request);
+                }
+                catch (Exception e) when (attempt < 3 && e is (HttpRequestException or TaskCanceledException))
+                {
+                    Thread.Sleep(2000 * attempt);
+                    continue;
+                }
+
+                if (response.StatusCode == HttpStatusCode.PartialContent)
+                    return response;
+
                 var status = (int)response.StatusCode;
                 response.Dispose();
-                throw new IOException("range request answered HTTP " + status + " instead of 206");
-            }
+                if (attempt >= 3 || status < 500)
+                    throw new IOException("range request answered HTTP " + status + " instead of 206");
 
-            return response;
+                Thread.Sleep(2000 * attempt);
+            }
         }
 
         public override int Read(byte[] buffer, int offset, int count)
@@ -135,13 +152,12 @@ namespace Linq2DbCi
 $deadline = [DateTime]::UtcNow.AddMinutes($WaitMinutes)
 while ($true) {
     # Read before the artifacts, so a run that ends in between is still listed with everything it published.
-    $status  = if ($WaitMinutes -gt 0) { gh api "repos/$Repo/actions/runs/$RunId" --jq .status 2>$null }
+    $status  = if ($WaitMinutes -gt 0) { (Invoke-GhRead -Json @('api', "repos/$Repo/actions/runs/$RunId")).data.status }
     $isLast  = $WaitMinutes -le 0 -or $status -eq 'completed' -or [DateTime]::UtcNow -ge $deadline
-    $listing = gh api "repos/$Repo/actions/runs/$RunId/artifacts?per_page=100" 2>&1
-    $listed  = $LASTEXITCODE -eq 0
-    if (-not $listed -and $isLast) { Exit-WithError "ci-linq2db-lib: cannot list the artifacts of run ${RunId}: $listing" }
+    $listing = Invoke-GhRead -Json @('api', "repos/$Repo/actions/runs/$RunId/artifacts?per_page=100")
+    if (-not $listing.ok -and $isLast) { Exit-WithError "ci-linq2db-lib: cannot list the artifacts of run ${RunId}: $($listing.error)" }
 
-    $artifacts = @(if ($listed) { ($listing | Out-String | ConvertFrom-Json).artifacts })
+    $artifacts = @(if ($listing.ok) { $listing.data.artifacts })
     $found     = @($artifacts | Where-Object { $_.name -eq $Artifact }) | Sort-Object created_at | Select-Object -Last 1
     if ($found -or $isLast) { break }
     Start-Sleep -Seconds 60
@@ -163,10 +179,17 @@ $remote  = $null
 
 try {
     # The token goes to api.github.com only: the redirect target is a signed URL that must not get it.
-    $request = [System.Net.Http.HttpRequestMessage]::new('Get', "https://api.github.com/repos/$Repo/actions/artifacts/$($found.id)/zip")
-    $request.Headers.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', (gh auth token))
-    $request.Headers.UserAgent.ParseAdd('ci-linq2db-lib')
-    $redirect = $http.Send($request)
+    $token = gh auth token
+    for ($attempt = 1; ; $attempt++) {
+        $request = [System.Net.Http.HttpRequestMessage]::new('Get', "https://api.github.com/repos/$Repo/actions/artifacts/$($found.id)/zip")
+        $request.Headers.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', $token)
+        $request.Headers.UserAgent.ParseAdd('ci-linq2db-lib')
+        try { $redirect = $http.Send($request); break }
+        catch {
+            if ($attempt -ge 3) { throw }
+            Start-Sleep -Seconds (2 * $attempt)
+        }
+    }
     if (-not $redirect.Headers.Location) { Exit-WithError "ci-linq2db-lib: no download URL for artifact $($found.id): HTTP $([int]$redirect.StatusCode)" }
 
     $remote = [Linq2DbCi.HttpRangeStream]::new($http, $redirect.Headers.Location.AbsoluteUri)

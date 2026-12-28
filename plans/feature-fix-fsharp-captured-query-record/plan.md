@@ -23,7 +23,7 @@
 ## P9 Verification gates
 
 - G-01: pass, 2026-12-26, on `c6f6bb0e5` plus the diff — `FSharpTests.CapturedQueryWithReorderedRecord`, `CapturedQueryWithCorrelatedLambda`, `ExpressionMethodWithCorrelatedLambda`, `AssociationQueryWithCorrelatedLambda`, `QueryFilterWithCorrelatedLambda`: 36 cases red on master, all green with the fix (SQLite.MS, ClickHouse.Driver, YDB, direct and remote). The 12 skipped cases are two tests gated on #5790 and #5794 before this branch. `test-diff-sweep.ps1`: 6 chains and 3 nested chains, all F# `(query { … }).ToArray()` or short `Any` / `Where` predicates in the style of the neighbouring F# tests; 5 throws gates, the correlated sub-query attribute; every other count 0
-- G-02: (pending) — baselines of the CI run of #6830
+- G-02: pass, 2026-12-27 - full CI green; baselines [linq2db.baselines#2465](https://github.com/linq2db/linq2db.baselines/pull/2465) read: 424 files: five new tests, each a new file per provider; the 13 changed files are GroupByTests.Simple14 from #6708 on master
 - G-03: n/a — no public member added or changed
 - G-04: n/a — no public member added or changed
 - G-05: pass — Release build of `Tests/Linq` (net10.0) without warnings; the change uses no new API, other targets by CI

@@ -121,6 +121,15 @@ letting through:
      *A provider-specific SQL test goes in that provider's `TestBase` fixture*. (#6448 MIN001.) Measured:
      `origin/pr/6448` 1 hit, `OracleForUpdateTests`; `origin/master~300...origin/master` 1, a false positive
      (`IdentityStoreVariantTests` derives `TestBase` through `IdentityTestData`), so read each.
+ 25. `anyExceptionAssertions`: an added bare `Throws.Exception`, with nothing after it on the same or the next line that
+     pins the message or the type. It also passes on an unrelated failure - testing.md -> *Any exception accepted*.
+     (#6863: an insert refused by Oracle for another reason than the test's.) Measured: `7c05cc79d` 1 hit, that one;
+     `origin/master~300...origin/master` 16, all of them bare.
+ 26. `longIdentityTables`: an added class with `[Identity]` / `[SequenceName]` whose table name (`[Table("x")]` /
+     `Name = "x"`, else the class name) is longer than 20 characters - testing.md -> *Naming a test entity's table*. It
+     fails only where the test reaches Oracle 11 or Firebird < 4, so read each hit. A fluent `.IsIdentity()`, a constant
+     as the name and a name passed to `CreateLocalTable` are not seen. (#6863: `RepeatingSubqueryIdentity`.) Measured: `7c05cc79d` 1 hit, that one;
+     `origin/master~300...origin/master` 4.
 
 Raw strings
 -----------
@@ -188,7 +197,7 @@ narrowedContinuations: [{file, line, attribute, text}],
 cacheMissOutsideQueryCacheTest: [{file, line, test, text}], handDuplicatedAreEqual: [{file, line, text}],
 invisibleChars: [{file, line, codepoint}], issueNamedMembers: [{file, line, name}], localModels: [{file, line, name, columns}],
 attributePadding: [{file, line, text, column, neighbourColumn}], issueFixtureFiles: [{file}],
-shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}], trailingWhitespace: [{file, line, text}], keylessLocalTables: [{file, line, name}], throwsGates: [{file, line, attribute, text}], continuationChains: [{file, line, text}], oneLineQueries: [{file, line, text}], dbLessFixtures: [{file, line, name}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
+shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}], trailingWhitespace: [{file, line, text}], keylessLocalTables: [{file, line, name}], throwsGates: [{file, line, attribute, text}], continuationChains: [{file, line, text}], oneLineQueries: [{file, line, text}], dbLessFixtures: [{file, line, name}], anyExceptionAssertions: [{file, line, text}], longIdentityTables: [{file, line, name, length}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
 sweep product code for a raw U+FEFF / U+FFFD / control character a diff renders as nothing (#5991 NIT008).
 #>
 
@@ -298,6 +307,11 @@ $pendingLocal = $null
 # check 20: added mapped classes without a key, the one still being read, and each file's added lines
 $keylessModels = @()
 $pendingKeyless = $null
+# check 25: an added line ending in a bare `Throws.Exception`, whose next line may still constrain it
+$anyException = @()
+$pendingAny   = $null
+# check 26: added identity classes with a long table name, read together with check 20
+$longIdentity = @()
 $addedByFile   = @{}
 $pendingGate = $null
 # the opening text of a provider attribute whose closing `)]` has not been seen yet, added or context line
@@ -484,6 +498,10 @@ function Get-RawLinesOf([string] $path) {
 }
 
 foreach ($l in $diff) {
+	if ($pendingAny) {
+		if ($l -notmatch '^[+ ]\s*\.') { $anyException += $pendingAny }
+		$pendingAny = $null
+	}
 	if ($pendingTrace -and ($l -match '^\+\+\+ ' -or $l -match '^@@ ')) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
 	if ($l -match '^\+\+\+ b/(.*?)\t?$') { $file = $Matches[1]; $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; $locals = @{}; $pendingLocal = $null; $pendingKeyless = $null; continue }
 	if ($l -match '^\+\+\+ ')          { continue }
@@ -528,11 +546,15 @@ foreach ($l in $diff) {
 		$body20 = if ($l.Length -gt 0) { $l.Substring(1) } else { '' }
 		if ($body20 -match "^\t{$($pendingKeyless.tabs)}\}") {
 			if ($pendingKeyless.mapped -and -not $pendingKeyless.keyed) { $keylessModels += $pendingKeyless }
+			if ($pendingKeyless.identity -and $pendingKeyless.table.Length -gt 20) {
+				$longIdentity += [pscustomobject]@{ file = $pendingKeyless.file; line = $pendingKeyless.line; name = $pendingKeyless.table; length = $pendingKeyless.table.Length }
+			}
 			$pendingKeyless = $null
 		}
 		else {
 			if ($body20 -match '\[[^\]]*\b(PrimaryKey|Identity)\b|\bIsPrimaryKey\s*=\s*true') { $pendingKeyless.keyed = $true }
 			if ($body20 -match '\[[^\]]*\bColumn\b')               { $pendingKeyless.mapped = $true }
+			if ($body20 -match '^\s*\[[^\]]*\b(Identity|SequenceName)\b') { $pendingKeyless.identity = $true }
 		}
 	}
 
@@ -584,6 +606,12 @@ foreach ($l in $diff) {
 		# test needs the exception object (#5708 round 4: 28 `ShouldThrow` sites, converted after review)
 		if ($file -match '\.cs$' -and $text -notmatch '^\s*//' -and $text -match '\.\s*ShouldThrow(?:Async)?\s*<|\bShould\s*\.\s*Throw(?:Async)?\s*<') {
 			$shouldlyThrows += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+		}
+
+		# check 25: `Throws.Exception` with no constraint after it; one at the end of the line is judged with the next line
+		if ($file -match '\.cs$' -and $text -notmatch '^\s*//' -and [regex]::Replace($text, '"(?:[^"\\]|\\.)*"', '""') -match '\bThrows\s*\.\s*Exception\b(?!\s*\.)') {
+			$hit25 = [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+			if ($text -match '\bException\s*$') { $pendingAny = $hit25 } else { $anyException += $hit25 }
 		}
 
 		# check 21: an added Throws* gate attribute, listed so G-01 can match its provider set against the providers run
@@ -696,12 +724,16 @@ foreach ($l in $diff) {
 				$name20   = $Matches['name']
 				# `[Table]` only in the attribute block directly above the declaration, not on an earlier class
 				$tableAttr = $false
+				$table26   = $name20
 				for ($i = $recent.Count - 1; $i -ge 0; $i--) {
 					$t = ($recent[$i] -replace '^[+ ]', '').Trim()
 					if ($t -notmatch '^\[') { break }
 					if ($t -match '^\[\s*Table\b') { $tableAttr = $true }
+					if ($t -match '^\[\s*Table\s*\((?:\s*|.*\bName\s*=\s*)"([^"]+)"') { $table26 = $Matches[1] }
+					# a name given as a constant is not resolved, so the class is not judged
+					elseif ($t -match '^\[\s*Table\s*\((?:\s*|.*\bName\s*=\s*)[A-Za-z_][\w.]*\s*[,)]') { $table26 = '' }
 				}
-				$pendingKeyless = [pscustomobject]@{ file = $file; line = $line; name = $name20; tabs = (Get-Tabs $text); mapped = $tableAttr; keyed = $hasBase }
+				$pendingKeyless = [pscustomobject]@{ file = $file; line = $line; name = $name20; tabs = (Get-Tabs $text); mapped = $tableAttr; keyed = $hasBase; table = $table26; identity = $false }
 			}
 
 			# check 9: collect `var <name> = ...;` initialisers, read across lines to the statement's `;`
@@ -860,6 +892,7 @@ foreach ($l in $diff) {
 	if ($recent.Count -gt 40) { $recent.RemoveAt(0) }
 }
 if ($pendingTrace) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
+if ($pendingAny) { $anyException += $pendingAny }
 
 # check 20: a keyless model counts once the same file's added lines create a local table and name the type
 $keylessTables = @()
@@ -1001,6 +1034,8 @@ $json = [ordered]@{
 	continuationChains = @($contChains)
 	oneLineQueries = @($oneLineQueries)
 	dbLessFixtures = @($dbLessFixtures)
+	anyExceptionAssertions = @($anyException)
+	longIdentityTables = @($longIdentity)
 } | ConvertTo-Json -Depth 4
 
 if ($Summary) {
