@@ -65,7 +65,7 @@ Measured on master, SQLite, 2026-12-26: both `Update` and `Insert` throw for a c
 ## P9 Verification gates
 
 - G-01: pass, 2026-12-27, on `c6f6bb0e5` plus the diff — `EntityUpdateTests.GetOnlyMembers` (TO-1), `EntityInsertTests.GetOnlyMembers` (TO-2), `UpsertTests.Enumerable_Upsert_GetOnlyMembers` (TO-3), `Update_NestedColumn`, `Insert_NestedColumn` and the dynamic column tests (TO-4), `InsertAndUpdateRecordObject` (TO-5), `NestedGetOnlyMembers` (TO-6): 94 cases, 74 red on master, all green with the fix (SQLite.MS, DuckDB, ClickHouse.Driver, SqlServer.2022, Oracle.23.Managed, PostgreSQL.18, Firebird.5, YDB, direct and remote). Creating the Firebird database failed once in the master run, not in the fix run. `test-diff-sweep.ps1` at `340f3d786`: 1 nested chain (`UpdateTest.fs:161`, F#, in the style of its neighbours), 1 throws gate (`UpsertTests.Enumerable.cs:105`, the merge form a provider refuses); every other count 0
-- G-02: (pending) — baselines of the CI run of #6859
+- G-02: pass, 2026-12-28 - full CI green; baselines [linq2db.baselines#2474](https://github.com/linq2db/linq2db.baselines/pull/2474) read: 323 new files, none changed
 - G-03: n/a — no public member added or changed
 - G-04: n/a — no public member added or changed
 - G-05: pass — Release build of `Tests/Linq` (net10.0) without warnings; the change uses no new API, other targets by CI
