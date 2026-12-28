@@ -213,10 +213,10 @@ foreach ($b in @($baselines | Where-Object { $_.state -eq 'OPEN' })) {
         if ($b.mergeable -eq 'CONFLICTING') {
             Add-Missing 'baselines' "baselines PR #$($b.number) conflicts: rebase it with rebase-baselines-branch.ps1 -Pr $Pr (-DryRun first)"
         } else {
-            $recommendations.Add("merge baselines PR #$($b.number) right after this PR (gh pr ready + gh pr merge --squash on $BaselinesRepo)")
+            $recommendations.Add("baselines PR #$($b.number): read its diff first; right after this PR, merge it (gh pr ready + gh pr merge --squash on $BaselinesRepo), or close it if it only undoes a newer baseline (merge-gates.md, merge sequence step 3)")
         }
     } else {
-        Add-Missing 'baselines' "baselines PR #$($b.number) is still open: ready it and squash-merge it"
+        Add-Missing 'baselines' "baselines PR #$($b.number) is still open: ready it and squash-merge it, or close it if it only undoes a newer baseline (merge-gates.md, merge sequence step 3)"
     }
 }
 
