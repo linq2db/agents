@@ -44,8 +44,9 @@ Usage (via the PowerShell tool, from the linq2db checkout):
             YDB creates a table only when it has a primary key: map one on every table of the probe.
 -Config     another file of that shape to read the connection strings from.
 -Package    extra NuGet package ids to load, for a provider this script has no list for.
--Throttle / -TimeoutSeconds   processes at a time (default 4) and the limit of each one (default 120). On a busy machine use
-            2 and 500. A run over the limit is killed before its `finally`, so its tables stay on the server: its log ends with
+-Throttle / -TimeoutSeconds   processes at a time and the limit of each one. Default 4 and 120, or 2 and 500 when the CPU load
+            is 90% or more at the start (Windows only; elsewhere pass them on a busy machine). `limits` in the output has the
+            values used. (#6145: at 100% all four runs timed out on 120 s, with empty logs.) A run over the limit is killed before its `finally`, so its tables stay on the server: its log ends with
             their name suffix. Drop them. (#6723: 24 of 36 runs were killed, and one left a table on SQL Server.)
 
 Driver packages come from the NuGet cache, in the version Directory.Packages.props pins when it is there, else the
@@ -62,7 +63,7 @@ result, and nothing in it showed which build had run.)
             be compared without running the old builds again. Its column is marked `earlier log`: keep the probe unchanged between
             the two runs. (#6581: seven rounds each had a table script of their own.)
 
-Output is a single JSON document: { ok, libs[], runs[], differences[], table }. A run is { lib, provider, ok, timedOut, version,
+Output is a single JSON document: { ok, limits, libs[], runs[], differences[], table }. A run is { lib, provider, ok, timedOut, version,
 log }, and `log` has the whole output. `ok: false` means that the run did not finish or ran another build, so it is "not
 tested", never "same".
 A difference is { provider, lib, onlyInFirst[], onlyHere[] }. The number of an expression in an error text, `(#-412531623)`, is
@@ -190,6 +191,13 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 	$probeFull = (Resolve-Path $Probe).Path
 	$pwsh      = (Get-Process -Id $PID).Path
 
+	$cpuLoad = $IsWindows ? [int](Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average : $null
+	if ($cpuLoad -ge 90)
+	{
+		if (-not $PSBoundParameters.ContainsKey('Throttle'))       { $Throttle       = 2 }
+		if (-not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 500 }
+	}
+
 	$runs = @(foreach ($p in $providerList) { foreach ($lib in $libList) {
 		[pscustomobject]@{ lib = $lib.name; dir = $lib.dir; version = $lib.productVersion; provider = $p; id = 'P' + [guid]::NewGuid().ToString('N').Substring(0, 7).ToUpperInvariant() }
 	} })
@@ -249,6 +257,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 	$ok = -not ($results | Where-Object { -not $_.ok })
 	Write-JsonOutput ([pscustomobject]@{
 		ok          = $ok
+		limits      = [pscustomobject]@{ throttle = $Throttle; timeoutSeconds = $TimeoutSeconds; cpuLoad = $cpuLoad }
 		libs        = @($libList | Select-Object name, productVersion)
 		runs        = @($results | Sort-Object provider, lib)
 		differences = $differences
