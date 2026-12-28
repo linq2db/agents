@@ -170,3 +170,37 @@ MIN020 needs no new rule: `definition-of-done.md:32` now covers it. MIN021 and M
 - **Provider-set findings recur in a new form.** Rounds 1 to 3 were about a missing or wrong reason (NIT003; BLK001 and NIT002; MIN016 and NIT009). MIN020 had a reason; the constant behind it changed. The missing-reason form did not recur: A-10's sweep records `narrowedWithoutReason` 0.
 - **The analyzer classes did not recur.** No finding is in `BuildContextMappingSchemaAnalyzer.cs`, after 7, 6 and 5 analyzer findings among the code findings of rounds 1, 2 and 3.
 - **Round 3's durable fixes landed:** the write forms, primary-constructor receivers and crossed fixpoint fixture at `authoring-analyzers.md:289-295`, the per-amendment G-09 read at `work-plan.md:292-298`, and the `narrowedWithoutReason` sweep category. None of them asks about consumers, so this round is not evidence against them.
+
+## Round 5 — reviewed HEAD e85bab41b
+
+Ledger note: this is the requester's review round 8. The fixes are in A-13. Rows are attributed against the plan as it stood at A-12.
+
+### Attribution
+
+- **SUG801** (keyed load falls back on an undeclared key column) — GAP-02 — D-11 as revised by A-12 compares the key column "with the context's own descriptor of the same member". It assumes every key column has one. A `Sql.Property` column that no mapping declares gets its descriptor only in the query that reads it (`TableBuilder.TableContext.cs`, the `IsDynamicColumnProperty` branch of `GetField`), so the lookup returns null and the code reads that as "converted otherwise". No `U-n` asked what a missing descriptor means. P3 stated the opposite of the result: a mapping of another entity "changes nothing", with L-22 as the only exception. Second: GAP-05, TO-60 draws its keyed cell from a declared column only. — — — preventable: yes
+- **SUG802** (six of seven type-setting writers untested) — GAP-05 — A-12's P7 row names all seven setters and closes them with "covered by E-52", an edit-point and not a `TO-n`. TO-60 to TO-64 never vary the setter, and no recorded A-12 mutation removes the mark from a single one. L-21 lists the comparison clauses that have no cell and does not mention the setters, so the gap was not adjudicated either. — G-01 — preventable: yes
+- **NIT801** (two comments name IN / a join where the Default strategy runs) — GAP-10 — Wording written during implementation; no plan block holds the sentence. D-11 already had the right behaviour (a mismatch falls back to Default). The first comment came with A-11 (`ed61c3f08`), and A-12 repeated it on `EagerLoadKeyFollowsHandleConverter`. — — — preventable: no
+- **NIT802** (PR body: "right on master, with one exception") — GAP-02 — The sentence generalised from the shapes A-11 ran on master, where the self-join was wrong on the PR only. A-12's TO-61 then added `SelfJoinOfHandlesWithOtherConverterReadsEachWithItsSchema`, a cell that is red on master, but recorded it as `control` with a mutation. Its result on master was never noted, and P3 got no line for it. Not GAP-08: the PR body gate `G-10` landed in `cb6550f` (2026-12-27 23:56), nine hours after this head was committed. — — — preventable: partly
+
+### Aggregate
+
+GAP-02 has 2, GAP-05 and GAP-10 have 1 each, and no finding is a wrong result. The distribution is flat, so there is no systemic failure in A-12. The two suggestions do share a shape: A-12 replaced one equality check with a "read the same way" predicate, and the plan did not cover all of its inputs (a column without a descriptor, each writer of the flag it reads). One obligation per input of the new predicate would have caught both.
+
+### Recommended durable fixes
+
+- GAP-05/02 × 2 (SUG802, SUG801) → `work-plan.md:194` — Extend the "trust, opt-out or admission predicate" rule to a predicate that decides whether two things are the same. Its entries include every writer of a flag it reads, and the case where a lookup it makes finds nothing. Each gets a `TO-n` with its own mutation; "covered by E-n" in P7 does not count as one.
+- GAP-02 × 1 (SUG801) → `work-plan/SKILL.md:93` — The dynamic-column question is asked only when a change "adds a public API". Ask it also when a change looks up a column's descriptor in an entity: an undeclared `Sql.Property` column has none there, so the plan says what null means.
+
+### Corpus trace
+
+- SUG801 · rule: `work-plan/SKILL.md:93`, re-asked for amendments by `:368` · why it did not fire: both speak of a new public API or reader, and A-12 added an internal comparison; its entry names no step 5 question · correction: `work-plan/SKILL.md:93`, as above · recurs: no row in this ledger; the dynamic-column blind spot itself is recorded there for #6133
+- SUG802 · rule: `work-plan.md:194` (one mutation per entry of an admission predicate, `ad565a7`, 2026-11-24) and `:266` (every implemented arm) · why it did not fire: the first names trust, opt-out and admission predicates, the second is limited to analyzer edit-points · correction: `work-plan.md:194`, as above · recurs: round 1 MIN003, round 2 SUG003, round 3 SUG004
+- NIT801 · rule: none found for a test comment that names the strategy a cell runs · why it did not fire: — · correction: none, a rule would cost more than the nit · recurs: —
+- NIT802 · rule: `work-plan.md:295` (`G-10`) · why it did not fire: it landed after this head · correction: none, but P9 of this plan still has no `G-10` row; add one for the A-13 push · recurs: round 3 MIN011
+
+### Continuity with rounds 1 to 4
+
+- **An implemented arm without a separating test recurs a fourth time** (round 1 MIN003, round 2 SUG003, round 3 SUG004, now SUG802). The first three were in the analyzer, and the rule they produced covers only analyzers. This one is in the engine. Critic round 12 found the same gap in `ColumnDescriptor.ReadsLike` (four clauses without a mutation) and did not carry the question to the flag that `MappingSchema.ReadsLike` reads.
+- **The PR body claims more than was measured, again** (round 3 MIN011, now NIT802). Critic round 11 had already corrected this same sentence for one exception. The correction added that instance and did not re-check the other three places.
+- **Round 4's main class did not recur.** No finding is about code that treats two columns as interchangeable without being listed. The rule for it (`work-plan/SKILL.md:227`) and the validator check for a P7 row per amendment (`work-plan.ps1:874`) are both in place, and A-12 has its own P7 rows.
+- **No provider-set, plan-id or analyzer finding this round.**
