@@ -22,7 +22,8 @@ Usage
 
   -Repo   the linq2db checkout (default: current directory).
   -Base   compared against through the merge base (default: origin/master).
-  -Ref    the commit to sweep (default: HEAD; in CI the pull request's merge commit).
+  -Ref    the commit to sweep (default: HEAD; in CI the pull request's merge commit). The working tree is not read:
+          for an uncommitted change pass the commit that `git stash create` prints.
   -Max    warnings printed as annotations (default 50, GitHub's per-job display limit); the summary lists all.
   -FailOn categories that fail the job: their hits print as `::error` and the script exits 2. Default none.
           `build.yml` passes `chains,regionBlocks`: the non-blocking warning alone did not stop one-line chains
@@ -144,7 +145,16 @@ $summary = [System.Text.StringBuilder]::new()
 [void]$summary.AppendLine('### Layout sweep')
 [void]$summary.AppendLine()
 if ($hits.Count -eq 0) {
-	[void]$summary.AppendLine('No layout hits on the lines this pull request adds.')
+	# An empty diff is not a clean result: locally it usually means that the change is not committed yet. (#6912)
+	$numstat  = @(git -C $Repo diff --numstat "$Base...$Ref")
+	$diffRead = $LASTEXITCODE -eq 0
+	$added    = ($numstat | ForEach-Object { ($_ -split "`t")[0] } | Where-Object { $_ -match '^\d+$' } | Measure-Object -Sum).Sum
+	if ($diffRead -and -not $added) {
+		[void]$summary.AppendLine("Nothing to sweep: $Ref adds no lines compared with $Base. Uncommitted changes are not read; pass the commit that ``git stash create`` prints as -Ref.")
+	}
+	else {
+		[void]$summary.AppendLine('No layout hits on the lines this pull request adds.')
+	}
 }
 else {
 	[void]$summary.AppendLine("$($hits.Count) hit(s) on the lines this pull request adds. Each is a lead: read it before changing anything.")
