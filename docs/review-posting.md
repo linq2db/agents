@@ -148,6 +148,8 @@ The body cannot change without submitting the draft (above), but **threads and r
 
 Both stay hidden until the user submits. Use `post-pr-review.ps1` with `appendToReview = '<PRR node id>'` in the manifest, plus `replyComments[]` / `fileComments[]` and no `body` / `lineComments[]`. The script refuses a review that is not `PENDING` and checks each stored body against what was sent. (Hand-rolled with `gh api graphql --input` on #5673 twice and on #6438, which led to the mode.)
 
+**The text of a line comment in a pending draft can be corrected without submitting it.** Call `updatePullRequestReviewComment(input:{pullRequestReviewCommentId:<PRRC node id>, body})` through `gh api graphql --input <json-file>`. The node ids come from `gh api repos/<o>/<r>/pulls/<n>/reviews/<id>/comments`. Compare the returned body with the one you sent, check that the review is still `PENDING`, and make the same edit in the manifest. (#6033: two comments corrected this way, and the draft stayed pending.)
+
 ### Submitting the draft when the user asks
 
 The skills post a PENDING draft and never submit it on their own (each skill's *Don'ts*). When the user explicitly asks for the draft to be submitted, run [`submit-pr-review.ps1`](../scripts/submit-pr-review.ps1) `-Pr <n> -ReviewId <id> -Event <EVENT>`. It waits out the 404 delay, refuses a draft that is not `PENDING` or not on the PR head, submits without a body, and compares the stored body length. Exit code 2 means the submit was sent: read the review, don't submit again. The rules behind it:
