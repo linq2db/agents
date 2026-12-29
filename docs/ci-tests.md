@@ -250,7 +250,9 @@ To read a **specific step's log by name** — including a *succeeded* diagnostic
 pwsh -NoProfile -File .claude/scripts/azp-step-log.ps1 -BuildId <n> -StepName '<name-substring>'
 ```
 
-Output: JSON `{ buildId, stepName, logsDir, steps: [{ name, state, result, logPath }] }`; `-StepName` is a case-insensitive substring (matches all Task records containing it). A matched-but-pending step reports `logPath: null` (no log until it starts) rather than failing. `Read` / `Grep` the persisted `logPath`.
+It fetches the step of every leg, and both the JSON and the file names carry the leg.
+
+Output: JSON `{ buildId, stepName, logsDir, steps: [{ leg, name, state, result, logPath }] }`; `-StepName` is a case-insensitive substring (matches all Task records containing it). A matched-but-pending step reports `logPath: null` (no log until it starts) rather than failing. `Read` / `Grep` the persisted `logPath`.
 
 **Azure log ids are per *build* — never carry one across builds.** `/logs/1202` is a different step in every build, and fetching it against the wrong build returns *another job's* log with no error: same shape, plausible numbers, wrong provider. Resolve the log from that build's own `/timeline` every time — which is what `azp-step-log.ps1 -StepName` and `azp-job-durations.ps1 -WithTestCounts` both do. The symptom to watch for is an internal contradiction: a "test duration" that exceeds or undershoots the step's own wall time. (Surfaced while comparing DB2 timings across builds 22710 and 22726: log id 1202 was the DB2 step in 22726 but a different provider's in 22710, yielding `9871 tests / 4m 04s` for a step whose timeline duration was 7.21 min. The wrong figure was one step away from a public PR comment.)
 
@@ -276,6 +278,8 @@ gh api "repos/linq2db/linq2db/actions/workflows/tests-comment.yml/runs?per_page=
 ```
 
 then `gh run view <id> --repo linq2db/linq2db --json jobs` for the per-leg verdicts. (Surfaced on #5882: the PR's rollup showed six green `build` jobs and eight red Azure legs, and was reported as "GitHub is green" — sixteen GitHub legs with 361 failing cases were sitting in a comment-triggered run that no PR-scoped query returned.)
+
+**A PR that changes `tests.yml`, the test matrix, the target frameworks or the SDK pin needs `azp-run.ps1 -Pr <n> -BranchMatrix`.** The comment run uses master's copy of the workflow, so it doesn't fit such a branch. The switch also starts `tests.yml` from the PR's branch. When the PR changes `tests.yml` itself, it gives that run the PR's baselines branch and cancels the comment run, so `tests [all]` stays red or missing until the merge: judge the GitHub half by the dispatched run. (#6755: two rounds did this by hand.)
 
 The release PR's matrix is in `tests-release.yml` instead, one run per push to that PR, titled like the PR. [`gh-leg-history.ps1`](../scripts/gh-leg-history.ps1) lists a leg across both workflows.
 

@@ -256,6 +256,14 @@ A change that removes or raises a modern TFM in `<TargetFrameworks>`, or narrows
 - **A workaround for .NET Framework is the other loss, and it can store wrong data.** Write one classified line per hit of that grep. A guard whose other arm does something different (a literal converter, a bulk copy value conversion, attribute equality) is a hard fail candidate until its ns2.0 arm has run on .NET Framework; a comment saying why the arm exists is not a measurement. (#6755: `Guid` literals threw on Access, and ClickHouse bulk copy stored a `byte[]` as the text `System.Byte[]`. The inventory had listed the first as "unprobed" and missed the second.)
 - Prove both on the .NET Framework runtime with the real DLLs: `.claude/scripts/netfx-asset-probe.ps1 -Probe <snippet.ps1>` runs one snippet with the released `net4x` and `netstandard2.0` assets, plus a built DLL through `-Dll`. It needs no database: create each provider adapter, or call the converter. The `net4x` arm is the control, and a faulty arm has to disagree with it. (#6756: SAP HANA and DB2 worked on the first and failed on the second.) `worktree-test.ps1 -LinqToDBAsset netstandard2.0` can't show these faults, because it runs on modern .NET.
 - A package whose only target is .NET Framework stops installing (`NU1202`). Name it in the PR body.
+- **Scan the API surface, don't read for it.** `.claude/scripts/netfx-api-scan.ps1 -LibRoot <folder with the built netstandard2.0 DLLs> -Version v4.6.2,v4.7,v4.7.2` lists every framework member the libraries reference that a .NET Framework version lacks. The later version is the control. (#6755: 4.6.2 to 4.7.0 have no `Enumerable.Append`, which the Oracle `CASE` conversion called in the ns2.0 build.)
+
+**Any TFM bump: take the name from one place.** A literal that means "our .NET Framework target" or "the lowest supported .NET" is replaced by its property, not by the next version number:
+
+- Project files and T4 templates use the `Build/TargetFrameworks.props` properties. The Visual Studio T4 host expands `$(Property)` in directives and in the argument of `Host.ResolveAssemblyReference(...)`, not in other code of a template, so build the whole path inside that call.
+- A GitHub workflow uses its `NETFX_TFM` env variable, and gets one when it has none. The Azure templates use `netfx_tfm`.
+- Comments, messages and docs say `NETFX` or `.NET` unless the version is the point (what a package or an API supports, a list of real targets).
+- Finish with `git grep -n <new name>` over the whole repo, `.github/` included, and give a reason for each literal left. "It is a CI file" is not one. (#6755: the maintainer's review had to ask for each of these, and `build.yml` still had a literal after the first round.)
 
 #### Adding a .NET major TFM: re-check the ban lists
 

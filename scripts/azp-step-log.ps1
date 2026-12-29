@@ -15,18 +15,16 @@ The `dev.azure.com/linq2db` build API is publicly readable (no auth). The script
 A step's log only exists once the step has started; a pending / queued step is
 reported (with its state) but yields no logPath — the script does not fail on it.
 
-Steps that share a name across parallel matrix legs (e.g. a per-leg diagnostic that
-runs on every job) all slugify to the same filename, so the on-disk log is overwritten
-and only the last-matched leg's log survives — the JSON still lists every matched
-record. Fine when any one leg is representative; if you need a *specific* leg's log,
-take that record's log.url from the JSON and fetch it directly.
+A step usually exists once per matrix leg (job). Every match is fetched, and the file name starts
+with the leg: `win-a-sqlserver2014-tests-netfx-sql-server-2014.log`. Two matches of the same name in
+one leg (the x86 twin of a step, usually skipped) also get their result and a number.
 
 Invoke directly via the PowerShell tool (preferred), NOT wrapped in Bash:
 
     .claude\scripts\azp-step-log.ps1 -BuildId 22116 -StepName 'RAM disk'
     .claude\scripts\azp-step-log.ps1 -BuildId 22116 -StepName 'RAM disk' -WriteDir .build/.agents/azp-22116
 
-Output: single JSON document on stdout with the matched steps' name / state /
+Output: single JSON document on stdout with the matched steps' leg / name / state /
 result and on-disk log paths. Grep the persisted log for the content you need.
 #>
 
@@ -62,6 +60,15 @@ catch {
     Exit-WithError "failed to fetch timeline for build ${BuildId}: $_"
 }
 
+$byId = @{}
+foreach ($r in $timeline.records) { $byId[$r.id] = $r }
+
+function Get-LegName($Record) {
+    $r = $Record
+    while ($r -and $r.type -ne 'Job') { $r = $r.parentId ? $byId[$r.parentId] : $null }
+    return $r ? $r.name : ''
+}
+
 $needle = $StepName.ToLowerInvariant()
 $matched = @($timeline.records |
     Where-Object { $_.type -eq 'Task' -and $_.name -and $_.name.ToLowerInvariant().Contains($needle) })
@@ -77,13 +84,13 @@ if ($withLog.Count -eq 0) {
         buildId  = $BuildId
         stepName = $StepName
         logsDir  = $WriteDir
-        steps    = @($matched | ForEach-Object { [pscustomobject]@{ name = $_.name; state = $_.state; result = $_.result; logPath = $null } })
+        steps    = @($matched | ForEach-Object { [pscustomobject]@{ leg = Get-LegName $_; name = $_.name; state = $_.state; result = $_.result; logPath = $null } })
         note     = 'matched step(s) have no log yet (pending / not started)'
     })
     exit 0
 }
 
-# A build can carry several steps with the SAME name - a matrix leg skipped on one TFM and run on
+# A leg can carry several steps with the SAME name - one skipped on one TFM and run on
 # another shows up twice. Writing both to one path made the last one win, and the loser was usually the
 # one with the output: on #5882 a `skipped` duplicate overwrote the `succeeded` log for
 # "Tests (NETFX): SQL Server 2008", leaving an empty file that reads as "this leg never ran the test".
@@ -91,38 +98,40 @@ if ($withLog.Count -eq 0) {
 # bare path would just move the trap to whoever guesses that path.
 $slugCount = @{}
 foreach ($rec in $withLog) {
-    $s = ConvertTo-Slug -Name $rec.name
+    $s = ConvertTo-Slug -Name "$(Get-LegName $rec) $($rec.name)"
     $slugCount[$s] = 1 + ($slugCount[$s] ?? 0)
 }
 
 $results = @()
 $slugIndex = @{}
 foreach ($rec in $withLog) {
-    $slug = ConvertTo-Slug -Name $rec.name
+    $leg  = Get-LegName $rec
+    $slug = ConvertTo-Slug -Name "$leg $($rec.name)"
 
     if ($slugCount[$slug] -gt 1) {
         $slugIndex[$slug] = 1 + ($slugIndex[$slug] ?? 0)
         $slug             = "$slug-$($rec.result ?? 'unknown')-$($slugIndex[$slug])"
     }
 
-    $logPath = Join-Path $WriteDir "$slug.log"
-    try {
-        Invoke-WebRequest -Uri $rec.log.url -OutFile $logPath -UseBasicParsing | Out-Null
-    }
-    catch {
-        Exit-WithError "log fetch failed for step '$($rec.name)': $_"
-    }
     $results += [pscustomobject]@{
+        leg     = $leg
         name    = $rec.name
         state   = $rec.state
         result  = $rec.result
-        logPath = $logPath
+        logPath = Join-Path $WriteDir "$slug.log"
+        url     = $rec.log.url
     }
 }
+
+$failed = @($results | ForEach-Object -ThrottleLimit 6 -Parallel {
+    try   { Invoke-WebRequest -Uri $_.url -OutFile $_.logPath -UseBasicParsing | Out-Null }
+    catch { "'$($_.leg)' / '$($_.name)': $($_.Exception.Message)" }
+})
+if ($failed.Count -gt 0) { Exit-WithError "log fetch failed for step $($failed -join '; ')" }
 
 Write-JsonOutput ([pscustomobject]@{
     buildId  = $BuildId
     stepName = $StepName
     logsDir  = $WriteDir
-    steps    = $results
+    steps    = @($results | Select-Object leg, name, state, result, logPath)
 })
