@@ -1033,7 +1033,7 @@ A correlated outer join whose condition is anything but `a = b AND …` (a range
 
 ### YDB returns a row for a contradictory range on a key column
 
-`Id = 2 AND Id < 2` on a primary key column returns the row with key 2; `Id = 2 AND Id > 2` and `Id > 2 AND Id < 2` return a row too. The same filter on a column outside the key is right, and so is `Id = 2 AND Id = 1` (YDB 26.2.1.14, measured with the ADO.NET client alone). So a test that gets "no rows" from such a filter fails on YDB while its SQL is correct. Write the contradiction with `==` instead of gating YDB. (#6743: `(flag ? first : second).Count(q => q.ID < 2)` counted 1 instead of 0.)
+`Id = 2 AND Id < 2` on a primary key column returns the row with key 2; `Id = 2 AND Id > 2` and `Id > 2 AND Id < 2` return a row too. The same filter on a column outside the key is right, and so is `Id = 2 AND Id = 1` (YDB 26.2.1.14, measured with the ADO.NET client alone; reported as [ydb-platform/ydb#65284](https://github.com/ydb-platform/ydb/issues/65284)). So a test that gets "no rows" from such a filter fails on YDB while its SQL is correct. Write the contradiction with `==` instead of gating YDB. (#6743: `(flag ? first : second).Count(q => q.ID < 2)` counted 1 instead of 0.)
 
 ### Access has no 64-bit integer column
 
