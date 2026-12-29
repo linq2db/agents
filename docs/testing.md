@@ -428,6 +428,11 @@ that fired, while sync calls to the same server keep working. (#6327: 100 `Task.
 left an empty work item waiting 49 s and 67 s for a pool thread; nine unrelated ClickHouse failures had been read as a
 server stall.)
 
+**Keep the data of a concurrent test small.** A race needs many queries at once, not many rows: repeat the parameters
+(`threadsPerParam` of `ConcurrentRunner`) instead of adding rows. Nested eager loading grows fast, a third level with the
+cube of the row count. (#6918: 100 rows with 100 parameters loaded and compared 3.9 million rows per provider and took over
+70 s on 2 CPUs; 20 rows with the same 100 queries took 6 to 10 s.)
+
 ### Converting a multi-threaded test to async
 
 When the test is about the async API, keep it async instead. Tests that fan out synchronous queries over remote (`.LinqService`) contexts starve the thread pool: every

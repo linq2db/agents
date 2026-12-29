@@ -182,6 +182,7 @@ On test-all, the Azure Windows SQL Server ≤2016 legs run the Linq tests on NET
 
 - **Hang:** the failed test is the only active one, `<n>` doesn't change, and the test ends right at the timeout (`1m 40s 027ms` for 100 s). The pool was free to fire the timer, so moving other tests off the pool changes nothing.
 - **Starvation:** tests of other provider lanes are active, usually one that blocks many pool threads, and the timeouts hit a different test each time ([`testing.md`](testing.md) has the test-side rule).
+- **Overloaded agent:** always the same heavy test, active on both providers of the leg at once, and running far longer than in green builds, while the rest of the run is as fast as usual. Compare its `[slow]` lines between red and green builds. The Azure Windows agents have 2 CPUs (`cpus=` in the `[parallel]` line) and also host the database container. `Timeout expired … obtaining a connection from the pool` then doesn't mean that the pool is full: count the connections the test needs against the pool size (default 100). Make the test's data smaller. (#6918: `EagerLoadMultiLevel` on SQL Server 2012. The link from load to timeout is concluded from the timings, not reproduced.)
 
 (#6856 against #6327: both are remote calls that time out. The five SQL Server hits of #6856 all had the first pattern, so #6709, the fix for #6327, didn't make #6872 redundant.)
 
