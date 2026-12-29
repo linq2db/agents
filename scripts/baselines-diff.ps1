@@ -49,6 +49,15 @@ Input — two forms (preferred first)
                                   | testBase:<regex>: one line per pattern:
                                   testBase | sampleProvider | providerCount | sampleStatus
                                   | [archetypes] | patternHash
+                                  statements | statements:<testBase regex>: each distinct
+                                  INSERT / UPDATE / DELETE / MERGE command of the ADDED files
+                                  once, on one line, with its tests and providers. Identifier
+                                  quoting, literals and parameter names don't count as a
+                                  difference. `[reads its target]` marks an INSERT that also
+                                  selects from the table it fills: legitimate for a copy
+                                  within one table, wrong for a plain Value insert. Modified
+                                  files hold no whole command: read them with digest
+                                  -WithDiff. (#6863: 1,207 added files, about 230 commands)
       -WithDiff                 — with -Select, also the sample's +/- lines
       -MaxDiffLines <int>       — cap on -WithDiff lines per pattern; 0 = no cap. Default 12
                                   for digest, no cap otherwise
@@ -252,7 +261,7 @@ if ($From) {
     }
 
     if ($doc.status -eq 'compared') {
-        if ($CompareTo -or $Select -in 'regressionCandidates', 'sizeOutliers') { Exit-WithError 'a -CompareTips result has only: digest | archetype:<name> | testBase:<regex>' }
+        if ($CompareTo -or $Select -match '^(regressionCandidates|sizeOutliers|statements)') { Exit-WithError 'a -CompareTips result has only: digest | archetype:<name> | testBase:<regex>' }
         if ($null -eq $doc.PSObject.Properties['changePatterns']) { Exit-WithError 'this -CompareTips result predates changePatterns, rerun it' }
         if ($Select -eq 'digest') {
             "# $($doc.branch): $($doc.old.tip) ($($doc.old.files) files) -> $($doc.new.tip) ($($doc.new.files) files)"
@@ -299,13 +308,57 @@ if ($From) {
         return
     }
 
+    # The added files as distinct commands. A pattern compares whole files, so one new test over seventy providers gives
+    # dozens of patterns that repeat the same few commands.
+    if ($Select -match '^statements(:(?<rx>.+))?$') {
+        $rx = if ($Matches['rx']) { $Matches['rx'] } else { '.' }
+        $writes = '(?m)^\s*(INSERT|UPDATE|DELETE|MERGE|UPSERT|REPLACE|ALTER TABLE .+\s(UPDATE|DELETE))\b'
+        $picked = @($doc.sql | Where-Object { ($_.namespace ? "$($_.namespace)." : '') + "$($_.class).$($_.method)" -match $rx })
+        $added = @($picked | Where-Object { $_.status -eq 'A' })
+        $shapes = [ordered]@{}
+        $commands = 0
+        $without = [System.Collections.Generic.List[string]]::new()
+        foreach ($s in $added) {
+            $body = (@($s.diff -split "`n" | Where-Object { $_.StartsWith('+') -and -not $_.StartsWith('+++ ') } | ForEach-Object { $_.Substring(1).TrimEnd("`r").TrimStart([char]0xFEFF) }) -join "`n")
+            # every command starts with a `-- <provider> <dialect>` line
+            $found = @([regex]::Split($body, "(?m)^(?=-- $([regex]::Escape($s.provider))\b)") | Where-Object { $_ -match $writes })
+            if ($found.Count -eq 0) { $without.Add($s.path); continue }
+            foreach ($command in $found) {
+                $commands++
+                $sqlText = $command -replace '(?m)^(-- .*|DECLARE\s.*|SET\s{2,}\S+\s*=.*)$', ''
+                $line = ($sqlText -replace '[\[\]"`]', '' -replace '\s+', ' ').Trim()
+                $key = $line -replace "(?<!\w)[NEU]?'(?:[^']|'')*'u?", "'?'" -replace '(?<![\w@:])[@:$](?!CTE_)\w+', '@p' -replace '(?<![\w.])\d+(\.\d+)?\b', '#'
+                if (-not $shapes.Contains($key)) {
+                    $selfRead = $false
+                    if ($line -match '\bINSERT INTO (?<target>\S+)(?<rest>.*)$') {
+                        $selfRead = $Matches['rest'] -match "\b(FROM|JOIN) $([regex]::Escape($Matches['target']))(?![\w.])"
+                    }
+                    $shapes[$key] = @{ sample = $line; selfRead = $selfRead; count = 0; providers = [System.Collections.Generic.SortedSet[string]]::new(); tests = [System.Collections.Generic.SortedSet[string]]::new() }
+                }
+                $shape = $shapes[$key]
+                $shape.count++
+                [void]$shape.providers.Add($s.provider)
+                [void]$shape.tests.Add("$($s.class).$($s.method)")
+            }
+        }
+        $truncated = @($added | Where-Object { $_.diffTruncated })
+        "# added files=$($added.Count) commands=$commands distinct=$($shapes.Count) readsItsTarget=$(@($shapes.Values | Where-Object { $_.selfRead }).Count) | not covered: $($picked.Count - $added.Count) file(s) not added (digest -WithDiff), $($without.Count) without a write command, $($truncated.Count) truncated (rerun the diff with -MaxDiffBytes 0)"
+        foreach ($path in $without) { "#   no write command: $path" }
+        foreach ($s in $truncated) { "#   truncated: $($s.path)" }
+        foreach ($shape in ($shapes.Values | Sort-Object { @($_.tests)[0] }, { $_.sample })) {
+            "## $(@($shape.tests) -join ', ') | $(Format-Providers $shape 0) | $($shape.count)$(if ($shape.selfRead) { ' [reads its target]' })"
+            $shape.sample
+        }
+        return
+    }
+
     if ($Select) {
         $rows = switch -Regex ($Select) {
             '^regressionCandidates$' { @($doc.regressionCandidates) }
             '^sizeOutliers$'         { @($doc.sizeOutliers) }
             '^archetype:(.+)$'       { $a = $Matches[1]; @($doc.changePatterns | Where-Object { @($_.regressionArchetypes) -contains $a }) }
             '^testBase:(.+)$'        { $rx = $Matches[1]; @($doc.changePatterns | Where-Object { $_.testBase -match $rx }) }
-            default { Exit-WithError "-Select: expected digest | regressionCandidates | sizeOutliers | archetype:<name> | testBase:<regex>, got '$Select'" }
+            default { Exit-WithError "-Select: expected digest | statements[:<regex>] | regressionCandidates | sizeOutliers | archetype:<name> | testBase:<regex>, got '$Select'" }
         }
         "# $($rows.Count) pattern(s): testBase | sampleProvider | providerCount | sampleStatus | [archetypes] | patternHash"
         $rows | ForEach-Object { Format-Pattern $_ }
