@@ -12,9 +12,15 @@
 - **MIN002** (Oracle `CASE` calls `Enumerable.Append`, which .NET Framework has from 4.7.1 only) — GAP-03 — the P7 census row said that `EnumerablePolyfills.cs:7` follows the API surface, although U-1 had measured that 4.7 lacks the method — — — preventable: yes
 - **MIN003** (ClickHouse workaround tied to the runtime, while the fault belongs to the driver version) — GAP-02 — A-8 states that the driver takes bytes on modern .NET, and TO-13 measured that with driver 1.5.0 only — — — preventable: yes
 
+## Round 3 — reviewed HEAD 0b9504a37 (2026-12-29), the maintainer's manual review
+
+- **SUG002** (T4 templates and single-target projects spell the framework instead of using the `TargetFrameworks.props` properties) — GAP-08 — the plan listed the templates as "still spelled out" without checking whether the T4 host expands MSBuild properties there; it does — — — preventable: yes
+- **SUG003** (comments, messages and docs name a framework version where it doesn't matter, so each bump has to touch them) — GAP-08 — the rename replaced `net462` with `net47` in place; no rule asks for neutral wording — — — preventable: yes
+- **SUG004** (nothing says when the ignored baseline frameworks can be removed) — GAP-03 — P7 lists the added items without their removal condition — — — preventable: yes
+
 ### Aggregate
 
-GAP-03 leads with three of six. All six concern what P7 knew, or should have known, about the framework move. A site-by-site census of the `#if NETFRAMEWORK` gates, with the netstandard2.0 arm run on .NET Framework, prevents both code defects and about half of MIN001. A recorded gate for the PR body prevents SUG001 and the other half of MIN001.
+Rounds 1 and 2: GAP-03 leads with three of six. All six concern what P7 knew, or should have known, about the framework move. A site-by-site census of the `#if NETFRAMEWORK` gates, with the netstandard2.0 arm run on .NET Framework, prevents both code defects and about half of MIN001. A recorded gate for the PR body prevents SUG001 and the other half of MIN001.
 
 ### Recommended durable fixes
 
