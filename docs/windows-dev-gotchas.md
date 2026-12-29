@@ -392,6 +392,20 @@ Get-ChildItem -Path $src -Filter 'pkg.*.nupkg' |
 
 Bit `NuGet/TestToolLocal.ps1` on PR #5539 round-4: the bracket-class filter would have made every `dotnet tool install` from the local source fail with "Cannot find linq2db.cli pointer nuget". Caught by Copilot before merge, but the failure was silent — no exception, just an empty match. Use the broad-filter + regex pattern when you need character-class precision.
 
+### `Get-ChildItem "dir/name*" -Recurse -Filter x` finds nothing
+
+With `-Recurse`, a wildcard in the last path segment is not expanded to folders first. Together with `-Filter` the call returns no files and no error, although `x` exists under a matching folder. Without `-Filter` it can walk the whole tree under `dir`. Resolve the folders first:
+
+```powershell
+# WRONG — 0 results
+Get-ChildItem 'dir/pr6145*' -Recurse -Filter linq2db.dll
+
+# RIGHT — 3 results on the same tree
+Get-Item 'dir/pr6145*' | Get-ChildItem -Recurse -Filter linq2db.dll
+```
+
+A literal folder and `dir/folder/*` both work. (#6145: the empty result was read as "no copy yet", and a download overwrote the library an earlier round had left there.)
+
 ### `%USERPROFILE%` is cmd-only — PowerShell passes it literally
 
 cmd.exe expands `%USERPROFILE%` to the actual profile path; PowerShell does NOT — `--tool-path %USERPROFILE%\tools\x86` invoked from a pwsh prompt passes the literal text `%USERPROFILE%\tools\x86`, and the tool / file system tries to use a directory named `%USERPROFILE%`.
