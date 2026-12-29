@@ -130,6 +130,12 @@ letting through:
      fails only where the test reaches Oracle 11 or Firebird < 4, so read each hit. A fluent `.IsIdentity()`, a constant
      as the name and a name passed to `CreateLocalTable` are not seen. (#6863: `RepeatingSubqueryIdentity`.) Measured: `7c05cc79d` 1 hit, that one;
      `origin/master~300...origin/master` 4.
+ 27. `longColumnsOnAccess`: an added mapped class with a `long` / `ulong` column, passed to an added `CreateLocalTable` in a
+     test whose `[DataSources]` doesn't exclude Access (or whose `[IncludeDataSources]` names it) - Access has no 64-bit
+     integer type, so `CREATE TABLE` fails on every Access leg - testing.md -> *Access has no 64-bit integer column*. A
+     column with another `DataType` / `DbType` is skipped. Not seen: a value converter to `long` (#6189), a `long` added to
+     an existing class. (#5943, #6189, #6268: each found by the Access legs.) Measured: #6268 at `a8da644d2` 1 hit, the
+     column; at `ba93ae97a`, fixed, 0; #5943 at `45e56fa0d` 2; `origin/master~300...origin/master` 0.
 
 Raw strings
 -----------
@@ -197,7 +203,7 @@ narrowedContinuations: [{file, line, attribute, text}],
 cacheMissOutsideQueryCacheTest: [{file, line, test, text}], handDuplicatedAreEqual: [{file, line, text}],
 invisibleChars: [{file, line, codepoint}], issueNamedMembers: [{file, line, name}], localModels: [{file, line, name, columns}],
 attributePadding: [{file, line, text, column, neighbourColumn}], issueFixtureFiles: [{file}],
-shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}], trailingWhitespace: [{file, line, text}], keylessLocalTables: [{file, line, name}], throwsGates: [{file, line, attribute, text}], continuationChains: [{file, line, text}], oneLineQueries: [{file, line, text}], dbLessFixtures: [{file, line, name}], anyExceptionAssertions: [{file, line, text}], longIdentityTables: [{file, line, name, length}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
+shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}], trailingWhitespace: [{file, line, text}], keylessLocalTables: [{file, line, name}], throwsGates: [{file, line, attribute, text}], continuationChains: [{file, line, text}], oneLineQueries: [{file, line, text}], dbLessFixtures: [{file, line, name}], anyExceptionAssertions: [{file, line, text}], longIdentityTables: [{file, line, name, length}], longColumnsOnAccess: [{file, line, name, text}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
 sweep product code for a raw U+FEFF / U+FFFD / control character a diff renders as nothing (#5991 NIT008).
 #>
 
@@ -312,6 +318,8 @@ $anyException = @()
 $pendingAny   = $null
 # check 26: added identity classes with a long table name, read together with check 20
 $longIdentity = @()
+# check 27: added mapped classes with a 64-bit integer column, read together with check 20
+$longModels   = @()
 $addedByFile   = @{}
 $pendingGate = $null
 # the opening text of a provider attribute whose closing `)]` has not been seen yet, added or context line
@@ -546,6 +554,7 @@ foreach ($l in $diff) {
 		$body20 = if ($l.Length -gt 0) { $l.Substring(1) } else { '' }
 		if ($body20 -match "^\t{$($pendingKeyless.tabs)}\}") {
 			if ($pendingKeyless.mapped -and -not $pendingKeyless.keyed) { $keylessModels += $pendingKeyless }
+			if ($pendingKeyless.mapped -and $pendingKeyless.longLine) { $longModels += $pendingKeyless }
 			if ($pendingKeyless.identity -and $pendingKeyless.table.Length -gt 20) {
 				$longIdentity += [pscustomobject]@{ file = $pendingKeyless.file; line = $pendingKeyless.line; name = $pendingKeyless.table; length = $pendingKeyless.table.Length }
 			}
@@ -555,6 +564,12 @@ foreach ($l in $diff) {
 			if ($body20 -match '\[[^\]]*\b(PrimaryKey|Identity)\b|\bIsPrimaryKey\s*=\s*true') { $pendingKeyless.keyed = $true }
 			if ($body20 -match '\[[^\]]*\bColumn\b')               { $pendingKeyless.mapped = $true }
 			if ($body20 -match '^\s*\[[^\]]*\b(Identity|SequenceName)\b') { $pendingKeyless.identity = $true }
+			# check 27: a 64-bit integer column; one that names another type for the database is not one there
+			if (-not $pendingKeyless.longLine -and $body20 -match '^\s*(?:\[.*\]\s*)?public\s+(?:long|ulong)\??\s+\w+\s*(?:\{|;|=(?!>))' -and
+				$body20 -notmatch '\bNotColumn\b|\bIsColumn\s*=\s*false|\bDbType\s*=|\bDataType\s*=\s*(?:LinqToDB\.)?DataType\.(?!U?Int64\b)') {
+				$pendingKeyless.longLine = $line
+				$pendingKeyless.longText = $body20.Trim()
+			}
 		}
 	}
 
@@ -733,7 +748,7 @@ foreach ($l in $diff) {
 					# a name given as a constant is not resolved, so the class is not judged
 					elseif ($t -match '^\[\s*Table\s*\((?:\s*|.*\bName\s*=\s*)[A-Za-z_][\w.]*\s*[,)]') { $table26 = '' }
 				}
-				$pendingKeyless = [pscustomobject]@{ file = $file; line = $line; name = $name20; tabs = (Get-Tabs $text); mapped = $tableAttr; keyed = $hasBase; table = $table26; identity = $false }
+				$pendingKeyless = [pscustomobject]@{ file = $file; line = $line; name = $name20; tabs = (Get-Tabs $text); mapped = $tableAttr; keyed = $hasBase; table = $table26; identity = $false; longLine = 0; longText = $null }
 			}
 
 			# check 9: collect `var <name> = ...;` initialisers, read across lines to the statement's `;`
@@ -894,12 +909,12 @@ foreach ($l in $diff) {
 if ($pendingTrace) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
 if ($pendingAny) { $anyException += $pendingAny }
 
-# check 20: a keyless model counts once the same file's added lines create a local table and name the type
-$keylessTables = @()
-$sweptFiles    = @{}
-foreach ($m in $keylessModels) {
+# checks 20 and 27: whether an added `CreateLocalTable` creates a table for the class $m in a test whose provider attribute
+# passes $reaches, a filter over the attribute's kind ('include' / 'exclude' / 'feature') and its text
+$sweptFiles = @{}
+function Test-LocalTableReach($m, [scriptblock] $reaches) {
 	$added = @($addedByFile[$m.file])
-	if (-not ($added.text -match '\bCreateLocalTable\b')) { continue }
+	if (-not ($added.text -match '\bCreateLocalTable\b')) { return $false }
 	if (-not $sweptFiles.ContainsKey($m.file)) {
 		$sweptFiles[$m.file] = if ($IncludeWorkingTree) { @(Get-Content -LiteralPath (Join-Path $Repo $m.file)) }
 			else { @(git -C $Repo show "$(if ($Ref) { $Ref } else { 'HEAD' }):$($m.file)") }
@@ -907,28 +922,47 @@ foreach ($m in $keylessModels) {
 	$src = $sweptFiles[$m.file]
 	# the type named on an added `CreateLocalTable` line, or as the element of the rows it is given (`X[] rows`, `new X`,
 	# `List<X>`) with a `CreateLocalTable` within the next lines - not the model's own `X[] Data` - in a test whose provider
-	# attribute, read from the swept file, can reach YDB: an `[IncludeDataSources]` naming it, or a `[DataSources]` /
-	# feature source not excluding it. Most keyless local tables sit in tests narrowed to other providers.
-	$n   = [regex]::Escape($m.name)
-	$hit = $false
+	# attribute is read from the swept file. Most such local tables sit in tests narrowed to other providers.
+	$n = [regex]::Escape($m.name)
 	foreach ($u in $added) {
-		if ($hit) { break }
 		$create = -1
 		if ($u.text -match '\bCreateLocalTable\b' -and $u.text -match "\b$n\b") { $create = $u.line - 1 }
 		elseif ($u.text -match "\b$n\s*\[\]|\bnew\s+$n\b|\b(?:List|IEnumerable|IList)<$n>") {
 			for ($k = $u.line - 1; $k -le [Math]::Min($src.Count - 1, $u.line + 9); $k++) { if ($src[$k] -match '\bCreateLocalTable\b') { $create = $k; break } }
+			# rows written inline, below the call: `db.CreateLocalTable(` / `[` / `new X { … },` (#6268)
+			for ($k = $u.line - 2; $create -lt 0 -and $k -ge [Math]::Max(0, $u.line - 5); $k--) { if ($src[$k] -match '\bCreateLocalTable\s*\(\s*(?:\w+,\s*)?(?:\[|new\s*\[\]\s*\{?)?\s*$') { $create = $k } }
 		}
 		if ($create -lt 0) { continue }
 		# the provider attribute of the test holding the `CreateLocalTable` call
 		for ($j = $create; $j -ge [Math]::Max(0, $create - 60); $j--) {
-			$a = $src[$j]
-			if ($a -match '\[\s*IncludeDataSources\s*\(') { $hit = $a -match 'Ydb'; break }
-			if ($a -match '\[\s*(?:DataSources|\w+(?:ContextSource|DataSources))\s*[\(\]]') { $hit = $a -notmatch 'Ydb'; break }
+			$a    = $src[$j]
+			$kind = if ($a -match '\[\s*IncludeDataSources\s*\(') { 'include' }
+				elseif ($a -match '\[\s*DataSources\s*[\(\]]') { 'exclude' }
+				elseif ($a -match '\[\s*\w+(?:ContextSource|DataSources)\s*[\(\]]') { 'feature' }
+			if (-not $kind) { continue }
+			# a provider list wrapped over several lines, read to its closing `)]`
+			if ($kind -ne 'feature') {
+				$a = $a.Substring([regex]::Match($a, '\[\s*(?:Include)?DataSources\b').Index)
+				for ($k = $j + 1; $a -match '^\[\s*\w+\s*\(' -and $a -notmatch '\)\s*\]' -and $k -lt [Math]::Min($src.Count, $j + 12); $k++) { $a += ' ' + $src[$k].Trim() }
+			}
+			if (& $reaches $kind $a) { return $true }
+			break
 		}
 	}
-	if ($hit) { $keylessTables += [pscustomobject]@{ file = $m.file; line = $m.line; name = $m.name } }
+	return $false
 }
 
+# check 20: a keyless model whose table a test reaching YDB creates: an `[IncludeDataSources]` naming it, or a
+# `[DataSources]` / feature source not excluding it
+$keylessTables = @($keylessModels | Where-Object {
+	Test-LocalTableReach $_ { param($kind, $a) if ($kind -eq 'include') { $a -match 'Ydb' } else { $a -notmatch 'Ydb' } }
+} | ForEach-Object { [pscustomobject]@{ file = $_.file; line = $_.line; name = $_.name } })
+
+# check 27: a 64-bit integer column in a table that a test reaching Access creates. The feature sources (CTE, merge, ...)
+# leave Access out, so only `[DataSources]` not excluding it and `[IncludeDataSources]` naming it count
+$longColumns = @($longModels | Where-Object {
+	Test-LocalTableReach $_ { param($kind, $a) switch ($kind) { 'include' { $a -match 'Access' } 'exclude' { $a -notmatch '\bAll(?:Native)?Access\b' } default { $false } } }
+} | ForEach-Object { [pscustomobject]@{ file = $_.file; line = $_.longLine; name = $_.name; text = $_.longText } })
 # check 8: read each file once, at the swept state, and look for `[QueryCacheTest]` on the test and its fixture
 $signatureRx = '^\s*(?:(?:public|private|protected|internal|static|async|override|virtual|sealed|unsafe)\s+)*(?!(?:return|await|yield|throw|new|else|var)\b)[\w<>\[\],\?\.]+\s+(\w+)\s*(?:<[^()]*>)?\s*\('
 
@@ -1036,6 +1070,7 @@ $json = [ordered]@{
 	dbLessFixtures = @($dbLessFixtures)
 	anyExceptionAssertions = @($anyException)
 	longIdentityTables = @($longIdentity)
+	longColumnsOnAccess = @($longColumns)
 } | ConvertTo-Json -Depth 4
 
 if ($Summary) {

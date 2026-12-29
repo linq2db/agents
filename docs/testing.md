@@ -1037,7 +1037,7 @@ A correlated outer join whose condition is anything but `a = b AND …` (a range
 
 ### Access has no 64-bit integer column
 
-Access (Jet and ACE, OleDb and ODBC) has no 64-bit integer type, so a `CreateLocalTable` whose class has a `long` / `ulong` column fails with `Syntax error in field definition` on all four Access legs, direct and remote. Keep `Int64` cells in a sibling test with `[DataSources(TestProvName.AllAccess)]` and that measured failure on the line above, so the rest of the test still runs on Access (the repo's existing `Int64` tests exclude `AllAccess` the same way). (#5943: 16 Access cases on GitHub run 39446372309.)
+Access (Jet and ACE, OleDb and ODBC) has no 64-bit integer type, so a `CreateLocalTable` whose class has a `long` / `ulong` column fails with `Syntax error in field definition` on all four Access legs, direct and remote. `Access.LibRed.Mdb` fails too, with `Cannot raise this database to version 0x05`, and needs no database server, so run it before pushing such a test. When the column's type doesn't matter to the test, use `decimal` (#6268: `long?` turned five legs red, `decimal?` passes on LibRed and ACE). Otherwise keep `Int64` cells in a sibling test with `[DataSources(TestProvName.AllAccess)]` and that measured failure on the line above, so the rest of the test still runs on Access (the repo's existing `Int64` tests exclude `AllAccess` the same way). (#5943: 16 Access cases on GitHub run 39446372309.)
 
 ### SQL CE can't convert a bare NULL to `float`, `real` or `ntext` in a set operation
 
