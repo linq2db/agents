@@ -29,6 +29,7 @@ Two populations reach that block:
 - No public API change and no change to the build visitor's client-evaluation rules.
 - An arm not taken must not start to throw where master skipped it. Measured, see U-2. Arms that worked on master only because the client evaluated them are listed in P10.
 - SQL may change only where a conditional reaches the deleted block and an arm holds something expose rewrites: a captured query, an `[ExpressionMethod]` call, a member map, an `Expression<>` argument. The parameter becomes the sub-query or the expanded expression.
+- (A-3) Beyond that, a conditional whose test only reads client values and data contexts, with a query in a branch, loses its `CASE`: the branch is chosen while the query-cache key is built.
 - User-visible delta: such an arm is read by the statement itself, not by a separate earlier command.
 
 ## P4 Unknowns (M/L)
@@ -58,12 +59,14 @@ Two populations reach that block:
 - E-4 `Tests/Linq/Update/InsertTests.cs:InsertConditionalRepeatingSubquery` — new tests, with the `_StaticTable` and `_ExpressionMethod` variants
 - E-5 `Tests/Linq/Update/UpdateTests.cs:UpdateConditionalRepeatingSubquery` — new test
 - E-6 `Tests/Linq/Linq/ExpressionTests.cs:ConditionalOverContextMemberRunsOneCommand` — new test for population B
-- E-7 `Source/LinqToDB/Internal/Linq/Builder/Visitors/ExposeExpressionVisitor.cs:IsQueryChoice` — A-1
+- E-7 `Source/LinqToDB/Internal/Linq/Builder/Visitors/ExposeExpressionVisitor.cs:GetClientTest` — A-1 as `IsQueryChoice`, replaced by A-3
 - E-8 `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.cs:ExposeExpression`, `Source/LinqToDB/Internal/Linq/Builder/ExpressionBuilder.SqlBuilder.cs:ConvertExpression`, `Source/LinqToDB/Internal/Linq/CompiledTable{T}.cs:BuildQuery` — A-1, pass `isCacheKey`
 - E-9 `Source/LinqToDB/Internal/Linq/Query{T}.cs:GetQuery` — A-1
 - E-10 `Tests/Linq/Linq/ExpressionTests.cs:ConditionalSequenceOverContextMember` — A-2
 - E-11 `Tests/Linq/Update/InsertTests.cs:InsertConditionalRepeatingSubquery_ExpressionMethod` — A-2
 - E-12 `Tests/Linq/Linq/ExpressionTests.cs:ConditionalSequenceOverContextMember_QueryFilterCapturedQueries` — A-2
+- E-13 (A-3) `Source/LinqToDB/Internal/Linq/Builder/ExpressionTreeOptimizationContext.cs:CanBeEvaluatedOnClient` — an internal overload that accepts a data context as a value
+- E-14 (A-3) `Tests/Linq/Linq/ExpressionTests.cs:ConditionalQueryOverContextItself` — and the other new tests of TO-17 … TO-26
 
 ## P7 Impact map (M/L)
 
@@ -79,6 +82,9 @@ Two populations reach that block:
 
 - `Source/LinqToDB/Internal/Linq/ExpressionQuery.cs:75,132,259,296,447` — readers of `dependsOnParameters`: they stop keeping the exposed tree (A-1) — covered by E-9
 - `Source/LinqToDB/Internal/Linq/Builder/TableBuilder.cs:141,209`, `AssociationHelper.cs:68,237`, `ExpressionBuilder.QueryBuilder.cs:516`, `CompiledTable{T}.cs`, `Internals.cs:47` — expose callers that never choose (A-1) — covered by E-8
+- (A-3) `Source/LinqToDB/Internal/Linq/Builder/ExpressionTreeOptimizationContext.cs:CanBeEvaluatedOnClient` — the existing public overload passes `false`, so its callers are unchanged (searched `CanBeEvaluatedOnClient(` across `Source/LinqToDB`) — covered by E-13
+- (A-3) `Source/LinqToDB/Internal/Linq/Query{T}.cs:140` — the only caller that chooses; `dependsOnParameters` is set for every exposed tree, so no `IQueryable` keeps a choice (searched `isCacheKey`, `dependsOnParameters`, critic round 7) — covered by E-9
+- (A-3) TO-7 `ConditionalOverContextMemberRunsOneCommand` loses its `CASE` in the baselines of every provider — covered by E-7
 
 ## P8 Test obligations (M/L)
 
@@ -92,10 +98,10 @@ Two populations reach that block:
 
 ## P9 Verification gates
 
-- G-01: blocked — waits for the full provider run in CI. The run on `443be3d98` was red on five cases of three new tests (A-2) and green elsewhere. Working tree of A-2 on `cbd858cef`, Testing, net11.0: YDB 6 passed, the four SQLite configurations 81 passed, 0 failed; the Informix gate is not run yet. Final tree of A-1, Testing, net11.0, SQLite.MS, DuckDB, SqlCe, Access.LibRed.Accdb, Access.Ace.OleDb with their remote contexts: 91 passed, 0 failed, 0 skipped. TO-1 `InsertConditionalRepeatingSubquery`, TO-2 `InsertConditionalRepeatingSubquery_StaticTable`, TO-3 `InsertConditionalRepeatingSubquery_ExpressionMethod`, TO-4 `UpdateConditionalRepeatingSubquery`, TO-7 `ConditionalOverContextMemberRunsOneCommand` fail on master by command count (5 or 2 instead of 1); TO-5 `ComplexStringProjectionTest` and TO-6 `HandBuiltArrayAccessInUnvisitedConditionalBranch` pass on both. Before A-1, TO-1 … TO-3 and TO-7 also passed on Firebird.5 and YDB, and TO-4 failed on Firebird.5 until #6642. TO-8 `ConditionalSequenceOverContextMember`, TO-9 `ConditionalSequenceOverContextMember_ReusedQuery`, TO-10 `ConditionalSequenceOverContextMember_QueryFilter`, TO-11 `ConditionalOverContextMember_CompiledQuery`, TO-12 `ConditionalSequenceOverContextMember_OtherReads`, TO-13 `ConditionalOverCapturedValue_ReusedQuery`, TO-14 `ConditionalOverContextMember_QueryFilter`, TO-15 `ConditionalSequenceOverExpressionMethod`, TO-16 `ConditionalSequenceOverContextMember_QueryFilterCapturedQueries`; the mutations of TO-9, TO-10 and TO-15 change the result as predicted. `test-diff-sweep.ps1` at `443be3d98`: chains 0, narrowedSets 12 (narrowedWithoutReason 0), throwsGates 1 (YDB on TO-4, measured), every other category 0, listed in the `conventions:` line of A-1
-- G-02: blocked — baselines need CI on the PR
-- G-05: pass — working tree of A-2 on `cbd858cef`: `Tests/Linq/Tests.csproj -c Release -f net10.0`, exit 0. Final tree of A-1: `dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f netstandard2.0` and `Tests/Linq/Tests.csproj -c Release -f net10.0`, 0 warnings, 0 errors
-- G-09: pass — `code-reviewer` read the first diff (2026-12-23, `725ef4d5d`: 3 MAJ of one cause, #6421, plus YDB on TO-4, 5 MIN, 4 NIT) and the diff of A-1 (2026-12-27: `IEnumerable<T>` arms and filters over captured queries were refused, fixed); critic round 5 read the change after that. `style-sweep.ps1` 0
+- G-01: blocked — waits for the full provider run in CI on the commit of A-3. The run on `cc7ff3dcd` was green everywhere (GitHub 52397764991, Azure 28058). A-3, Testing, net11.0: the fix passes all conditional tests on SQLite.MS, SQLite.Classic and DuckDB with their remote contexts; per-test red→green and mutations in the A-3 rows. `test-diff-sweep.ps1` at `bcc79b358`: the counts of A-3. At `cc7ff3dcd`: chains 0, narrowedSets 12 (narrowedWithoutReason 0), throwsGates 1 (YDB on TO-4, measured), every other category 0. The run on `443be3d98` was red on five cases of three new tests (A-2) and green elsewhere. Working tree of A-2 on `cbd858cef`, Testing, net11.0: YDB 6 passed, the four SQLite configurations 81 passed, 0 failed; the Informix gate is not run yet. Final tree of A-1, Testing, net11.0, SQLite.MS, DuckDB, SqlCe, Access.LibRed.Accdb, Access.Ace.OleDb with their remote contexts: 91 passed, 0 failed, 0 skipped. TO-1 `InsertConditionalRepeatingSubquery`, TO-2 `InsertConditionalRepeatingSubquery_StaticTable`, TO-3 `InsertConditionalRepeatingSubquery_ExpressionMethod`, TO-4 `UpdateConditionalRepeatingSubquery`, TO-7 `ConditionalOverContextMemberRunsOneCommand` fail on master by command count (5 or 2 instead of 1); TO-5 `ComplexStringProjectionTest` and TO-6 `HandBuiltArrayAccessInUnvisitedConditionalBranch` pass on both. Before A-1, TO-1 … TO-3 and TO-7 also passed on Firebird.5 and YDB, and TO-4 failed on Firebird.5 until #6642. TO-8 `ConditionalSequenceOverContextMember`, TO-9 `ConditionalSequenceOverContextMember_ReusedQuery`, TO-10 `ConditionalSequenceOverContextMember_QueryFilter`, TO-11 `ConditionalOverContextMember_CompiledQuery`, TO-12 `ConditionalSequenceOverContextMember_OtherReads`, TO-13 `ConditionalOverCapturedValue_ReusedQuery`, TO-14 `ConditionalOverContextMember_QueryFilter`, TO-15 `ConditionalSequenceOverExpressionMethod`, TO-16 `ConditionalSequenceOverContextMember_QueryFilterCapturedQueries`; the mutations of TO-9, TO-10 and TO-15 change the result as predicted. `test-diff-sweep.ps1` at `443be3d98`: chains 0, narrowedSets 12 (narrowedWithoutReason 0), throwsGates 1 (YDB on TO-4, measured), every other category 0, listed in the `conventions:` line of A-1
+- G-02: blocked — baselines need CI on the commit of A-3. On `cc7ff3dcd` (tip `0cceea04777`): 419 added, 4 modified, all read, nothing wrong
+- G-05: pass — merged tree `2755923b9`: `Source/LinqToDB/LinqToDB.csproj -c Release` for every TFM and `Tests/Linq/Tests.csproj -c Release -f net10.0`, exit 0. Working tree of A-2 on `cbd858cef`: `Tests/Linq/Tests.csproj -c Release -f net10.0`, exit 0. Final tree of A-1: `dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f netstandard2.0` and `Tests/Linq/Tests.csproj -c Release -f net10.0`, 0 warnings, 0 errors
+- G-09: pass — `code-reviewer` read the first diff (2026-12-23, `725ef4d5d`: 3 MAJ of one cause, #6421, plus YDB on TO-4, 5 MIN, 4 NIT) and the diff of A-1 (2026-12-27: `IEnumerable<T>` arms and filters over captured queries were refused, fixed); critic round 5 read the change after that. Review round 2 (2026-12-30) read `cc7ff3dcd` (1 MAJ, 2 MIN, fixed by A-3); critic rounds 7 and 8 read A-3. `style-sweep.ps1` 0
 - PR: [#6743](https://github.com/linq2db/linq2db/pull/6743), draft, merges after [#6863](https://github.com/linq2db/linq2db/pull/6863)
 
 ## P10 Adjudicated (M/L)
@@ -177,9 +183,66 @@ Merge commit `cbd858cef` (master 13143020e): no conflict.
 
   conventions: testing.md → *A narrowed provider set is a claim*, *Gating an assertion failure*, *A new test in an existing fixture copies its sibling's capability idioms*; swept `origin/master` against the working tree with `test-diff-sweep.ps1 -IncludeWorkingTree`: chains 0, nestedChains 0, narrowedSets 12 (narrowedWithoutReason 0), issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 1 (YDB on TO-4, measured), continuationChains 0, oneLineQueries 0, dbLessFixtures 0, anyExceptionAssertions 0, longIdentityTables 0.
 
+### A-3 (2026-12-30) — the test alone decides, whatever the conditional returns
+
+class: a conditional whose test reads only client values and data contexts, over what the test reads and what the branches hold. Enumerated by `probe-r2.cs` (45 shapes), `probe-r3.cs` (21), `probe-r4.cs` (45), `probe-r6.cs` (17) and `probe-r8.cs` (8 filter shapes, nested ones included, and 4 in `Where`) on master 13143020e, the head `cc7ff3dcd` and the fix, SQLite and DuckDB (r8: SQLite), flag switched between runs. The library of the final code (`lib-fix2`) ran in all of them.
+
+  re-derives: P3, P4 (U-5, U-7, U-8), P5 (D-3), P6 (E-7, E-13, E-14), P7 (the A-3 rows), P8 (TO-17 … TO-26), P9 (G-01, G-02, G-05), P10
+
+  conventions: testing.md → *Test layout*, *A narrowed provider set is a claim*, *Testing query cache HIT / MISS behaviour*, *Gating an assertion failure* (no new gate), *A new test in an existing fixture copies its sibling's capability idioms*; swept `origin/master` against the working tree with `test-diff-sweep.ps1`: chains 0, nestedChains 0, narrowedSets 21 (narrowedWithoutReason 0), issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 1 (YDB on TO-4, measured), continuationChains 0, oneLineQueries 0, dbLessFixtures 0, anyExceptionAssertions 0, longIdentityTables 0, longColumnsOnAccess 0.
+
+Merge commit `2755923b9` (master b1f8ff5b4, #6725): no conflict, no file shared with this branch. It brings two `[ActiveIssue]` gates (#6665, Access), `Math.Sqrt` over NULL, still open and not touched by this branch.
+
+**Why.** Review round 2 on `cc7ff3dcd` measured regressions from master that D-2 leaves:
+
+- the context itself in the test: `other != null`, `other == null`, `db is DataConnection`, also beside `db.Flag`. The builder's check that `IsQueryChoice` reused accepts a context only below a member or a call.
+- `IEnumerable<T>` branches from an `[ExpressionMethod]`, which are queries only once they are expanded.
+- a conditional that is not a sequence but holds a query: `(db.Flag ? q1.First() : q2.First()).Id`, `Math.Abs(other != null ? q.Count() : 1)`.
+
+**D-3 — replaces the condition of D-2.**
+
+- **chosen:** the conditional is decided on the client when a branch holds an `IQueryable`, as written or once it is exposed, and the visited test is evaluable by the builder's check with a data context accepted as a value too. The type of the conditional no longer counts. The test is evaluated as written, with its `[ExpressionMethod]` calls expanded, so that a stub body does not run. While the exposed tree is the query-cache key, one branch is taken. For the other callers of expose (filters, associations) nothing is chosen: a value that SQL can choose stays in the statement, as on `cc7ff3dcd`; any other conditional that is a client value as a whole stays one, as on master; one that is not is exposed with both branches, as on `cc7ff3dcd`.
+- **rejected:** keeping master's early return for these shapes. It keeps the defect of #6727, a separate synchronous command for a query in a branch, and is what D-1 deletes. Three point fixes, one per shape: each round so far found one more shape of the same rule. Folding every conditional over a context member: as in D-2, a conditional without a query keeps its SQL and its one cached query. Leaving every such conditional in a filter to the client (first version of A-3): it brought the separate command back for values (critic round 7).
+- **failure mode of the choice:** P3 allowed a change of SQL only where a conditional reached the deleted block. D-3 goes further, on the maintainer's decision: a value conditional with a query in a branch, one that reads the row included, loses its `CASE` and the query of the branch not taken, and has one cached query per value of the flag.
+
+**P4 additions**
+
+- U-5 is corrected: its "values … give the same rows on master and head" holds for the shapes it names only. A value conditional whose test uses the context itself, a row, and `IEnumerable<T>` from an `[ExpressionMethod]` were refused on `cc7ff3dcd` — resolved-by probe-r3, probe-r4, probe-r8
+- U-7 Does an untyped NULL left by the choice need a type in a set operation, projection, grouping, ordering, aggregate or insert? No difference between master, `cc7ff3dcd` and the fix — resolved-by probe-r6 (SQLite, DuckDB, PostgreSQL 17, SQL Server 2022, DB2, Oracle 23); Firebird is left to CI
+- U-8 Does an `[ExpressionMethod]` property of the context as the test run its body? Yes, on master, `cc7ff3dcd` and the fix alike, with and without a query in a branch — resolved-by probe-r6
+
+**Edit-points**
+
+- E-7 `ExposeExpressionVisitor.cs` — `IsQueryChoice` becomes `GetClientTest` and `HasQuery`; `VisitConditional`, `VisitBranch`
+- E-13 `Source/LinqToDB/Internal/Linq/Builder/ExpressionTreeOptimizationContext.cs:CanBeEvaluatedOnClient` — an internal overload with `allowDataContext`
+- E-14 `Tests/Linq/Linq/ExpressionTests.cs:ConditionalQueryOverContextItself` — and the other new tests of TO-17 … TO-26
+
+**Impact:** the rows tagged (A-3) in P7.
+
+**Obligations**
+
+- TO-17 `ConditionalQueryOverContextItself`: `!= null`, `== null`, `is` beside a flag, and a value conditional in `Math.Abs`, null and flag switched — SQLite — red→green against `cc7ff3dcd`; green on master
+- TO-18 `ConditionalQueryOverContextMember_ExpressionMethod`: branches that become queries when expanded; a stub-bodied `[ExpressionMethod]` as the test, with the context as its argument and without one, for a sequence and for a value — SQLite — red→green against `cc7ff3dcd`
+- TO-19 `ConditionalRowOverContextMember`: a row of one of two queries, also with a branch not taken that cannot be read — SQLite — red→green against `cc7ff3dcd`; its first query is green on master
+- TO-20 `ConditionalQueryOverContextMember_Projection`: `(db.Flag ? q1 : q2).ToList()` and `db.Flag ? null : q.ToList()` in a projection — all, remote included — red→green against master; characterization for D-3
+- TO-21 `ConditionalRowOverContextMember_QueryFilter`: the row shape in a filter over captured queries, reused and new — SQLite.MS — red→green against `cc7ff3dcd`; green on master
+- TO-22 `ConditionalQueryOverContextMember_ReusedProjection`: an eager-loaded list over a flag that is not part of the query-cache key, one reused `IQueryable`, cache on and off — SQLite — red→green against master
+- TO-23 `ConditionalOverContextMember_WithoutQueryKeepsOneCachedQuery`: `db.Flag ? p.ID : 3 - p.ID` run for both values takes one cached query — SQLite.MS — proof: mutation (drop the `HasQuery` condition). The SQL text can't show it: every build, master included, folds the condition when the statement is written (probe-r7)
+- TO-24 `ConditionalValueOverContextMember_QueryFilter`: a value chosen in a filter beside a captured query takes one command — SQLite.MS — red→green against master
+- TO-25 `ConditionalQueryOverContextMember_ExpressionMethodQueryFilter`: branches that become queries when expanded, in a filter — SQLite.MS — red→green against `cc7ff3dcd`; green on master; proof also by mutation (no client value after the expansion)
+- TO-26 `ConditionalQueryOverContextItself_QueryFilter`: a value whose test uses the context itself, in a filter — SQLite.MS — red→green against `cc7ff3dcd`; green on master; proof also by mutation (a scalar never stays a client value)
+
+**P10 additions**
+
+- SQL Server refuses an aggregate over a sub-query, so `Max(x => db.Flag ? null : subquery)` fails there when the branch with the sub-query is taken. Master ran the sub-query first. Already so on `cc7ff3dcd` (probe-r6); the class "a provider refuses the sub-query" that P10 already lists. Stated in the PR.
+- `LocalFn(db.Flag ? 0 : q.Count())` and `Take(() => db.Flag ? 1 : q.Count())` are refused when the branch with the query is taken. Master ran the query first. Both are refused without the conditional on every build (probe-r3), the class that P10 already lists. Stated in the PR.
+- `query.First()` in the chosen branch over no rows gives NULL, so no row matches; master ran it first and threw "Sequence contains no elements" (probe-r8). Stated in the PR.
+- The check `IsCompilable(clientTest)` in `GetClientTest` is not covered by a test: the mutation that drops it survives. It guards a test that is evaluable once visited but not as written; no such shape was found.
+- The four modified baselines on `cc7ff3dcd` are `HandBuiltArrayAccessInUnvisitedConditionalBranch` on the SQLite configurations: the hand-built tree now gives the SQL of the compiler-built one (TO-6).
+
 ## P12 Critic verdict (M/L)
 
-**Current verdict: holds**
+**Current verdict: weak, objections acted on** (round 8)
 
 **Round 1 (2026-12-22, whole plan, `fable`) — refuted**
 
@@ -218,10 +281,28 @@ Merge commit `cbd858cef` (master 13143020e): no conflict.
 
 - No objection. Taken after the diff read, which had found that `IEnumerable<T>` arms and filters over captured queries were refused although master answers them. Changed before the round: `IsQueryChoice`, D-2, U-5, TO-8, TO-16.
 
-**Round 6 (2026-12-28, delta A-2 on `cbd858cef`, uncommitted, `fable`) — weak**
+**Round 6 (2026-12-28, delta A-2 on `cbd858cef`, uncommitted, committed as `cc7ff3dcd`, `fable`) — weak**
 
 - The number of failing cases was wrong. Changed: five.
 - The reason given for E-12 did not match its siblings. Changed: A-2.
 - The new YDB statement was not measured. Measured on the server: right for both flag values.
 - The Informix gate leaves two source rows unasserted. Changed: stated in E-11.
 - Sound: no edit weakens a red→green claim, and the gate matches only the padded value.
+
+**Round 7 (2026-12-30, first version of A-3 on `cc7ff3dcd`, `fable`) — weak**
+
+- P3 did not say that D-3 changes the SQL of a conditional whose branch reads the row. Changed: P3, D-3.
+- A value in a filter was back to a separate command. Changed: `IsClientValue`, TO-24.
+- The flag of TO-20 is part of the query-cache key. Changed: TO-22.
+- An `[ExpressionMethod]` test without an argument and a conditional without a query had no test. Changed: TO-18, TO-23.
+- An `[ExpressionMethod]` property as the test, and an untyped NULL left by the choice. Measured: no difference from master (U-7, U-8).
+- The check for a query ran after the more expensive one. Changed: `HasQuery` runs first.
+- Sound: no path reuses a chosen branch.
+
+**Round 8 (2026-12-30, final A-3 on `cc7ff3dcd`, committed as `bcc79b358`, `fable`) — weak**
+
+- Two clauses of the filter rule had no test. Changed: TO-25, TO-26.
+- Nested conditionals in a filter might run a query that master skips. Measured (probe-r8): rows, commands and exceptions are master's.
+- probe-r6 had run on the first version. Repeated on the final one: identical output on SQLite, DuckDB, PostgreSQL 17, SQL Server 2022, DB2 and Oracle 23.
+- "Everything else stays the client value" in D-3 was wrong. Changed: D-3.
+- Sound: only the cache-key caller evaluates the test, and each branch is visited at most once.
