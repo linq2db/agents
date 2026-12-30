@@ -87,6 +87,7 @@ Use the reply structure:
     hand-rolled loops, and a static field shared by parallel test cases misnamed the output.)
   - **comment**: draft a goal-level comment on the PR or issue. It cites the evidence links and, on `unclear`, poses `questionsForAuthor`. Follow [`github-authoring.md`](../../docs/github-authoring.md). Posting it is a **separate** go-ahead.
   - **issue**: on `rescope`, run `/create-issue` for the design-level fix, linked to the PR.
+  - **split**: on `rescope`, when the PR carries a second feature, move that feature to its own PR. Follow [`split-pr`](../split-pr/SKILL.md) → *Taking a feature out of the originating PR*.
 
 On `sound`, the default is **continue**. Say so in one line, and don't ask for the disposition.
 
