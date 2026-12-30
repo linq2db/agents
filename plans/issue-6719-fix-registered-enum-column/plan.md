@@ -117,6 +117,8 @@ Measured on master: 168 of 212 cases (`CreateDatabase` included) of the new fixt
 - E-11 `Source/LinqToDB/Data/CommandInfo.cs:GetDataParameters` — a member of type `E` is converted through the chain before the step that `S` takes; a `DataParameter` converter of an enum on the way is used
 - E-12 `Source/LinqToDB/PublicAPI/PublicAPI.Unshipped.txt` — the two public helpers of E-1
 - E-9 `Tests/Linq/Linq/RegisteredEnumColumnTests.cs:RegisteredEnumColumnTests` — new fixture
+- E-13 `Source/LinqToDB/Internal/DataProvider/DB2/DB2SqlExpressionConvertVisitor.cs:ConvertConversion` — a bound parameter keeps its cast to a text type with a length or to a type with a precision (A-2)
+- E-14 `Tests/Linq/Linq/ConcatUnionTests.cs:ConcatParameterBesideSizedColumn` — new test for E-13
 
 ## P7 Impact map (M/L)
 
@@ -140,6 +142,7 @@ Measured on master: 168 of 212 cases (`CreateDatabase` included) of the new fixt
 - Tests with a registration: `ComplexTests2.cs:167`, `ConverterInsertTests.cs:100,106`, all onto `string`; enum-valued `MapValue`s: `ConvertTests.cs:338` (conversion only) — searched `SetDefaultFromEnumType` and `MapValue\([A-Z]\w*\.` in `Tests` — out-of-scope
 - Open work on the same code: #6277 changes `VisitConditional` at the same line for a cast arm, one text conflict, both parts are needed; it changes neither `ColumnDescriptor.cs` nor `GetDefaultMappingFromEnumType` — searched its diff and `.claude/plans/` — covered by E-6
 - Stores that `CorrespondByNumber` reads (A-1): the static `Converter` is written only by `Converter.SetConverter` (`Converter.cs:113`); a schema gets generated converters for an enum pair only from `GetConverter<E, S>()` (`MappingSchema.cs:544`, P10); the `TryGetConvertExpression` overrides (Oracle, SQL Server) answer for no enum pair — searched `SetConvertInfo|TryGetConvertExpression|SetConverter` in `Source` — covered by E-1
+- Casts that reach the new branch of `DB2SqlExpressionConvertVisitor.ConvertConversion` (A-2): a bound parameter (`IsQueryParameter`), bare and not `NULL`able or under a `SqlNullabilityExpression`, cast to `Char` / `NChar` / `VarChar` / `NVarChar` with a length or to a type with a precision. A target of type `string` with another argument returns one line above, a bare parameter that can be `NULL` (every `string`) already took the base cast, a column has a type. An inlined parameter is a `SqlParameter` too, and DB2 accepts the function over its literal, so it keeps master's SQL. Without the branch DB2 refuses all four text types over a `char`, `VARCHAR` over an `int`, `decimal`, numeric enum, `Char(1)` over a `bool`, and `DECIMAL(?, 10, 2)` (measured, direct and remote), so no working query changes; the baselines of master hold no DB2 file with such a call over a parameter. No class derives from the visitor — covered by E-13
 - Prose: no page under `docs/`, `Source/Skills/` or a readme names `SetDefaultFromEnumType` — searched — out-of-scope
 
 ## P8 Test obligations (M/L)
@@ -161,11 +164,13 @@ All in `RegisteredEnumColumnTests`. Codes are asserted through a text column ove
 - TO-5 `InsertOrUpdateStoresTheCode`: `InsertOrReplace` and `InsertOrUpdate`, both branches — providers: `[InsertOrUpdateDataSources]` — proof: red→green
 - TO-6 `MergeStoresTheCode`: client rows as the source, update and insert branches — providers: `[MergeDataContextSource]` — proof: red→green
 - TO-7 `BulkCopyStoresTheCode`: every `BulkCopyType` — providers: `[DataSources(false)]`, bulk copy needs a `DataConnection` — proof: red→green
-- TO-8 `FilterByAClientValue`: eleven shapes, each over one matching and one other row — providers: `[DataSources]` — proof: red→green
+- TO-8 `FilterByAClientValue`: ten shapes, each over one matching and one other row — providers: `[DataSources]` — proof: red→green
+- TO-42 `JoinInMemoryRows`: a join with two client rows whose ids differ from those of the table, moved out of TO-8 — providers: `[DataSources]` without native Access, which refuses the `SELECT` without `FROM` that such rows need — proof: red→green
+- TO-43 `ConcatUnionTests.ConcatParameterBesideSizedColumn`: captured `char` values beside `NChar(1)`, `Char(1)` and `VarChar(5)` columns, a `string` beside `Char(3)`, a `decimal` beside `Decimal(10, 2)`, over a plain mapping, with bound and with inlined parameters — providers: `[DataSources]` — proof: red→green on DB2 with bound parameters, characterization elsewhere. `NVarChar` was measured on DB2 by a probe only (P10). Rows cannot show that the inlined case keeps master's SQL; its DB2 baseline does
 - TO-9 `DiscriminatorStoresTheCode`: discriminator of type `E` — providers: `[DataSources]` — proof: red→green
 - TO-10 `NullableDiscriminatorStoresTheCode`: discriminator of type `E?`, which goes through `GetSqlValue` — providers: `[DataSources]` — proof: red→green
 - TO-11 `ProjectedClientValueReadsBack`: conditional with a variable, a literal, mirrored, nested; coalesce; and, as the symmetry guard, a value without a column — providers: `[DataSources]` — proof: red→green
-- TO-12 `SetOperationReadsBack`: a client value in the second branch of a `Concat` over an anonymous type — providers: `[DataSources]` — proof: red→green
+- TO-12 `SetOperationReadsBack`: a client value in the second branch of a `Concat` over an anonymous type; the table is created from `S`, so the column has the type the mapping gives it — providers: `[DataSources]` — proof: red→green, except SQLite.MS direct, where the reader accepts a number too; the text columns of the other tests pin the code
 - TO-13 `OtherStorageRoundTrips`: `S` stored as `MapValue` numbers (10 / 20, unlike the ordinals), by name, as plain numbers; `E` with its own `MapValue`s in another order — providers: `[DataSources]` — proof: red→green
 - TO-14 `NullMemberRoundTrips`: the table created from `E` and from text; the member that maps to `NULL` — providers: `[DataSources]` — proof: red→green
 - TO-15 `ToStringAnswersTheMemberName`: `ToString()` of an `E` with its own `MapValue`s, where the name of `S`'s member differs, and of one stored by name, selected and in a filter — providers: `[DataSources]` — proof: red→green
@@ -189,15 +194,15 @@ All in `RegisteredEnumColumnTests`. Codes are asserted through a text column ove
 
 G-01 runs on SQLite.MS, DuckDB, PostgreSQL, Firebird, Oracle (for E-5), MySql.8.0 and SQL Server.
 
-- G-01: blocked — CI (`test-all` on `775c5a412`) for the providers not run here; everything below passed. `RegisteredEnumColumnTests` holds TO-1 to TO-18, TO-20 to TO-27, TO-31 to TO-33 and TO-35 to TO-41 (TO-1, TO-2, TO-3, TO-4, TO-5, TO-6, TO-7, TO-8, TO-9, TO-10, TO-11, TO-12, TO-13, TO-14, TO-15, TO-16, TO-17, TO-18, TO-20, TO-21, TO-22, TO-23, TO-24, TO-25, TO-26, TO-27, TO-31, TO-32, TO-33, TO-35, TO-36, TO-37, TO-38, TO-39, TO-40, TO-41). The final fixture passes on SQLite.MS, DuckDB, PostgreSQL.18, MySql.8.0, SqlServer.2025.MS, Firebird.4 and Access.LibRed.Accdb. On YDB, ClickHouse.Driver, Oracle.11.Managed and Sybase.Managed it passed with the same product code, before round 5 extended TO-32, TO-39 and TO-40. Direct and remote contexts. On the committed tree (base `b1f8ff5b4`) the fixture, `EnumMappingTests` and `PreferClientCalculationTests` pass on SQLite.MS, DuckDB and Access.LibRed.Accdb: 1,448 cases, 18 skipped. Red on master: 168 of 212 cases on SQLite.MS and DuckDB. The tests of A-1 were red without its fixes. TO-19: a trial merge with #6277 (`b4e065c6f`) ran `EnumMappingTests` and this fixture on SQLite.MS and DuckDB, 2,299 cases, 20 skipped, one failure: `RegisteredEnumCastNestedUnmappedLiteralDistinct` on SQLite.MS, expected (P10). DB2, Informix, SAP HANA, SQL CE and native Access: not run, left to CI. `test-diff-sweep.ps1` on the implemented tree: chains 0, regionBlocks 0, narrowedSets 3 (TO-23 has no provider part, TO-25 and TO-39 exclude ClickHouse; each with its reason in the file), localModels 2 (enums that no shared model has), all other categories 0.
+- G-01: blocked — CI (`test-all` on `16bf25ab5`). On `775c5a412` Azure was green and seven GitHub legs were red: native Access (4), Firebird 2.5 and DB2 are A-2; SQL CE on net11.0 could not load its native library on the runner (69 cases, net462 green). A-2 on the uncommitted tree: `ConcatParameterBesideSizedColumn` (TO-43), `SetOperationReadsBack` (TO-12) and `JoinInMemoryRows` (TO-42) pass on SQLite.MS, DuckDB, PostgreSQL.18, Firebird.2.5, Firebird.4, MySql.8.0, Oracle.11.Managed, Sybase.Managed, ClickHouse.Driver, DB2, SqlCe, Access.Ace.OleDb, Access.Ace.Odbc and Access.LibRed.Accdb, direct and remote (TO-42 without native Access). On DB2 all of `RegisteredEnumColumnTests`, `ConcatUnionTests` and `ConvertTests`: 778 cases, 87 skipped, 6 red with and without A-2 because their gates expect a server text that this machine's code page hides; green in CI. Before A-2: `RegisteredEnumColumnTests` holds TO-1 to TO-18, TO-20 to TO-27, TO-31 to TO-33 and TO-35 to TO-41 (TO-1, TO-2, TO-3, TO-4, TO-5, TO-6, TO-7, TO-8, TO-9, TO-10, TO-11, TO-12, TO-13, TO-14, TO-15, TO-16, TO-17, TO-18, TO-20, TO-21, TO-22, TO-23, TO-24, TO-25, TO-26, TO-27, TO-31, TO-32, TO-33, TO-35, TO-36, TO-37, TO-38, TO-39, TO-40, TO-41). The final fixture passes on SQLite.MS, DuckDB, PostgreSQL.18, MySql.8.0, SqlServer.2025.MS, Firebird.4 and Access.LibRed.Accdb. On YDB, ClickHouse.Driver, Oracle.11.Managed and Sybase.Managed it passed with the same product code, before round 5 extended TO-32, TO-39 and TO-40. Direct and remote contexts. On the committed tree (base `b1f8ff5b4`) the fixture, `EnumMappingTests` and `PreferClientCalculationTests` pass on SQLite.MS, DuckDB and Access.LibRed.Accdb: 1,448 cases, 18 skipped. Red on master: 168 of 212 cases on SQLite.MS and DuckDB. The tests of A-1 were red without its fixes. TO-19: a trial merge with #6277 (`b4e065c6f`) ran `EnumMappingTests` and this fixture on SQLite.MS and DuckDB, 2,299 cases, 20 skipped, one failure: `RegisteredEnumCastNestedUnmappedLiteralDistinct` on SQLite.MS, expected (P10). DB2, Informix, SAP HANA, SQL CE and native Access: not run, left to CI. `test-diff-sweep.ps1` on the implemented tree: chains 0, regionBlocks 0, narrowedSets 3 (TO-23 has no provider part, TO-25 and TO-39 exclude ClickHouse; each with its reason in the file), localModels 2 (enums that no shared model has), all other categories 0.
 - G-02: blocked — CI writes the baselines
 - G-03: pass — `ConvertBuilder.GetMappedEnum` and `GetMappedEnumConverter`, both `Internal`, documented and in `PublicAPI.Unshipped.txt`; the build has no other undeclared member
 - G-04: n/a — no shipped member changes
-- G-05: pass — Release build of `LinqToDB.csproj` for all target frameworks and of `Tests.csproj` for net10.0, no errors
+- G-05: pass — Release build of `LinqToDB.csproj` for all target frameworks and of `Tests.csproj` for net10.0, no errors; after A-2 again for netstandard2.0 and net10.0
 - G-06: pass — `git diff --check` clean, no line outside the edit-points
 - G-07: pass — nothing under `Tests/Tests.Playground`
-- G-08: pass — P7, and four critic rounds on the shared paths plus one on A-1
-- G-09: pass — `code-reviewer` on the uncommitted diff before the first push; its findings are A-1 and the P10 line on `GetConverter`. The code of A-1 itself was read by critic round 5. `style-sweep.ps1`: three `misaligned_column` hits in the fixture (`:121`, `:122`, `:633`), all aligned as groups by nullability
+- G-08: pass — P7, and four critic rounds on the shared paths, one on A-1, two on A-2
+- G-09: pass — `code-reviewer` on the uncommitted diff before the first push; its findings are A-1 and the P10 line on `GetConverter`. The code of A-1 itself was read by critic round 5, that of A-2 by rounds 6 and 7. `style-sweep.ps1`: three `misaligned_column` hits in the fixture (`:121`, `:122`, `:633`), all aligned as groups by nullability
 - G-10: pass — the text of [#6925](https://github.com/linq2db/linq2db/pull/6925) was written from this plan and the committed tree; its lists of changed and unchanged behaviour are those of P3 and P10
 
 ## P10 Adjudicated (M/L)
@@ -211,6 +216,9 @@ G-01 runs on SQLite.MS, DuckDB, PostgreSQL, Firebird, Oracle (for E-5), MySql.8.
 - **`ToString()` of an enum stored as numbers** answers the stored number, for `S` too.
 - **By-name `S?`** (`SetDefaultFromEnumType(typeof(S), typeof(string))` with a nullable column) writes the number. Existing behaviour of `S?` itself, decided on #6277 to be a follow-up of its own; an `E?` onto such an `S` behaves the same.
 - **Filtering by the member that maps to `NULL`** finds nothing on a direct connection. A plain `S` column does the same (U-4).
+- **DB2, other types over a bound parameter** (A-2): `RTrim(Char(?))` for a number converted to a string works (measured), so it stays. A `Guid` in a `VarChar(36)` column cannot be read back on DB2 at all, with and without a set operation.
+- **DB2, a date or time with a precision over a bound parameter** (A-2): the branch covers it, no test does. Master writes `TimeStamp(?, p, 0)`, and `TIMESTAMP` takes at most two arguments, so no working query changes (read, not run).
+- **A `char` in an `NVarChar(5)` column on DuckDB** cannot be inserted over the remote context, on master as well, so TO-43 has no such column.
 - **`DataType.Enum` columns** of type `E` send `E` raw, as on master: a native enum type needs a value of the enum the driver knows, and nobody asked for a chain there.
 - **An undefined member selected into an anonymous type** (`new { K = (E)99 }`) throws on reading, as it does for `S` (U-9). That is a change on a direct connection: for `cond ? (E)99 : api`, two client values without a column between them, master sends numbers and SQLite and DuckDB return `Female,99`; the remote context throws there on master too. An undefined member alone throws on master as well. A test of #6277 that relies on that mix (`RegisteredEnumCastNestedUnmappedLiteralDistinct`, SQLite.MS direct) has to change in whichever pull request merges second.
 - **Two enums with equal names and different numbers** correspond by number (D-3).
@@ -229,9 +237,18 @@ G-01 runs on SQLite.MS, DuckDB, PostgreSQL, Firebird, Oracle (for E-5), MySql.8.
   class: places that take a step of the chain or ask for a converter — searched `GetMappedEnum\(|GetMappedEnumConverter\(|ChangeToMappedEnum\(|typeof\(DataParameter\)` in `Source`; every caller follows the chain to its end or stops where D-6 says, except the three places in P10
   conventions: Test layout and *A narrowed provider set is a claim* embedded; `test-diff-sweep.ps1` on the working tree: chains 0, nestedChains 0, narrowedSets 3, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 2, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 0, continuationChains 0, oneLineQueries 0, dbLessFixtures 0, anyExceptionAssertions 0, longIdentityTables 0, longColumnsOnAccess 0
 
+- A-2 (2026-12-30, the first CI run) — three tests were red: two were wrong, the third found a defect of DB2 that is on master too. No decision changes.
+  - Implemented in `16bf25ab5`.
+  - Native Access refused the join with client rows inside TO-8: moved to TO-42 without native Access.
+  - Firebird 2.5 padded the client value of TO-12 to the `CHAR(1)` of the mapping, because the test stored codes in a `VARCHAR(20)` column; the table is created from `S` now (P3: the column has to match the mapping).
+  - DB2 refused TO-12 with SQLSTATE 42884: the cast of a bound parameter to a type with a length or a precision was written as `CHAR(?, 1)` or `DECIMAL(?, 10, 2)`, and an untyped marker does not decide the overload. A `Concat` of any `char` or `decimal(10, 2)` column with a captured value fails so on master. E-13, TO-43.
+  re-derives: P6 (E-13, E-14), P7 (casts on DB2), P8 (TO-8, TO-12, TO-42, TO-43), P10 (DB2, DuckDB)
+  class: type functions that DB2's convert visitor builds over a parameter — the three calls of `ConvertConversion`: with a length and with a precision changed, `RTrim(Char(?))` measured and left; `ElapsedTicks` in the same file already casts its parameter
+  conventions: Test layout, *A narrowed provider set is a claim* and *Cross-provider gotchas for new tests* embedded; `test-diff-sweep.ps1` on the working tree: chains 0, nestedChains 0, narrowedSets 4, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 2, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 0, continuationChains 0, oneLineQueries 0, dbLessFixtures 0, anyExceptionAssertions 0, longIdentityTables 0, longColumnsOnAccess 0
+
 ## P12 Critic verdict (M/L)
 
-**Current verdict: weak** (round 5, on A-1). It found no regression from master and no broken decision; every objection is answered below by a test or a measurement, and no code changed after it.
+**Current verdict: weak** (round 7, on A-2). It found no query that works on DB2 and changes, and no defect in the code; its three points are answered below, and no code changed after it.
 
 Rounds 1 to 4 ended with **holds** (plan-critic on fable). The rounds in order:
 
@@ -282,3 +299,18 @@ It walked the four edits of A-1 and found the path of enums without a chain equa
 - The P10 line on `GetConverter<E, S>()` was imprecise — accepted; P10.
 - P7 had no row for the stores that `HasConverter` reads — accepted; P7.
 - P7 lists `FirebirdSqlExpressionConvertVisitor.cs:299`, which calls the generic overload — accepted, removed from the row.
+
+**Round 6 (2026-12-30, A-2, uncommitted tree on `775c5a412`) — refuted**, for one sentence of P7 and one condition of E-13. Objections and what changed:
+
+- An inlined parameter is a `SqlParameter` too, and DB2 accepts master's SQL for it — confirmed by a probe; E-13 asks for `IsQueryParameter`, TO-43 has both arms, P7 is rewritten.
+- `VARCHAR(?, n)` was only assumed to be refused — measured: refused, like `CHAR(?, n)`. The exception for `string` was dead or kept the refused call; removed.
+- Other value types and the sibling calls had no disposition — measured: `int`, `decimal`, `bool` and numeric enums beside text columns fail on master and pass now, `RTrim(Char(?))` works, `DECIMAL(?, p, s)` is refused; E-13 covers it, P7, P10.
+- TO-43 had no `NVarChar` column — P10 (DuckDB cannot insert it); probed on DB2.
+- TO-42 had lost one of its two client rows — both are back, with ids that show the join goes by `Kind`.
+- TO-12 has no text column any more — accepted as a note in TO-12.
+
+**Round 7 (same day, same critic, the revised A-2) — weak**
+
+- A date or time with a precision has no test — P10.
+- Rows do not show that the inlined case is left alone — accepted; TO-43 names the DB2 baseline.
+- The `decimal` column had not run yet — G-01 has the runs.
