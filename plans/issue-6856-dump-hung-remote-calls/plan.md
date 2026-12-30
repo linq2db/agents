@@ -1,14 +1,14 @@
 # Work plan: issue-6856-dump-hung-remote-calls — Dump the process when a remote test call hangs, and keep the dump in CI
 
-**Tier:** L  ·  **Status:** approved  ·  **Approved-at:** 2026-12-27  ·  **Branch:** issue/6856-dump-hung-remote-calls
+**Tier:** L  ·  **Status:** parked  ·  **Approved-at:** 2026-12-27  ·  **Branch:** issue/6856-dump-hung-remote-calls
 **Schema:** `.claude/docs/work-plan.md`  ·  **Gates:** `.claude/docs/definition-of-done.md`
 
 ## P1 Problem
 
 [#6856](https://github.com/linq2db/linq2db/issues/6856) reports `BigSource("SqlServer.2016.LinqService")` failing on CI with "The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing" and blames a slow MERGE. The CI logs say otherwise: a remote call sometimes never gets an answer, and the 100 s client timeout is what ends the wait.
 
-- Six hits found: Azure builds 27605 (SQL Server 2016), 27616 (2016 and 2012), 27866 (2008), 27891 (2008), and GitHub run 46055153070 (DB2, Linux). `BigSource` is only two of them. All ran in the .NET 11 main suite through the gRPC client.
-- Four stop on the first `DELETE` of `MergeTests.PrepareData`, one on an `INSERT` the server trace shows finished in 11 ms, and the DB2 one on a plain `SELECT` on Linux. The client's stack is `Http2Stream.ReadResponseHeadersAsync`: the request was sent and no response headers came back.
+- Five hits found: Azure builds 27605 (SQL Server 2016), 27616 (2016 and 2012), 27866 (2008), 27891 (2008). A sixth, GitHub run 46055153070 (DB2), was withdrawn on 2026-12-29: that run tested the branch `tmp/ci-test`, whose SQL optimizer recursed without end, and tests on direct contexts were stuck with it. `BigSource` is only two of them. All ran in the .NET 11 main suite through the gRPC client.
+- Four stop on the first `DELETE` of `MergeTests.PrepareData`, one on an `INSERT` the server trace shows finished in 11 ms. The client's stack is `Http2Stream.ReadResponseHeadersAsync`: the request was sent and no response headers came back.
 - On Azure one test was active when it happened, and the rest of the run passed after the cancel.
 - Not a SQL lock: a blocked `DELETE` ends at 31-33 s with the SQL command timeout, on both SQL Server clients (measured).
 - It does not reproduce locally: 5,344 gRPC calls with SQL, 173,967 transport-only calls, and 1,734 xUpdate tests on 2 CPUs with no hang.
@@ -40,7 +40,8 @@ Falsifiable form: make a remote test server stay silent for more than 100 s; the
 
 - U-1 Can a .NET 11 process dump itself while the call is pending? — resolved-by probe: `DiagnosticsClient(Environment.ProcessId).WriteDump(…)` from a timer callback wrote the file while a gRPC call was pending, and the call then completed normally.
 - U-2 Does the dump show the hang? — resolved-by probe: ClrMD 4.2.751201 read it: heap walkable, 41 threads, `Http2Connection+Http2Stream`, Kestrel's `Http2Stream`, `GrpcCall<…>` and the runtime-async `Continuation_*` objects are present. ClrMD 3.1 refuses .NET 11 dumps, so a reader needs 4.2+ or a current `dotnet-dump`.
-- U-3 Does the handler cover the phase that hangs? — resolved-by probe and log: `Grpc.Net.Client` 2.85.0 sends with `HttpCompletionOption.ResponseHeadersRead` (decompiled), so for gRPC the 100 s timeout and the handler cover the same wait for headers, and the DB2 stack is inside it. A stalled gRPC body reaches `--hangdump`. The HTTP client uses the default completion option (`HttpClientLinqServiceClient.cs:20-73`), so its timeout also covers the body, which the handler does not see: see P10.
+- U-11 Is the hang the thread-pool starvation that #6709 removed? — resolved-by logs, not supported: in all five hits the hung test was the only active one, the count of finished tests stood still, and the call ended after 100.01 to 100.07 s, while a starved pool would delay the timer. The 100-body test of #6709 runs on SQLite and ClickHouse only. No hit in the 15 full Azure builds read since the merge, against 4 in about 105 before it, which decides nothing: at the old rate 15 clean builds in a row come up more than half of the time
+- U-3 Does the handler cover the phase that hangs? — resolved-by probe and log: `Grpc.Net.Client` 2.85.0 sends with `HttpCompletionOption.ResponseHeadersRead` (decompiled), so for gRPC the 100 s timeout and the handler cover the same wait for headers, and the stacks of the hits are inside it. A stalled gRPC body reaches `--hangdump`. The HTTP client uses the default completion option (`HttpClientLinqServiceClient.cs:20-73`), so its timeout also covers the body, which the handler does not see: see P10.
 - U-4 Which folder does a relative `--results-directory` mean inside a test? — resolved-by probe: the test process sees the literal `TestResults`, but its current directory is the binaries folder, because `TestBase` sets it (`Tests/Base/TestBase.cs:132`). Azure deletes that folder after the suite, so the path must be resolved before the first test, hence E-3 and E-4.
 - U-5 What happens on the retry legs? — resolved-by probe: each attempt gets an absolute `TestResults/Retries/<id>/<n>`, files of earlier attempts stay there, and the last attempt's files are also copied to `TestResults`. All of them match `TestResults/**/*.dmp`.
 - U-6 Can a dump leak a secret? — resolved-by reading, confirmed by TO-9: no secret is mapped into a test step (`BASELINES_GH_PAT` only into baselines steps, the Docker Hub token only into the login step), and the CI connection strings come from files tracked in this public repository. Variables defined in the Azure UI are not visible from the tree, so TO-9 prints the names, not the values, of the test step's environment, and publishes no dump of a real process; they are read before anything is merged.
@@ -149,19 +150,21 @@ The handler tests use a fake inner handler, so they need no database and no serv
 
 ## P9 Verification gates
 
-- G-01: pass — SQLite.MS, net11.0, on the final tree: 475 tests, 431 passed, 44 skipped, 0 failed (`HungRequestDumpHandlerTests`, `GrpcDataContextTests`, `RemoteContextTests`, `SelectTests`, `MergeTests`). `test-diff-sweep.ps1` on `d3c292ad0f`: 5 chains, every other count 0. TO-9 is open: it needs a CI run the user has to agree to.
+- G-01: pass — SQLite.MS, net11.0, on the final tree: 475 tests, 431 passed, 44 skipped, 0 failed (`HungRequestDumpHandlerTests`, `GrpcDataContextTests`, `RemoteContextTests`, `SelectTests`, `MergeTests`). `test-diff-sweep.ps1` on `ed6841a188`, repeated at `91f6378afa`: every count 0 (the 5 chains of `d3c292ad0f` failed the Layout sweep on CI and were split). After the split: 103 tests, 62 passed, 41 skipped, 0 failed, and a clean Release build.
   - TO-1 `SilentRequestIsDumpedWhilePending`; it also covers the answer that arrives after the dump (TO-2)
   - TO-2 `SilentRequestEndsAtTheClientTimeout` — mutation: the handler cancels the call after dumping → both arms and `SilentRequestIsDumpedWhilePending` red
   - TO-3 `AnsweredRequestIsNotDumped` — mutation: the timer is not stopped when the answer arrives → red
   - TO-4 `SilentRequestsShareOneDump` — mutation: the once-only flag is ignored → red
-  - TO-5 `DumpIsWrittenToTheDirectory` — green on Windows x64 with a real dump; Linux and x86 are left to TO-9
+  - TO-5 `DumpIsWrittenToTheDirectory` — green on Windows x64 with a real dump; on Linux and x86 it ran in the legs of run 52368651065, where only the probe failed
   - TO-6 `SilentRequestEndsAtTheClientTimeout(True)` — mutation: the exception of the dump action is not caught → the test process dies
   - TO-7 by hand, before A-1 (which changes only what happens after the dump has started), relative `--results-directory`, server silent for 130 s: gRPC 323 MB and HTTP 332 MB, 3 s frozen each, the calls ended at 100.0 s with `RpcException` (Cancelled, HttpClient.Timeout) and `TaskCanceledException`. Both dumps read with ClrMD: the client chain ends in `HungRequestDumpHandler.SendAsync` over `Http2Stream.ReadResponseHeadersAsync` / `HttpConnection.SendAsync`, the server chain in the interceptor that kept silent
+  - TO-9 the temporary test `DumpPublishingProbeTests`, added in 858422e27d and 0debc61257, removed in 91f6378afa. Full dumps: Azure build 27973, SQL Server 2008, Windows x64, 955 MB in 8.5 s; GitHub, SQLite, Linux, 2,499 MB in 4.5 s (run 52138338194); LibRed, Linux, 1,728 MB in 3.2 s, and Access ACE x86, 624 MB in 6.5 and 14.4 s (run 52368651065). Artifacts: `dumps_win_sqlserver.2008_1` on Azure; `dumps_lin_zz_Access_LibRed_1` and both `dumps_win_*_Access_ACE_*_1` on GitHub, the retry folders included; the MDB legs and the other SQL Server legs published none. A run started by a comment uses the workflow files of master, so the GitHub half needed `workflow_dispatch` from the branch. The variable names show no token and no secret of this repository; `PGPASSWORD` is not set by any file of it. Not tried: uploading a real dump of this size
   - TO-12 `StuckDumpDoesNotDelayTheClientTimeout` — red on the reviewed code (the call was still waiting after 60 s), green after A-1; red again with `await using` put back into the final code
   - TO-13 `HandlerIsUsedWhenTheRunHasAResultsDirectory` — mutation: `Watch` always returns the inner handler → red
   - TO-8 the script taken from both templates (identical), four folders: the variable is set only for the last two and one copy is staged — mutation: no grouping by name → the retry layout fails with exit 1
   - TO-10 `ResultsDirectoryIsOutsideTheBinaries` — mutations: the early read of E-4 removed → red; a wrong option name in `TestCommandLine` → red
   - TO-11 the remote fixtures above, no failure; the skips are the non-remote sibling arguments and three known `ActiveIssue` gates
+  - CI, test-all on `49be8bc2e8`: Azure build 28065 green, no dump published. GitHub run 52410022901: 27 jobs green, `Lin w_DB2InformixDuckDB` red before any test, because the DB2 container could not bind port 50000 (`address already in use` on the runner). DB2, Informix and DuckDB did not run there, and the job was not rerun
 - G-02: pass — the new fixture runs no SQL and no query path changes, so no baseline moves.
 - G-03: n/a — only test projects and CI files change, no shipped assembly
 - G-04: n/a — no `Source/**` change
@@ -172,6 +175,7 @@ The handler tests use a fake inner handler, so they need no database and no serv
   - first read: MIN001 (a stuck dump kept the call waiting), MIN002 and SUG001 (TO-1 could hang the leg, or fail on a slow agent), SUG002 (nothing noticed a handler that is never added); all fixed in A-1 and confirmed by the second read
   - second read: SUG003 (a line written after the dump can miss its test), applied as suggested: the path and the freeze are printed before the dump. Its open question was probed: writing to the output of a finished test does not throw, the line is lost
   - third read, of the commit: nothing new
+  - not read: `ed6841a188`, which only splits 5 call chains into one call per line
 
 ## P10 Adjudicated (M/L)
 
@@ -192,6 +196,9 @@ The handler tests use a fake inner handler, so they need no database and no serv
   - After critic round 2: TO-12 asserts that the dump had started; TO-10 takes its expectation from the process arguments, so a broken option parser turns it red instead of skipping it; SC-1 narrowed.
   re-derives: SC-1, SC-2, U-6, U-10, D-5, P6 (E-5, E-10), P8 (TO-1, TO-9, TO-10, TO-12, TO-13)
   conventions: `testing.md` → *Test layout* and the exception-assertion form at its top applied to TO-12 and TO-13; `test-diff-sweep.ps1 -IncludeWorkingTree -Summary` on the branch's test diff: chains 5, nestedChains 0, narrowedSets 0, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 0, continuationChains 0, oneLineQueries 0, dbLessFixtures 0
+
+- A-2 (2026-12-30, the user's call) — parked, no design change. The pull request stays a draft until the hang shows up on CI again, and no more probes or reruns are made for it. `origin/master` was merged in as `14a83216be` and `49be8bc2e8`, neither with a conflict. To resume: merge master, have `ed6841a188` read (G-09), and get the pull request merged, because only a merged handler leaves a dump on other pull requests.
+  conventions: n/a, no code change
 
 ## P12 Critic verdict (M/L)
 
