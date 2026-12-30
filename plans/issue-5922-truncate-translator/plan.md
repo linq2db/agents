@@ -287,3 +287,5 @@ The code change holds: the cause is confirmed by reading, no query was found who
 3. (weak; accepted) SC-2 stated the restored name as a fact before it was measured: reworded.
 4. (weak; accepted, measured) The class was scoped to this branch: widened, with the sibling PRs checked.
 5. (weak; accepted) No test goes red without the call: said in A-7.
+
+Committed as `55531c076`: the `WithAlias` call that this round read and the test seeds that round 6 read, nothing else (its diff was read again on 2026-12-30).
