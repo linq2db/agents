@@ -942,6 +942,41 @@ function Invoke-Validate {
             }
         }
 
+        # An amendment that changes a condition in product code can empty the controls recorded before it. work-plan.md
+        # has the rule, and #6824's A-9 changed an exception without it: three of the round's findings (MIN004, MIN005,
+        # SUG001) were tests that no recorded mutation turned red any more. The entry carries a `mutations:` line.
+        # Errors from 2026-12-31. A line that says "pending" passes until -Done.
+        $p9Text      = Get-Block -Blocks $blocks -Id 'P9'
+        $p9Text      = if ($null -ne $p9Text) { $p9Text.lines -join "`n" } else { '' }
+        $sourceIds   = @($p6Lines | Where-Object { $_ -match '^-\s+(?:\*\*)?E-\d+' -and $_ -match '\bSource/' } |
+            ForEach-Object { [regex]::Match($_, 'E-\d+').Value })
+        if ($sourceIds.Count -gt 0 -and $p9Text -match '(?i)\bmutations?\b|\bmutants?\b') {
+            foreach ($e in $entries) {
+                $cited = @([regex]::Matches($e.text, '\bE-\d+\b') | ForEach-Object { $_.Value } | Where-Object { $sourceIds -contains $_ })
+                if ($cited.Count -eq 0) { continue }
+                # the record lines quote test-layout terms, not the change
+                $prose = [regex]::Replace($e.text, '(?im)^\s*(?:-\s+)?(?:conventions|class|re-derives|mutations):[^\n]*', '')
+                if ($prose -notmatch '(?i)\b(?:conditions?|predicates?|guards?|early returns?|short-circuits?|refus(?:es|ed|al)|admits?|admitted)\b') { continue }
+
+                $record = [regex]::Match($e.text, '(?im)^\s*(?:-\s+)?mutations:[^\n]*').Value
+                $msg    = $null
+                if (-not $record) {
+                    $msg = "P11 : $($e.id) changes a condition in product code ($(($cited | Select-Object -Unique) -join ', ')) and G-01 records mutations, but it has no mutations: line -- run each recorded mutation again on the amended tree and give its result, or say why the change doesn't reach it"
+                }
+                elseif ($record -match '(?i)\bpending\b') {
+                    if ($Done) { $errors += "P11 : $($e.id)'s mutations: line is still pending at the exit check" }
+                    else { $warnings += "P11 : $($e.id)'s mutations: line is pending" }
+                    continue
+                }
+                elseif ($record -notmatch '(?i)\bred\b|\bsurviv|\bgreen\b|\bnot reached\b') {
+                    $msg = "P11 : $($e.id)'s mutations: line gives no result -- write red / survived for each mutation run again, and 'not reached' with the reason for the others"
+                }
+                if (-not $msg) { continue }
+                $dated = [regex]::Match($e.text, '\((\d{4}-\d{2}-\d{2})[,)]')
+                if ($dated.Success -and $dated.Groups[1].Value -ge '2026-12-31') { $errors += $msg } else { $warnings += $msg }
+            }
+        }
+
         # An amendment adding test edit-points owes the amend-mode step 4 record: the *Test layout* embed and a sweep
         # of the branch's test diff. #5943 rounds 2, 4 and 5 drew layout nits from amendment-added tests; by round 5
         # the step existed in the skill and still was not run, so its record is now checked.
