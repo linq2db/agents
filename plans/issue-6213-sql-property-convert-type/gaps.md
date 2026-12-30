@@ -102,3 +102,22 @@ No plan exists on this branch, so each row names the absent block that would hav
 - Whether `BoxedCurrentTimeInUpdateSetterIsBuiltLikeUnboxed` was red or green in the draft.
 - The draft was never committed. The session that made the cut did not run `/split-pr`; which corpus files it had loaded was not checked.
 - What the review between Round 2 and this one found (the "MAJ002" above). It is not attributed here.
+
+## Round 4 — reviewed HEAD 329270c9c2894619e3afdd558562ed8fb0b4672e
+
+No plan exists on this branch, so the row names the absent block that would have carried the finding. No `P9` results exist.
+
+- **MAJ006** (igor, also the red `Lin u_YdbSybase` leg) — GAP-05 — needed a `P8` obligation to run a changed setter on a provider that rejects a parameter of another numeric type: 329270c9c added `BoxedValueOfSelectorTypeInUpdateSetter`, but the test did not run on YDB before the push, and the databases that passed convert `bigint` to `int` on assignment; second class GAP-03, no `P7` row for what types the parameter once `ParseSet` strips the cast that master moved onto the value — — — preventable: yes
+
+### Aggregate
+
+1 of 1 finding traces to blocks a Tier M plan would have required (`P8`, `P7`). `ParseSet` is the site for the third round in a row.
+
+### Recommended durable fixes
+
+- GAP-05 × 1 → `docs/testing.md`: a change to how a setter's value or parameter is typed runs on YDB before the push, because most databases convert the mismatch silently.
+
+### Notes for the next change here
+
+- Going back to master's form, with the cast left on the column, is not a fix: the column's value converter is skipped, and an insert on YDB crashes casting `SqlCastExpression` to `SqlField`. Both were run.
+- Round 3 left open whether the boxed statement passes on master. It does, on YDB too.
