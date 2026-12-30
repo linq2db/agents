@@ -52,8 +52,9 @@ Usage (via the PowerShell tool, from the linq2db checkout):
 Driver packages come from the NuGet cache, in the version Directory.Packages.props pins when it is there, else the
 newest. Each build and provider runs in its own process, at normal priority: on a full machine a short low-priority one never gets to run.
 
-Every log starts with `# linq2db <version>, <provider class>`, the build that really ran. A run on another build than the
-one asked for is `ok: false`. The comparison leaves that line out. (#6581: one log of the PR build was a copy of the master
+Every log starts with `# linq2db <version>, <provider class>, linq2db.dll <hash> <file time>`, the build that really ran. A
+local build has a plain version such as `6.7.0`, so only the hash (first 8 digits of the SHA-256) tells two of them apart;
+`libs[]` has it too (#6743). A run on another build than the one asked for is `ok: false`. The comparison leaves that line out. (#6581: one log of the PR build was a copy of the master
 result, and nothing in it showed which build had run.)
 
 -Table      build names in column order, e.g. 'base,head'. Writes <OutDir>/table.txt: for each provider one row per case, one column
@@ -137,8 +138,9 @@ function Write-Table([string[]]$ProviderNames, [string[]]$Columns, [object[]]$Re
 			$run    = $Results | Where-Object { $_.provider -eq $p -and $_.lib -eq $column }
 			$text   = (Test-Path $log) ? (Get-Content -Raw $log) : ''
 			$header = [regex]::Match($text, '(?m)^# linq2db (\S+), ').Groups[1].Value
+			$dll    = [regex]::Match($text, '(?m)^# linq2db .*, linq2db\.dll (\S+) ').Groups[1].Value
 			$isDone = $header -and ($run ? $run.ok : $text -notmatch '(?m)^(TIMED OUT|RUN FAILED|WRONG BUILD)')
-			"  $column = " + ($text ? "$($header)$($run ? '' : ', earlier log')$($isDone ? '' : ', NOT TESTED - the run did not finish')" : 'NOT TESTED - no log')
+			"  $column = " + ($text ? "$($header)$($dll ? " ($dll)" : '')$($run ? '' : ', earlier log')$($isDone ? '' : ', NOT TESTED - the run did not finish')" : 'NOT TESTED - no log')
 			if (-not $isDone) { continue }
 			foreach ($line in Get-ComparableLines $log)
 			{
@@ -177,7 +179,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 		$name, $dir = $pair -split '=', 2
 		if (-not $dir -or -not (Test-Path "$dir/linq2db.dll")) { Exit-WithError "no linq2db.dll for '$pair'" -NextAction "pass -Libs 'name=folder,…'; ci-linq2db-lib.ps1 fills such a folder" }
 		$dir = (Resolve-Path $dir).Path
-		[pscustomobject]@{ name = $name; dir = $dir; productVersion = (Get-Item "$dir/linq2db.dll").VersionInfo.ProductVersion }
+		[pscustomobject]@{ name = $name; dir = $dir; productVersion = (Get-Item "$dir/linq2db.dll").VersionInfo.ProductVersion; hash = (Get-FileHash "$dir/linq2db.dll" -Algorithm SHA256).Hash.Substring(0, 8).ToLowerInvariant() }
 	})
 	$providerList = Split-List $Providers
 
@@ -199,7 +201,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 	}
 
 	$runs = @(foreach ($p in $providerList) { foreach ($lib in $libList) {
-		[pscustomobject]@{ lib = $lib.name; dir = $lib.dir; version = $lib.productVersion; provider = $p; id = 'P' + [guid]::NewGuid().ToString('N').Substring(0, 7).ToUpperInvariant() }
+		[pscustomobject]@{ lib = $lib.name; dir = $lib.dir; version = $lib.productVersion; hash = $lib.hash; provider = $p; id = 'P' + [guid]::NewGuid().ToString('N').Substring(0, 7).ToUpperInvariant() }
 	} })
 
 	$results = @($runs | ForEach-Object -ThrottleLimit $Throttle -Parallel {
@@ -224,10 +226,12 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 		$text = ($stdout.Result + $stderr.Result).Replace($run.id, 'ID')
 		if (-not $finished) { $text += "TIMED OUT after $($using:TimeoutSeconds) s, its table names end with $($run.id)`n" }
 		$version = [regex]::Match($text, '(?m)^# linq2db (\S+), ').Groups[1].Value
-		if ($version -and $version -ne $run.version) { $text += "WRONG BUILD: $version ran, $($run.version) was asked for`n" }
+		$hash    = [regex]::Match($text, '(?m)^# linq2db .*, linq2db\.dll (\S+) ').Groups[1].Value
+		$isAsked = $version -eq $run.version -and $hash -eq $run.hash
+		if ($version -and -not $isAsked) { $text += "WRONG BUILD: $version $hash ran, $($run.version) $($run.hash) was asked for`n" }
 		[IO.File]::WriteAllText($log, $text)
 
-		[pscustomobject]@{ lib = $run.lib; provider = $run.provider; ok = $finished -and $process.ExitCode -eq 0 -and $version -eq $run.version; timedOut = -not $finished; version = $version; log = $log }
+		[pscustomobject]@{ lib = $run.lib; provider = $run.provider; ok = $finished -and $process.ExitCode -eq 0 -and $isAsked; timedOut = -not $finished; version = $version; log = $log }
 	})
 
 	$differences = @(foreach ($p in $providerList)
@@ -494,8 +498,11 @@ public static class ProbeHost
 		var options = LinqToDB.DataOptionsExtensions.UseConfiguration(new LinqToDB.DataOptions(), name);
 		var library = typeof(LinqToDB.Data.DataConnection).Assembly;
 		var version = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(library).InformationalVersion;
+		var file    = library.Location;
+		var hash    = System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.IO.File.ReadAllBytes(file))).Substring(0, 8).ToLowerInvariant();
+		var time    = System.IO.File.GetLastWriteTimeUtc(file).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 		using (var db = new LinqToDB.Data.DataConnection(options))
-			System.Console.WriteLine("# linq2db " + version + ", " + db.DataProvider.GetType().Name);
+			System.Console.WriteLine("# linq2db " + version + ", " + db.DataProvider.GetType().Name + ", linq2db.dll " + hash + " " + time + " UTC");
 		Probe.Run(name, options, id);
 	}
 }
