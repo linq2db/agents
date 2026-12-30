@@ -309,6 +309,10 @@ Compare what the reader applies: `ColumnDescriptor.ReadsLike` for two descriptor
 
 Then rebuild the parent node. Reviewer consequence: flag any assignment to a `SqlParameter`'s `IsQueryParameter` (or other properties) inside a visitor or convert override. `ConvertCoalesceToBinaryFunc(supportsParameters: false)` still does this in place and is the known exception. (#5978: an Informix CASE inlining fix mutated the shared parameter; Copilot caught it, and `InformixTests.DateParameterInCaseStaysBoundElsewhere` pins the WHERE usage.)
 
+### `is SqlParameter` also matches an inlined value
+
+With `InlineParameters`, a captured value stays a `SqlParameter` with `IsQueryParameter = false` until the SQL builder writes it as a literal. A convert-visitor rule whose reason is the bound marker (the server cannot type `?`, the driver binds by position) therefore matches `SqlParameter { IsQueryParameter: true }`, after `QueryHelper.UnwrapNullablity`. Without that condition it also rewrites the SQL of literals, which the server accepts. Rows don't show the difference, so test the inlined case too and compare its SQL. (#6925: DB2 refuses `CHAR(?, 1)` and accepts `Char('F', 1)`; the first version of the fix changed both.)
+
 ### `SetDefaultFromEnumType` is keyed on the exact type — unwrap `Nullable` before asking
 
 `Converter.GetDefaultMappingFromEnumType(schema, typeof(T?))` passes the nullable type on to `GetDefaultFromEnumType`, so a registration for `T` is missed and the answer falls back to the underlying type (`int?`). A caller that needs the registration unwraps first, as `ExpressionBuildVisitor.VisitUnary` and `ExpressionBuildVisitor.TryGetRegisteredEnumCast` do. (#6277: an `ApiGender?` parameter reached the database as its ordinal while `ApiGender` was mapped.)
