@@ -164,6 +164,7 @@ Scratch files go under **`.build/.agents/`**, never an OS temp path. **The direc
 Detail-heavy mechanics, and the orphaned-vs-stale baselines rule: [`pr-and-push.md`](pr-and-push.md). One-line triggers — when one fires, read the doc:
 
 - **When several related PRs are active in one session**, pin an unnamed push / `/azp run` / commit instruction to the PR of the user's *primary goal*; confirm when ambiguous: [`pr-and-push.md`](pr-and-push.md) → *Several related PRs active in one session*.
+- **Before every push of a branch that has a work plan, run `work-plan.ps1 -Action reconcile -Key <key> -Head HEAD`**, commits that answer a review included. When it lists `unplanned` files or `unamended` commits, write the `A-n` first: [`definition-of-done.md`](definition-of-done.md) → *On a planned branch*.
 - **After every successful push, check for a PR on the branch and re-request Copilot review.** Own PR: append a `## Follow-up commit` via `pr-body-edit.ps1` and verify the **whole** body; others': never edit; none: propose one: [`pr-and-push.md`](pr-and-push.md) → *After every successful push: PR body check*.
 - **Arm a CI wait only when the user asked for or accepted it** — its own question; otherwise report the run ids and stop.
 - **Before running tests or triggering CI, sync with `origin/master`** (stacked PRs bottom-up): [`ci-tests.md`](ci-tests.md) → *Sync the branch with `origin/master`*.
