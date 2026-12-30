@@ -1240,25 +1240,29 @@ The same false green hides any projection member whose translation is the point:
 
 A non-`ServerSideOnly` `Sql.*` method with a CLR body (e.g. `Sql.NewGuid` / `Sql.NewGuid7`) falls back to client-side evaluation wherever no server translation is registered. So one `[DataSources]` test covers the whole matrix: providers with the translation exercise the SQL function, the rest the client fallback. Assert the observable property (e.g. the GUID version nibble), and mark the test `[NoBaselines("…")]` when the generated value is non-deterministic (the value, not the SQL shape, varies per run). Don't infer "can't client-evaluate" from another test's provider-exclusion list — those exclusions are often roundtrip-specific, not translation-capability statements.
 
-### A new member-translator registration owes a `PreferClientCalculation` decision and a batched test
+### A new member-translator registration owes a `PreferClientCalculation` check and a batched test
 
-Every `Registration.RegisterMethod` in a `*MemberTranslatorBase` is implicitly a decision about
-`LinqOptions.PreferClientCalculation`: a registration inside a `TranslationRegistration.OptionalScope()` declines when
-the caller prefers client calculation, so the expression is computed client-side; one outside stays server-side always.
-Adding a registration without choosing picks "mandatory" silently, which is safe but leaves the option under-delivering.
+With `LinqOptions.PreferClientCalculation` on, the query builder picks the side, not the translator. In a projection it
+leaves a method call to the client only when the method carries an `[Expression]`-family attribute and neither prefers
+nor requires the server (`ExpressionBuildVisitor.PreferClientCalculation`, `MappedFunctionAllowsClientCalculation`). A
+member that only a translator knows stays in SQL, and a registration can't declare itself optional: #5926 built that, and
+#5983 replaced it with the builder's rule. `BuiltInTranslationsStayInSqlUnderOption` pins the current sides.
 
-**A registration may be optional only when re-evaluating it on the client, over the materialized values of its
-arguments, gives the same answer.** It must stay mandatory when it is SQL-only (aggregates, window functions, anything
-whose delegate can reach `AggregateFunctionBuilder`), marks intent (`Sql.*`), is non-deterministic or ambient
-(`NewGuid`, current timestamp), carries nullability semantics (`Sql.ToNullable` / `Sql.AsNullable`), or has no client
-body / throws unconditionally (`SqlMethods.Like`, `string.CompareTo(object)`).
+So a new registration changes nothing under the option while the member keeps its attribute. **Removing the attribute
+moves the member from the client to SQL.** Say so in the PR body, and add a case with the option on.
 
 **Test it in a batch, not one test per member.** `PreferClientCalculationTests` projects many members in a *single*
 projection and asserts `Select.Columns.All(c => c.Expression is SqlField).ShouldBe(preferClient)` — which fails if *any*
-member in the batch stayed server-side, so a new registration joins an existing test by adding one line to its
+member in the batch stayed server-side, so a member with an attribute joins an existing test by adding one line to its
 projection rather than adding a test. Keep one batch per translator family, plus a mirrored batch of the members that
-must stay server-side. Reviewing a PR that adds a translator: ask which batch the new member was added to, and if the
-answer is "neither", the optional-vs-mandatory decision was never made.
+stay server-side. Reviewing a PR that adds a translator or removes an attribute: ask which batch the member is in.
+
+**A member that loses its attribute or map entry also needs a literal-argument test.** The builder folds a constant call
+into a literal only while `IsImmutableVisitor.IsReadOnlyMethod` (`ExpressionTreeOptimizationContext`) counts the method as
+pure, and the attribute can be the only reason it does. Without it the literal becomes a parameter. Compare the call with
+an *expression* (`r.Dec + 0m > Sql.X(2.7m)`), on SQLite.MS among others: a parameter beside a bare column returns the same
+rows, so that form can't fail. (#6723: three such queries returned no rows on SQLite.MS where master returned 4, 4 and 1;
+the test compared a bare column.)
 
 The blanket safety net is a full `Tests.Linq` run with the option forced on globally — the only thing covering the
 registrations no batch names. Treat its failures as correctness findings; SQL-baseline diffs from such a run are

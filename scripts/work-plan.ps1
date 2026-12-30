@@ -743,6 +743,16 @@ function Invoke-Validate {
         }
     }
 
+    # work-plan.md -> P10: accepting a change against released behaviour needs a probe. One warning for the block (#6723).
+    $unprobed = @(Get-BlockRows -Block $p10 | Where-Object {
+        $_ -match '^-\s' -and
+        $_ -match '(?i)\b(unprobed|not (been )?(probed|measured)|unmeasured|reasoned|inherent)\b' -and
+        $_ -match '(?i)\b(master|regress\w*|shipped|released)\b' })
+    if ($unprobed.Count -gt 0) {
+        $first = $unprobed[0].Substring(0, [Math]::Min(120, $unprobed[0].Length))
+        $warnings += "P10 : $($unprobed.Count) entry(ies) that compare with master call something unprobed, not measured, reasoned or inherent -- check that an input on which the old and the new form can differ was run, or move that part to P4 -- e.g. '$first'"
+    }
+
     # P10 ids: a cited `L-n` must be defined by a P10 entry. A promised P10 line that an edit never wrote reads
     # exactly like one that exists (#5943: D-12 cited a narrow-family entry for two rounds; it had been spliced away).
     $p10Ids = @()
