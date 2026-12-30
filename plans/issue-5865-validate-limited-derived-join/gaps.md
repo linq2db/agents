@@ -44,3 +44,21 @@ GAP-05, GAP-02 and GAP-09 with two findings each. The fix of MAJ006 was tested w
 
 - GAP-02 × 2 → the fix recommended in the previous round (probe what already fails on an opt-in path before making it the default) would also have found MAJ009. Not applied yet.
 - GAP-05 × 2 → `docs/testing.md`, keyed eager-load section: a change to key handling is tested with `==` and `!=`, a widened key, an absent parent and a stored NULL.
+
+## Round of 2026-12-30, third — reviewed HEAD 1b831a10e (author commits d1feb485a, 1b831a10e)
+
+Attributed by the reviewing session, without the `review-gap-attributor` agent.
+
+## Attribution
+
+- **MAJ010** (a strongly typed id converted on the mapping schema throws on Sybase) — GAP-05 — the obligation from MAJ009 was tested with one mapping, a converter on the column; no `TO-n` lists the other ways to map such an id (`SetConverter<T, DataParameter>`, `AddScalarType`); second class GAP-02, the same open question of `U-5` as MAJ006 and MAJ009 — G-01 — preventable: yes
+- **MIN009** (a converter that handles nulls turns the key of an absent parent into a value) — GAP-05 — the two sources of a NULL key, an absent row and a stored NULL, were not crossed with the converter's `HandlesNulls` — G-01 — preventable: yes
+
+## Aggregate
+
+GAP-05 for both. Both findings are untested cells of one grid: how the key is converted × source of the NULL.
+
+## Continuity
+
+- MAJ010 is the third round in a row in which a key that `KeyedQuery` can't load turned into an error on Sybase (MAJ006, MAJ009, MAJ010). The fix recommended in the first round, listing what already fails on an opt-in path before making it the default, is still not applied.
+- The grid recommended in the second round for `docs/testing.md` needs one more axis: where the converter is (column, schema, both) and whether it handles nulls.
