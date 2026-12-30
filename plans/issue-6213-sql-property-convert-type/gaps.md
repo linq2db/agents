@@ -61,3 +61,44 @@ No plan exists on this branch, so each row names the absent block that would hav
 - Which corpus files the sessions behind 91ae5b50a5 and da9c815cc8 loaded. The "why it did not fire" entries come from each rule's text, location and date, not from a transcript.
 - Whether a plan existed locally for either fix. `code-design.md:301` mentions a critic on #6268, so one ran on some design, but no plan for this key is in the corpus.
 - Whether `SqlPropertyThroughBoxedStructMember` is red or green on master. Its inability to catch MIN005 is my reading of the code; I ran nothing.
+
+## Round 3 — reviewed HEAD ba93ae97a6a586f78a6c9c0511c70be7afc19936 (split, local snapshot)
+
+No plan exists on this branch, so each row names the absent block that would have carried the finding. No `P9` results exist. After a `rescope` verdict of the goal check, the conversion of boxed setter values was cut out by hand (now draft PR 6919). All three findings are leftovers of that cut, found before the push and fixed in 329270c9c.
+
+- **MAJ001** (this review) — GAP-03 — needed a `P7` row for the removed conversion, listing every condition that sends values into it: the arm `fieldExpression.Type == typeof(object)` of `ParseSet` (`UpdateBuilder.cs:718` at ba93ae97a) feeds `ConvertSetterValue`, whose `object` branch (`:598`) was removed while the arm stayed, so a boxed `long` was cast straight to an `int` column and threw where master works; the arm (610fd7498, 2026-12-25) is older than the conversion it came to rely on (b43d87bde, 2026-12-27), so neither a symbol search nor a revert of b43d87bde points at it; second class GAP-05, ba93ae97a had a statement of the failing shape, `.Set(x => (object)(long)x.Rank!, rank)` with a boxed `long` (`DynamicColumnsTests.cs:1603`), and it was deleted together with the feature's test around it — — — preventable: yes (the sweep of the conditions finds the arm; keeping that one statement turns red without a sweep)
+- **SUG001** (this review) — GAP-03 — needed the same `P7` row to list the tests that assert the removed behaviour: the other boxed-value tests left the file, `BoxedCurrentTimeInUpdateSetterIsBuiltLikeUnboxed` did not — — — preventable: yes
+- **NIT001** (this review) — GAP-03 — needed the same `P7` row to list the comments that explain the edited condition (`UpdateBuilder.cs:714-724` at ba93ae97a) — — — preventable: partly (the sweep that reads the condition reads its comment, but the comment names no removed symbol, so a search does not find it)
+
+### Aggregate
+
+3 of 3 findings trace to one block a Tier M plan would have required: a `P7` impact map of the removal itself. The cut was treated as deleting code, not as a change with its own consumers. Nobody listed what fed the removed conversion, which of its tests also held shapes that work on master, or which comments described it. One written removal step would have covered all three.
+
+### Recommended durable fixes
+
+- GAP-03 × 3 → `skills/split-pr/SKILL.md`, a new section on taking a feature out of the originating PR, with an exception at `:199`, which forbids the removal outside stacked mode:
+  - (a) For each removed method or branch, list the conditions that route values into it, whatever commit added them. Each one goes, or names the shape that still needs it, with a probe on master and on the reduced version.
+  - (b) Before deleting a test with the feature, run its statements on master. Those that pass there stay, split out of a mixed test; the rest move to the new PR.
+  - (c) Search the remaining tests, and the comments of every edited function, for the removed behaviour.
+- Same three findings → one-line pointers to that section from `skills/goal-check/SKILL.md:81-89` (no disposition covers reducing the PR after a `rescope`) and `docs/acting-on-findings.md:120` (says to cut scope, not how to do it safely). A removal done by hand reaches those texts first.
+
+### Continuity
+
+- All three Round 2 recommendations landed in f653161 (2026-12-24), before the code of this round was written: `docs/acting-on-findings.md:73`, `skills/work-plan/SKILL.md:125`, `docs/work-plan.md:198`. None applies here: they cover a change to the node a rewrite emits, and this round removed the consumer of a value.
+- GAP-03 recurs for the third round, each time from another side: readers of the emitted shape (Round 1 MAJ001), a reader outside `Canonicalise` (Round 2 MIN004), producers for a removed consumer (this round). `ParseSet` is the site in Rounds 2 and 3.
+- GAP-05 recurs only as the second class of MAJ001, and in a new form: the discriminating input existed and was deleted.
+- `docs/acting-on-findings.md:79` cites a "#6268 MAJ002" about the same `ParseSet` condition. It has no row in this ledger.
+
+### Corpus trace
+
+- MAJ001, sweep of conditions · rule: none for removing or splitting out a feature · nearest: `skills/split-pr/SKILL.md:69-71` asks for a re-check "for references to anything left behind", but in the new branch and by reference, and the arm references nothing removed; `:149-152` (stacked mode) restores whole source files, which does not fit a file where the PR keeps other changes; `docs/acting-on-findings.md:75` ("Declining is a removal") is worded for query builders and predicate probes; `:77` (deleting any one disjunct must turn a test red) would have exposed the arm, but binds the clause just written, and this one was kept · correction: fix (a)
+- MAJ001, tests of inputs that work on master · rule: none · nearest: `skills/split-pr/SKILL.md:150` says to drop the removed fixes' tests, with no check for statements that pass on master · correction: fix (b)
+- SUG001 · rule: `skills/split-pr/SKILL.md:150` · why it did not fire: stacked mode only, and it gives no way to find the tests · correction: fix (c)
+- NIT001 · rule: `skills/split-pr/SKILL.md:87` (adapt the prose) · why it did not fire: it covers prose copied into the new PR · correction: fix (c)
+
+### Not established
+
+- Whether the deleted statement at `DynamicColumnsTests.cs:1603` passes on master by itself. It is inferred from the finding, which describes the same shape; it was not run alone.
+- Whether `BoxedCurrentTimeInUpdateSetterIsBuiltLikeUnboxed` was red or green in the draft.
+- The draft was never committed. The session that made the cut did not run `/split-pr`; which corpus files it had loaded was not checked.
+- What the review between Round 2 and this one found (the "MAJ002" above). It is not attributed here.
