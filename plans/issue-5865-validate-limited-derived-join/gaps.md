@@ -60,5 +60,5 @@ GAP-05 for both. Both findings are untested cells of one grid: how the key is co
 
 ## Continuity
 
-- MAJ010 is the third round in a row in which a key that `KeyedQuery` can't load turned into an error on Sybase (MAJ006, MAJ009, MAJ010). The fix recommended in the first round, listing what already fails on an opt-in path before making it the default, is still not applied.
-- The grid recommended in the second round for `docs/testing.md` needs one more axis: where the converter is (column, schema, both) and whether it handles nulls.
+- MAJ010 is the third round in a row in which a key that `KeyedQuery` can't load turned into an error on Sybase (MAJ006, MAJ009, MAJ010). The fix recommended in the first round, listing what already fails on an opt-in path before making it the default, is applied since `93b2185` (2026-12-30), after this design was made.
+- The grid recommended in the second round is in `docs/testing.md` since `1d41cb7`. It lacked one axis, added with this correction: where the converter is (column, schema, both) and whether it handles nulls.
