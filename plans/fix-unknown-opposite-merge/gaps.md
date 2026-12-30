@@ -37,3 +37,19 @@ Two findings, two classes. Both are about what a reader sees apart from the retu
 
 - GAP-01 × 1 → `work-plan/SKILL.md`, success criteria: a fix that stops an optimization names the queries that keep master's SQL. A rejected alternative that is correct and renders master's SQL needs a reason other than extra state in the code.
 - GAP-05 × 1 → `plan-critic.md`: for a change to a condition, ask for one test that selects it, beside those that filter by it.
+
+## Round 3 — second review by igor-tkachev, on 807efb4df0d0d33f0692c592d3476e4c1b8dffd0
+
+## Attribution
+
+- **MAJ001, still open in two places** (an AND pair in a `MERGE` condition, and a pair below a NOT, render longer SQL than on master) — GAP-01 — both were known: `P10` listed them as adjudicated. The reasons were that each clause "would need its own hook", and, in `D-2`, that a flag for "below a NOT" would fold the pair of the original bug. Neither reason held for the design that was built: the clauses share one type test, and the fold runs after the visit, where the number of NOTs is final — — — preventable: yes
+  - `P10` was written against the first version of A-5, which used a flag. The design changed twice in the same amendment, and the entries weren't read again.
+
+## Aggregate
+
+One finding, the same class as MAJ001 of round 2: an accepted loss that no longer had a reason.
+
+## Recommended durable fixes
+
+- GAP-01 × 1 → `work-plan/SKILL.md`, amendments: when a decision in `P5` is replaced, read every `P10` entry and every rejected alternative that names it again, and state for each whether its reason still holds.
+- `plan-critic.md`: ask for the reason of each `P10` entry that gives up something master has, checked against the current design.
