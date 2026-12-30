@@ -32,6 +32,7 @@ Usage (via the PowerShell tool, from the linq2db checkout):
             In a CompiledQuery, write `db.GetTable<T>().TableName(_name)` inside the lambda, with the name in a static
             field. A helper method that returns the table fails there on every build with "The LINQ expression could not
             be converted to SQL", which reads like a library error.
+            To capture the SQL, read `TraceInfo.SqlText`. `TraceInfo.CommandText` is null for ordinary queries. (#5900)
             Firebird: `DROP TABLE` in the `finally` can fail with "object in use". Close the connection, call
             `FbConnection.ClearAllPools()` and drop on a new connection. Drop only the tables that end with this run's
             `id`: a cleanup by name prefix also drops the tables of a parallel run. (#6033)
