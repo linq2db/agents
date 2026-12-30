@@ -1020,6 +1020,10 @@ linq2db translates the constructor (`make_timestamp` on PostgreSQL, which 9.2 an
 
 In `Concat` / `Union` over a mapped column, a captured value in the other branch is cast to the type that the mapping gives the column. When the test creates the table through another class with a wider column, the two branches differ, and the server's rules for the result type show up in the rows: Firebird 2.5 returned `'F   '` for a `CHAR(1)` value beside a `VARCHAR(20)` column. Create the table from the mapping under test, or from one that gives the column the same type. (#6925: only Firebird 2.5 showed it, Firebird 4 did not.)
 
+### A change to how a set or insert value is typed needs YDB in the first run
+
+Most databases convert an assigned value to the column's type without an error, so a value sent with the wrong numeric type still passes there. YDB doesn't convert it and fails the statement. When a change affects how a value for `Set` / `Value` / an insert setter is typed or converted, put YDB into the first run, with a column narrower than `int` (`short`). (#6268: the first version of a fix passed its own tests and still failed on YDB for `short` columns.)
+
 ### Integer division is not truncating everywhere
 
 Access renders a C# `int / int` as its floating `/`: `TruncateDivide` (`AccessSqlExpressionConvertVisitor.cs`) is used only by internal lowerings, so `7 / 5 * 3` reads 4.2 there. A raw `"{0} / {1}"` template on DuckDB returns `DOUBLE`, which then fails as a bitwise operand. When division semantics are not what the test is about, give it operands that divide exactly, or skip the inexact case in the generator (#6427: the precedence matrix's `ExactDivisionVisitor`).
