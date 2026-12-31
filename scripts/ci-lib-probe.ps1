@@ -39,6 +39,10 @@ Usage (via the PowerShell tool, from the linq2db checkout):
             probe with associations, map fixed table names and run it on file databases only. (#6732: "no such table" on
             every build, and the probe had to be written again.)
             To capture the SQL, read `TraceInfo.SqlText`. `TraceInfo.CommandText` is null for ordinary queries. (#5900)
+            Inside a transaction the first traced text is `BeginTransaction`, not your statement: keep the
+            DELETE / UPDATE / INSERT texts, or the SQL of the builds is never compared. (#6742)
+            Read the printed SQL before you conclude that a shape works: the optimizer can remove the join
+            that the case was meant to test, such as a self-join on the key. (#6958)
             Firebird: `DROP TABLE` in the `finally` can fail with "object in use". Close the connection, call
             `FbConnection.ClearAllPools()` and drop on a new connection. Drop only the tables that end with this run's
             `id`: a cleanup by name prefix also drops the tables of a parallel run. (#6033) Drop with
