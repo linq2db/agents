@@ -280,6 +280,16 @@ RS0030 bans by documentation ID, so **per overload**. An ID without a parameter 
 
 An `#if NET<N>_0_OR_GREATER` block that reaches master before TFM N is in `<TargetFrameworks>` is compiled, and run, for the first time by the PR that adds N. Treat every such block as untested: list them (`git grep -n "NET<N>_0_OR_GREATER" origin/master -- Source`) and give each one a test in that PR before trusting it. (#5942: master's `Queryable.FullJoin` arm never matched, because .NET 11 ships `FullJoin` only with an optional comparer, so every call has six arguments, and it left both join sides non-nullable.)
 
+#### Bumping the SDK or the latest TFM: update the scanner image
+
+`.oss-scanner/Dockerfile` builds the image for the OSS Scanner, and no CI job builds it, so a bump leaves it broken with every check green. A change to the SDK major in `global.json` or to `LatestTargetFramework` in `Build/TargetFrameworks.props` updates it in the same PR:
+
+1. **The base image** (`FROM mcr.microsoft.com/dotnet/sdk:<N>.0`) satisfies `global.json`.
+2. **The latest TFM** is spelled three times: the bucket of the inline `UserDataProviders.json` (`NET<N>0`), the `Tests/Testing/net<N>.0` path in `linq2db-oss-test`, and the comment above the scripts. `-c Testing` builds only that TFM, so an old path does not exist.
+3. **Build the image** from the repository root (`docker build -f .oss-scanner/Dockerfile .`) and read the smoke run in its log: a failing smoke test prints a warning and does not fail the build. When it was not built, the PR body says so.
+
+(#5942 moved the repo to .NET 11 and left the image on .NET 10; found seven weeks later.)
+
 #### net11.0 runtime-async needs a separate browser-wasm build
 
 The root `Directory.Build.targets` compiles every net11.0 target with `runtime-async=on`. Mono, the default browser-wasm runtime and so every Blazor WebAssembly app unless it sets `UseMonoRuntime=false`, cannot run those methods (`Runtime Async is not supported on this platform`, or `InvalidProgramException`). A package a browser app can load therefore sets `PackBrowserWasmAsset=true` and ships a second net11.0 build, without runtime-async, at `runtimes/browser-wasm/lib/net11.0`. Today that is `linq2db` and the `Remote.HttpClient.Client`, `Remote.SignalR.Client` and `Remote.Grpc` packages, and `Build/Azure/scripts/verify-browser-wasm-asset.ps1` checks them after pack. NuGet cannot tell Mono from CoreCLR, so CoreCLR browser apps load the same build. The browser asset is permanent design, not a workaround awaiting Mono: Mono is not expected to gain runtime async, so don't propose re-verifying Mono to drop it.
