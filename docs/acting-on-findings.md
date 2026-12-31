@@ -64,6 +64,8 @@ in [`evidence-discipline.md`](evidence-discipline.md).
 
   **The same holds for sibling overloads.** A doc or behaviour change on one overload of a method group is checked against every overload, and against the builder each one dispatches to (`Sql.QueryExtension`, `Sql.Extension`). Overloads that share a name can render differently. (#6448 MIN002: an Oracle remark copied onto all three `SubQueryHint` overloads promised `FOR UPDATE`, which the two parameterised builders render as `FOR UPDATE(x)`.)
 
+  **A fix to one caller of a shared helper lists the helper's other callers.** For each one, fix it too or say why it can't have the defect, and test one of them. When most need the fix, move it into the helper. (#6268 MAJ007: MAJ006's fix range-checked the value in one branch of `ParseSet`; the branch above it and the entity builders kept storing −31072.)
+
   **A fix written to a reviewer's list covers the list's class, not its examples.** When a finding names cases ("join, EXISTS, CTE, DML"), enumerate the class from the code before treating the list as the spec. (#6448: the shape list missed scalar, `IN` and `APPLY` subqueries, and the DML list missed MERGE.)
 
   **A finding about a code pattern covers every site of the pattern in the diff.** When the defect is a pattern rather than one line, such as an exact runtime-type test used to detect an override, the fix greps the branch diff for the pattern and fixes every site in the same commit. A reviewer raising such a finding lists every site it found. (#6444: round 1's MIN001 was fixed in `ExpressionCacheManager.cs` by checking the declaring member. The branch's other `GetType() == typeof(...)` check, in `LinqToDBForEFToolsDataConnection.cs`, came back in round 3 as SUG006.)
