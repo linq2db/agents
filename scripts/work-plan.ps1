@@ -4,7 +4,7 @@
 #   -Action init       scaffold .claude/plans/<key>/plan.md from the template
 #   -Action validate   schema completeness; ok=false with per-block errors (-Done: the exit check —
 #                      a still-pending gate and a TO-n with no test named in G-01 become errors;
-#                      -Summary: counts and errors only)
+#                      -Summary: counts and errors only; with reconcile, counts instead of the authorized / covered lists)
 #   -Action gates      derive the applicable definition-of-done gate subset from P6
 #   -Action reconcile  report changed files that no P6 edit-point authorizes
 #   -Action gap-report render .claude/plans/<key>/gaps.md as counts + dominant class
@@ -1634,7 +1634,7 @@ function Invoke-Reconcile {
     }
 
     $ok = ($unplanned.Count -eq 0 -and $vanished.Count -eq 0 -and $unamended.Count -eq 0 -and $planErrors.Count -eq 0)
-    Write-JsonOutput ([ordered]@{
+    $report = [ordered]@{
         ok         = $ok
         action     = 'reconcile'
         key        = $PlanKey
@@ -1651,7 +1651,12 @@ function Invoke-Reconcile {
                      elseif ($vanished.Count -gt 0) { 'each vanished edit-point names a file this diff no longer changes: find the commit that moved it (often a master or stacked-base merge), then re-derive the decisions that rest on it and withdraw the row in a P11 amendment. On a stacked branch pass -Base <parent branch>, or the parent''s files read as present' }
                      elseif ($planErrors.Count -gt 0) { 'resolve the P9/P11 validate errors before pushing: they mark an amendment whose obligations were skipped' }
                      else { $null }
-    })
+    }
+    if ($Summary) {
+        $report.authorized = $authorized.Count
+        $report.covered    = @($matched).Count
+    }
+    Write-JsonOutput $report
     if (-not $ok) { exit 1 }
 }
 
