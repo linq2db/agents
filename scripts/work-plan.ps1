@@ -918,12 +918,16 @@ function Invoke-Validate {
         # An amendment can change a planned mechanism without P6 citing it: it carries a `re-derives:` line, names an
         # E-n in its own text, or names a P6 file by bare file name. #6157 A-9 did all three, no critic round named it,
         # and both of review round 2's majors sat in what it changed. Errors from 2026-11-03; older entries warn.
+        # A line that says `none` and names no planned item is no change (#6726 A-3, the record of a conflict-free merge).
         foreach ($e in $entries) {
             if (& $addsEditPoints $e) { continue }
             if ($p12Text -match "\b$([regex]::Escape($e.id))\b") { continue }
 
             $reasons = @()
-            if ($e.text -match '(?i)re-derives:') { $reasons += 'a re-derives: line' }
+            $changing = @([regex]::Matches($e.text, '(?i)re-derives:([^\n]*)') |
+                ForEach-Object { $_.Groups[1].Value } |
+                Where-Object { $_ -notmatch '(?i)^\s*none\s*([-–—.,;(]|$)' -or $_ -match '\b(SC|U|D|E|TO|R|L)-\d+' })
+            if ($changing.Count -gt 0) { $reasons += 'a re-derives: line' }
             if ($e.text -match '\bE-\d+\b') { $reasons += 'an E-n named in its text' }
             $bareFiles = @([regex]::Matches($e.text, '`([A-Za-z0-9_.{}]+\.(?:cs|fs|vb|ps1|props|targets|csproj))(?::[\d-]+)?`') |
                 ForEach-Object { $_.Groups[1].Value } |

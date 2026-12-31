@@ -287,7 +287,7 @@ An `#if NET<N>_0_OR_GREATER` block that reaches master before TFM N is in `<Targ
 
 1. **The base image** (`FROM mcr.microsoft.com/dotnet/sdk:<N>.0`) satisfies `global.json`.
 2. **The latest TFM** is spelled three times: the bucket of the inline `UserDataProviders.json` (`NET<N>0`), the `Tests/Testing/net<N>.0` path in `linq2db-oss-test`, and the comment above the scripts. `-c Testing` builds only that TFM, so an old path does not exist.
-3. **Build the image** from the repository root (`docker build -f .oss-scanner/Dockerfile .`) and read the smoke run in its log: a failing smoke test prints a warning and does not fail the build. When it was not built, the PR body says so.
+3. **Build the image** from the root of a clean checkout (`docker build --progress=plain --output type=cacheonly -f .oss-scanner/Dockerfile .`) and read the smoke run in its log: a failing smoke test prints a warning and does not fail the build. `cacheonly` runs every step without saving the 7 GB image, which can take longer than the smoke run. When the image was not built, the PR body says so.
 
 (#5942 moved the repo to .NET 11 and left the image on .NET 10; found seven weeks later.)
 
