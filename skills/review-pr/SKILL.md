@@ -742,6 +742,8 @@ Dispatch **one** [`review-gap-attributor`](../../agents/review-gap-attributor.md
 
 **Run it even when the branch has no plan.** That is the most informative case, not a reason to skip: the attributor names, per finding, the block that *would* have carried it, which is the only direct measurement of what the mechanism is worth on real work. Say so in one line and pass the "no plan" flag.
 
+Before writing that an earlier recommendation is not applied, search its target file and that file's git log. (#5900: a ledger said so about a rule that was already in place.)
+
 Two failure modes to watch for in its output, both of which make the ledger worse than useless:
 
 - **It must not re-review.** An attribution that argues a finding is wrong, or proposes a different fix, has reopened an adjudicated report. Drop those rows.

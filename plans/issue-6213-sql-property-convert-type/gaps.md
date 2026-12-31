@@ -121,3 +121,22 @@ No plan exists on this branch, so the row names the absent block that would have
 
 - Going back to master's form, with the cast left on the column, is not a fix: the column's value converter is skipped, and an insert on YDB crashes casting `SqlCastExpression` to `SqlField`. Both were run.
 - Round 3 left open whether the boxed statement passes on master. It does, on YDB too.
+
+## Round 5 — reviewed HEAD c4a89b7769768af399d5870f12ca0ebda50e4f28
+
+No plan exists on this branch, so the row names the absent block that would have carried the finding. No `P9` results exist.
+
+- **MAJ007** (igor) — GAP-03 — needed a `P7` row listing every caller of `ConvertSetterValue`: 196468d66 fixed the loop in `ParseSet` and left its first branch, and `EntitySetterBuilder.BuildBindings` (entity Insert, Update and Upsert) with the same unchecked conversion; second class GAP-05, the new tests covered only the boxed selector and no out-of-range value through a plain one — — — preventable: yes
+
+### Aggregate
+
+1 of 1 finding traces to blocks a Tier M plan would have required (`P7`, `P8`). The setter conversion is the site for the fourth round in a row; the check now lives in the shared helper instead of one caller.
+
+### Recommended durable fixes
+
+- GAP-03 × 1 → a fix to one caller of a shared conversion lists the other callers and says why each doesn't need it.
+
+### Notes for the next change here
+
+- A conversion with a method stays on the value until the entity builder binds its source item. `ResolveNumberConversions` runs after that, because before it a value over the source item doesn't look computable on the client.
+- Still unchecked: enum to number, enum to enum and `char` columns, and `double` into `float`, which gives infinity.
