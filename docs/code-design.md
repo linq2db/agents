@@ -589,6 +589,8 @@ Comments of the form `// TODO: ... v<N>` or `// FIXME: ... in next major` are an
 
 Don't flag these as scope-creep, stray comments, or "uncommitted thinking-aloud edits" — even when the wording is informal (`// ??? TODO: remove Flags in v7` is a real example). When a PR introduces a new TODO marker that follows this shape, treat it as part of the deferred-cleanup ledger.
 
+**A new `TODO` that defers real work, with no major version in it, names its tracking issue:** `// TODO: use logger (#6954)`. When no issue exists, offer to file one before adding the comment. The `v<N>` markers above need none, and older markers without a number aren't findings. (#6518)
+
 The narrower case — `// TODO: v7 - move to internal namespace` markers on legacy SQL AST types — is covered above under **SQL AST types live in `LinqToDB.Internal.SqlQuery`**.
 
 ### Invariant checks in `Source/` throw in every build — no `Debug.Assert`
