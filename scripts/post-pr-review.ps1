@@ -73,7 +73,7 @@ current diff, so a stale commitId stops the run before anything is written
 unless `allowStaleCommit` is set.
 
 `-CheckOnly` reads the manifest, runs every check up to the first write (head,
-review body, line comments) and stops: nothing is posted, and stdout carries
+review body, line and file comments) and stops: nothing is posted, and stdout carries
 { ok, checkOnly, pr, commitId, lineComments, fileComments, replyComments } with
 the counts. Run it before any other write of the same round. (#6430: five
 threads were resolved before a bad anchor stopped the review.)
@@ -219,7 +219,9 @@ for ($i = 0; $i -lt $lineComments.Count; $i++) {
 # `git diff` is not a safe proxy — GitHub's rename-aware PR diff exposes fewer
 # lines than a local full-add rendering of a renamed file. So resolve the real
 # hunk ranges from the API and fail fast, naming the offenders, before any write.
-if ($comments.Count -gt 0) {
+#
+# File comments attach after the review exists, and GitHub answers one on a file outside the diff with a null thread.
+if ($comments.Count + $fileComments.Count -gt 0) {
     $prFiles = @()
     $page = 1
     while ($true) {
@@ -254,7 +256,7 @@ if ($comments.Count -gt 0) {
     for ($i = 0; $i -lt $comments.Count; $i++) {
         $c = $comments[$i]
         if (-not $rangesByPath.ContainsKey($c.path)) {
-            $anchorErrors += "lineComments[$i] ($($c.path):$($c.line)): path is not in the PR diff — route this finding to fileComments[] or the review body"
+            $anchorErrors += "lineComments[$i] ($($c.path):$($c.line)): path is not in the PR diff — route this finding to the review body"
             continue
         }
         if ($noPatch.ContainsKey($c.path)) {
@@ -274,6 +276,19 @@ if ($comments.Count -gt 0) {
                 if (-not $shown) { $shown = '(no hunks)' }
                 $anchorErrors += "lineComments[$i] ($($c.path)): $($probe.label) $($probe.value) is outside the PR's diff hunks [$shown]"
             }
+        }
+    }
+
+    for ($i = 0; $i -lt $fileComments.Count; $i++) {
+        $fc = $fileComments[$i]
+        if (-not ($fc.path -is [string])) {
+            $anchorErrors += "fileComments[$i]: missing path"
+            continue
+        }
+        $null = Resolve-Body -Item $fc -Label "fileComments[$i]"
+        # GitHub lists at most 3000 files, so a path missing from a list that long proves nothing.
+        if ($prFiles.Count -lt 3000 -and -not $rangesByPath.ContainsKey([string]$fc.path)) {
+            $anchorErrors += "fileComments[$i] ($($fc.path)): path is not in the PR diff — route this finding to the review body"
         }
     }
 
