@@ -81,7 +81,7 @@ The cost is that the testing SDK **verifies** it: every fixture asserting an exp
 
 ## A `#if`-conditional body presents differently per TFM
 
-An analyzer compiles one target framework at a time, so a member whose body is `#if`-conditional — a throw-only stub on the portable TFMs, a real implementation on `net462` — is a *stub* to one compilation and a real body to another. Two consequences.
+An analyzer compiles one target framework at a time, so a member whose body is `#if`-conditional — a throw-only stub on the portable TFMs, a real implementation on `net47` — is a *stub* to one compilation and a real body to another. Two consequences.
 
 The rule fires only on the TFM whose arm is a stub, which is correct. But **the code fix's edit is unconditional**: an attribute it inserts applies to every TFM, including the one whose body is real. Marking a real-bodied member is valid in itself (a marked member emits mapped SQL in a query and runs its body outside one), yet it still removes client evaluation *inside* a query on that TFM — a behaviour change no local gate sees when the test for that member skips the TFM in question.
 

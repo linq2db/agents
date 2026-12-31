@@ -22,7 +22,7 @@ When the first real release surfaces an answer, update the corresponding doc and
 
 ### T4 build prerequisite (skill: /release-test-matrix, step 4.0) — resolved on 6.3.0
 
-`dotnet build linq2db.slnx -c Debug`. Solution-level Debug build emits net462 outputs alongside other TFMs (the slnx rejects single-TFM `-f net462`). Recorded in [`linqpad-test-checklist.md`](./linqpad-test-checklist.md) → **T4 build prerequisite**.
+`dotnet build linq2db.slnx -c Debug`. Solution-level Debug build emits net47 outputs alongside other TFMs (the slnx rejects single-TFM `-f net47`). Recorded in [`linqpad-test-checklist.md`](./linqpad-test-checklist.md) → **T4 build prerequisite**.
 
 ### Per-provider DB init invocations (skill: /release-test-matrix, step 4.1) — partially resolved on 6.3.0
 

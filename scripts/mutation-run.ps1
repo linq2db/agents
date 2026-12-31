@@ -36,8 +36,8 @@ Input (-ManifestFile <path>; JSON):
                                                       // the 1-based occurrence to replace (also allowed inside "edits")
         "nth":       2,                               // optional; see "from"
         "filter":    "...",                           // optional; overrides the manifest "filter" for this mutation -
-        "tfm":       "net462",                        //   narrow each run to the tests that witness it, on the TFM /
-        "providers": ["PostgreSQL.18"],               //   providers where they can go red (e.g. code pages: net462)
+        "tfm":       "net47",                        //   narrow each run to the tests that witness it, on the TFM /
+        "providers": ["PostgreSQL.18"],               //   providers where they can go red (e.g. code pages: net47)
         "to":        "replacement text",              // required, unless "edits" is given
         "edits":     [{ "from": "...", "to": "..." }],// optional instead of from / to: several edits to the same file,
                                                       // applied in order, each anchor unique in the original text
