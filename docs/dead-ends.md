@@ -748,3 +748,11 @@ Checks 1-2 made self-reading shapes linear, but cross-referencing columns stayed
 **Failed because:** `WrapBooleanExpression` decides that from provider flags the context can't see, so the rule was a second copy of the decision, with its own exceptions for `NOT` and for a column read from another condition. A wrong answer folds a pair that has to stay and returns rows with a NULL. A right one only makes the SQL shorter: without the rule the pair is dropped when the SQL is rendered, with the same rows, and the subquery with the unused `CASE` column stays (measured on SQLite).
 
 **Don't re-attempt:** predicting the wrap from `NullabilityContext`. To get the shorter SQL back, the pass that wraps the condition has to record its decision, or the fold has to run after it. (#6749, `bd90086c3`, 2026-12-26.)
+
+## EXPR-TRANS: predicting from the LINQ expression whether later operators drop an outer join's default row
+
+**Tried:** (#6924) for a `SelectMany` collection where operators after `DefaultIfEmpty()` hide the outer join: walking the expression tree of the later filters and join keys to decide that they always reject the missing row, so that the query can keep master's `INNER JOIN` instead of being refused on a database without `APPLY` / `LATERAL`.
+
+**Failed because:** the tree doesn't show what the SQL does with a row of NULLs. Three critic rounds in a row each found another form that the rule accepted and that lost rows: an enum value mapped to NULL, a schema converter to `DataParameter` that writes NULL, a NULL constant as the inner join key, a nullable value read through `.Value`, an aggregate of an empty sequence, a user conversion. Each fix added cases, and the next round found new ones.
+
+**Don't re-attempt:** the prediction with more cases. #6924 builds the collection a second time with the default row kept, and `OuterJoinDefaultRow` reads the built SQL. Relaxing `SelectQueryOptimizerVisitor.IsStrictCondition` instead was rejected, because every left join of the product uses it. (#6924, `fc3ed75e4`, 2026-12-30.)

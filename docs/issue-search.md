@@ -74,9 +74,15 @@ gh issue list --repo linq2db/linq2db \
 Skip `type: *`, `status: *`, `severity: *`, `epic: *`, `resolution: *` — those don't
 narrow the topic space and bury results.
 
+### E — Issue links in the tests
+
+`Grep` `Tests/` for the function or shape in question, and read the `Description = "…/issues/<n>"` of each test that uses
+it. The link names the issue whatever its title says. (#6950: five searches for an enum's `ToString()` missed #2468, titled
+"Enum text search". The link stood on a test in `EnumToStringMappingTests`.)
+
 ## Step 3 — Deduplicate and rank
 
-Merge results from A–D (the same issue may appear in multiple). Rank by:
+Merge results from A–E (the same issue may appear in multiple). Rank by:
 
 1. **Title match strength** — title contains all terms > some > body-only hit.
 2. **State** — `open` > `closed`.

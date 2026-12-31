@@ -13,7 +13,7 @@ Do the same before opening the PR when the branch was pushed earlier in the sess
 
 **And again before every full `test-all` round on a long-lived branch, not just the first push.** The rule above reads as a first-push ritual, which is why a long-running PR slips past it: the branch was synced weeks ago, the round being asked for is the third or fourth, and the sync never comes up. But `test-all` is the expensive signal — two CI systems, ~2 hours — and a round run on a stale base measures a tree nobody will ever merge. Merge `origin/master` first, re-run whatever static gate the branch has, then trigger. Two things are worth confirming after the merge rather than assuming, because a clean auto-merge hides both: whether master added anything the branch's own invariant must cover (on #5882, a new `[ActiveIssue]` site arriving from master would have landed un-migrated and gone unnoticed — `git diff <base>..origin/master -- Tests/` settles it in one call), and whether a file both sides touched really had disjoint edits. (Surfaced 2026-09-15 on #5882, at the user's prompting: the answer to "push and trigger a round?" was *"1 + sync with master"*.)
 
-**On a planned branch, the plan goes out with the code: before `gh pr create` and before each push to an open PR.** Run `work-plan.ps1 -Action validate -Key <key> -Done` and fix its errors, or name them to the user. A review-fix commit gets its `A-n` first. Then push the plan's corpus commits to the agents repo. A plan committed only in a worktree's `.claude/` is invisible to every other session, and `/review-pr` then reviews the branch as planless. (#6285: the plan was committed in the worktree's corpus two minutes after the PR opened and never pushed. Three review rounds ran without it, two review-fix commits got no amendment, and `validate -Done` failed with 7 errors, two of which were the round's findings.)
+**On a planned branch, the plan goes out with the code: before `gh pr create` and before each push to an open PR.** Run `work-plan.ps1 -Action validate -Key <key> -Done` and fix its errors, or name them to the user. A review-fix commit gets its `A-n` first. `-Done` needs the commit's sha in `P12`, in the sweep record and in `G-09`, so make the local commit, name it there, pass `-Head <sha>`, and only then ask for the push (#6145: run after the push, it failed on all three, and the plan fix needed an approval of its own). Then push the plan's corpus commits to the agents repo. A plan committed only in a worktree's `.claude/` is invisible to every other session, and `/review-pr` then reviews the branch as planless. (#6285: the plan was committed in the worktree's corpus two minutes after the PR opened and never pushed. Three review rounds ran without it, two review-fix commits got no amendment, and `validate -Done` failed with 7 errors, two of which were the round's findings.)
 
 ### Syncing a branch: the base is not always `master`
 
@@ -126,6 +126,8 @@ green and use `--admin` / `bypass_rules=true` only if it isn't `CLEAN`. (#6111, 
 merge. It fails only when master moves during the wait. (#6133, 2026-12-08.)
 
 ### Stale CHANGES_REQUESTED reviews after follow-up commits
+
+**When you summarise a PR's reviews, state `reviewDecision` first, then what the newest review says.** A positive re-review submitted as a comment does not lift an earlier "changes requested". (dotnet/sdk #57328, 2026-12-30.)
 
 Despite branch protection's `dismiss_stale_reviews: true`, GitHub's auto-dismissal sometimes lags or doesn't fire on rebase-merges from a different actor. After pushing follow-up commits to address a `CHANGES_REQUESTED` review, check `gh pr view <n> --json reviewDecision`. If it still shows `CHANGES_REQUESTED`, the stale review must be dismissed manually before `gh pr merge --admin` will succeed (without it, the merge fails with `Repository rule violations found / 1 review requesting changes by reviewers with write access`).
 
@@ -324,6 +326,8 @@ Two traps when committing into the corpus submodule or `../linq2db.baselines`: u
 ### `git commit --amend` takes the whole index
 
 Amend with `--only -- <pathspec>` whenever anything else is staged: files staged for *later* commits otherwise land in the amended one. The tell is the amend's file count; recover with `git reset --soft HEAD~1` and a pathspec re-commit. (#5795, #5614)
+
+**In the primary clone's `.claude`, make a new commit instead of amending.** Another session can commit between your commit and the amend, and the amend then rewrites its commit. (#6724: a plan edit was amended into another session's merge.)
 
 ### Amending a commit on a non-checked-out branch with a dirty current tree
 

@@ -191,13 +191,31 @@ originating PR keeps only the main fix, and each discovered fix becomes a PR bas
       was already in the child, and the child's diff against its base keeps the same file set. (#6107 →
       #5707 → #6037, 2026-10-22)
 
+## Taking a feature out of the originating PR
+
+When the user asks for the removal (stacked mode, or a cut after a `rescope` verdict), it is a change with its own
+consumers, not a deletion. Before committing it:
+
+1. **List every condition that sends values into each removed method or branch, whichever commit added it.** Read the
+   callers instead of searching for the removed names: a condition can be older than the code it came to rely on, and
+   it names nothing that was removed. Each one goes, or names the shape that still needs it, probed on master and on
+   the reduced version.
+2. **Before deleting a test with the feature, run its statements on master.** Those that pass there stay, taken out
+   of a mixed test if necessary. The rest move to the new PR.
+3. **Search the remaining tests, and the comments of every edited function, for the removed behaviour.**
+
+(#6268: the conversion of boxed setter values moved to #6919, and the `ParseSet` arm for `object` selectors that fed it
+stayed. `.Set(x => (object)(long)x.Count, (object)5L)` works on master and threw. A statement of that shape had been
+deleted with the feature's test.)
+
 ## Don'ts
 
 - Don't branch from the feature branch (stacked mode excepted — there each layer sits on the one below).
 - Don't carry temporary diagnostics or scaffolding into the split PR unless asked — they belong to the
   investigation, not the fix.
 - Don't remove the change from the originating branch as part of this skill. That branch may need it to stay
-  green, and dropping commits from a pushed branch is the user's call. Stacked mode is the exception: there
-  the user asked for the split, and the move-out is a new commit, not dropped history.
+  green, and dropping commits from a pushed branch is the user's call. Stacked mode and a removal the user
+  asked for are the exceptions: the move-out is a new commit, not dropped history, and follows *Taking a feature out of
+  the originating PR*.
 - Don't split a tightly-coupled enabling change, and don't offer to, without an explicit request.
 - Don't assume the milestone.

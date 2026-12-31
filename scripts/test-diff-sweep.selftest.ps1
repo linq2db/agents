@@ -19,6 +19,9 @@ at a lambda's own parameter (lines 7-8) goes to `chains`, while a nested chain t
 
 A third, `testdata/test-diff-sweep.any-exception.fixture.cs`, checks `anyExceptionAssertions` (bare `Throws.Exception` on lines 36
 and 42, none of the constrained ones) and `longIdentityTables` (lines 8 and 20, not the short table name or the class without identity).
+
+A fourth, `testdata/test-diff-sweep.long-columns.fixture.cs`, checks `longColumnsOnAccess`: the 64-bit columns of tests
+that reach Access (lines 11, 40 and 47, the last with its rows inline below the call), not those of a test excluding it (also in a wrapped list) or stored as another type.
 #>
 
 [CmdletBinding()]
@@ -30,6 +33,7 @@ $sweep   = Join-Path $PSScriptRoot 'test-diff-sweep.ps1'
 $fixture = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.raw-strings.fixture.cs'
 $lambdas = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.lambda-chains.fixture.cs'
 $anyExc  = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.any-exception.fixture.cs'
+$longs   = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.long-columns.fixture.cs'
 $dir     = Join-Path ([IO.Path]::GetTempPath()) ("sweep-selftest-" + [guid]::NewGuid().ToString('N'))
 $failed  = $false
 
@@ -52,6 +56,7 @@ try {
 	Copy-Item -LiteralPath $fixture -Destination "$dir/Tests/RawStringFixture.cs"
 	Copy-Item -LiteralPath $lambdas -Destination "$dir/Tests/LambdaChainFixture.cs"
 	Copy-Item -LiteralPath $anyExc -Destination "$dir/Tests/AnyExceptionFixture.cs"
+	Copy-Item -LiteralPath $longs -Destination "$dir/Tests/LongColumnFixture.cs"
 	git -C $dir add -A
 	git -C $dir commit -q -m head
 
@@ -66,6 +71,7 @@ try {
 	Assert-Lines 'other nested chains' (& $lam $r.nestedChains) @(9, 10, 11)
 	Assert-Lines 'bare Throws.Exception' @($r.anyExceptionAssertions | Where-Object { $_.file -like '*AnyExceptionFixture.cs' } | ForEach-Object { $_.line }) @(36, 42)
 	Assert-Lines 'long identity table names' @($r.longIdentityTables | ForEach-Object { $_.line }) @(8, 20)
+	Assert-Lines '64-bit columns on Access' @($r.longColumnsOnAccess | ForEach-Object { $_.line }) @(11, 40, 47)
 	Assert-Lines 'clean tree: files not swept' @($r.uncommittedNotSwept.Count) @(0)
 
 	Add-Content -LiteralPath "$dir/Tests/LambdaChainFixture.cs" -Value '// changed'

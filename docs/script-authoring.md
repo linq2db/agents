@@ -136,6 +136,10 @@ The same name used **as a function parameter** (`function Build([string]$name, [
 
 `Sort-Object @{ Expression = { param($file) $file.Length } }` leaves `$file` empty: every item gets the same key, the input order stays, and no error appears. When that order happens to be right, the code looks correct until the input changes. `Build/CI/report-trx.ps1` replayed test retries in directory-listing order this way, so a test that passed on retry turned its CI leg red. Read `$_` in the block, and test the sort with input in the wrong order. (linq2db#6881)
 
+## A missing property piped through `ForEach-Object` counts as one item
+
+`@($ci.failed | ForEach-Object { $_.pipeline }).Count` is 1, not 0, when `$ci` has no `failed`: `$null` goes through the pipeline as one item, and the block returns another `$null`. An empty array gives 0, so the code looks right until the property is absent. A guard of the form `if (-not $ids.Count) { throw … }` then never fires. Filter first: `$ci.failed | Where-Object { $_ } | ForEach-Object { … }`. (2026-12-31: a review-queue script accepted "this red CI is unrelated" for an item with no red CI.)
+
 ## An inline block that publishes stops at the first error
 
 An inline PowerShell block that ends in a publish or a state change (`gh api -X PATCH`, a queue or status script) starts with `$ErrorActionPreference = 'Stop'`, and its helper functions have Verb-Noun names. A helper named `R` ran the built-in alias `r` (`Invoke-History`) instead. That error did not end the block, so it published a PR body without the two replacements and then recorded the step as done. The read-back check passed too: it compared the stored body with the same unedited text. (2026-12-07.)

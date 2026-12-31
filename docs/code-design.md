@@ -32,6 +32,8 @@ This applies most strongly to APIs that have been public since v1.0 / older majo
 
 A refactoring or a performance fix that leaves a query's rows alone may change its SQL text only when the new text is better: shorter, simpler or faster. Fix a longer or merely different form back to the old text instead of accepting it with a new pin, and compare old and new text for every changed shape. A longer form that avoids repeated work counts as better. (#6343: Access computes `MIN(x)` once in a subquery instead of twice.)
 
+The same goes for a defect fix: a shape whose rows were already right keeps its old text. A fix that also rewrites such shapes lists them in the plan's `D-n`, and either keeps the old text or gives the reason. (#6722: the midpoint `CASE` for doubles on MySQL also replaced a `ROUND` over a `DECIMAL` column, which was right.)
+
 ### Shipped packages don't pin vulnerable transitive dependencies
 
 A package that *declares* its dependencies gets no direct `PackageReference` added only to lift a vulnerable transitive one — that becomes a new dependency of the package, and consumers who need the fix pin it themselves. Pin where the dependency ships *inside* the artifact (`linq2db.cli`, the T4 packages, the `.lpx`) — the consumer cannot pin there — and freely in test and example projects. An advisory whose patched version is not on nuget.org yet gets a `NuGetAuditSuppress` in `Directory.Packages.props`. The older `Newtonsoft.Json` / `System.Text.Json` "transitive vulnerable packages" pins in `Source/LinqToDB.Remote.*` predate this rule. (#6043.)
@@ -254,8 +256,17 @@ A change that removes or raises a modern TFM in `<TargetFrameworks>`, or narrows
 - The gates to list are `#if NETFRAMEWORK`, `#if !NETFRAMEWORK` and `#if !NETSTANDARD2_0`: `git grep -n -E "NETFRAMEWORK|NETSTANDARD2_0" -- Source`.
 - Provider discovery is the likely loss, because .NET Framework clients have their own assembly names and are often installed on the machine only. `Assembly.Load` with a short name doesn't search the GAC, and the `DbProviderFactories` fallback in `Tools.TryLoadAssembly` is compiled out of ns2.0.
 - **A workaround for .NET Framework is the other loss, and it can store wrong data.** Write one classified line per hit of that grep. A guard whose other arm does something different (a literal converter, a bulk copy value conversion, attribute equality) is a hard fail candidate until its ns2.0 arm has run on .NET Framework; a comment saying why the arm exists is not a measurement. (#6755: `Guid` literals threw on Access, and ClickHouse bulk copy stored a `byte[]` as the text `System.Byte[]`. The inventory had listed the first as "unprobed" and missed the second.)
+- **A default that only the .NET Framework build assigns is the third loss.** A companion package that has the type doesn't replace it: check what assigns the value in ns2.0, and run an app without extra code. Then correct the docs that say .NET Framework needs none. (#6755: `DataConnection.DefaultSettings` is null in ns2.0, so `app.config` is not read. The plan had "supplied by linq2db.Compat", which only has the section class.)
 - Prove both on the .NET Framework runtime with the real DLLs: `.claude/scripts/netfx-asset-probe.ps1 -Probe <snippet.ps1>` runs one snippet with the released `net4x` and `netstandard2.0` assets, plus a built DLL through `-Dll`. It needs no database: create each provider adapter, or call the converter. The `net4x` arm is the control, and a faulty arm has to disagree with it. (#6756: SAP HANA and DB2 worked on the first and failed on the second.) `worktree-test.ps1 -LinqToDBAsset netstandard2.0` can't show these faults, because it runs on modern .NET.
 - A package whose only target is .NET Framework stops installing (`NU1202`). Name it in the PR body.
+- **Scan the API surface, don't read for it.** `.claude/scripts/netfx-api-scan.ps1 -LibRoot <folder with the built netstandard2.0 DLLs> -Version v4.6.2,v4.7,v4.7.2` lists every framework member the libraries reference that a .NET Framework version lacks. The later version is the control. (#6755: 4.6.2 to 4.7.0 have no `Enumerable.Append`, which the Oracle `CASE` conversion called in the ns2.0 build.)
+
+**Any TFM bump: take the name from one place.** A literal that means "our .NET Framework target" or "the lowest supported .NET" is replaced by its property, not by the next version number:
+
+- Project files and T4 templates use the `Build/TargetFrameworks.props` properties. The Visual Studio T4 host expands `$(Property)` in directives and in the argument of `Host.ResolveAssemblyReference(...)`, not in other code of a template, so build the whole path inside that call.
+- A GitHub workflow uses its `NETFX_TFM` env variable, and gets one when it has none. The Azure templates use `netfx_tfm`.
+- Comments, messages and docs say `NETFX` or `.NET` unless the version is the point (what a package or an API supports, a list of real targets).
+- Finish with `git grep -n <new name>` over the whole repo, `.github/` included, and give a reason for each literal left. "It is a CI file" is not one. (#6755: the maintainer's review had to ask for each of these, and `build.yml` still had a literal after the first round.)
 
 #### Adding a .NET major TFM: re-check the ban lists
 
@@ -269,6 +280,16 @@ RS0030 bans by documentation ID, so **per overload**. An ID without a parameter 
 #### Adding a .NET major TFM: code already gated on it has never compiled
 
 An `#if NET<N>_0_OR_GREATER` block that reaches master before TFM N is in `<TargetFrameworks>` is compiled, and run, for the first time by the PR that adds N. Treat every such block as untested: list them (`git grep -n "NET<N>_0_OR_GREATER" origin/master -- Source`) and give each one a test in that PR before trusting it. (#5942: master's `Queryable.FullJoin` arm never matched, because .NET 11 ships `FullJoin` only with an optional comparer, so every call has six arguments, and it left both join sides non-nullable.)
+
+#### Bumping the SDK or the latest TFM: update the scanner image
+
+`.oss-scanner/Dockerfile` builds the image for the OSS Scanner, and no CI job builds it, so a bump leaves it broken with every check green. A change to the SDK major in `global.json` or to `LatestTargetFramework` in `Build/TargetFrameworks.props` updates it in the same PR:
+
+1. **The base image** (`FROM mcr.microsoft.com/dotnet/sdk:<N>.0`) satisfies `global.json`.
+2. **The latest TFM** is spelled three times: the bucket of the inline `UserDataProviders.json` (`NET<N>0`), the `Tests/Testing/net<N>.0` path in `linq2db-oss-test`, and the comment above the scripts. `-c Testing` builds only that TFM, so an old path does not exist.
+3. **Build the image** from the root of a clean checkout (`docker build --progress=plain --output type=cacheonly -f .oss-scanner/Dockerfile .`) and read the smoke run in its log: a failing smoke test prints a warning and does not fail the build. `cacheonly` runs every step without saving the 7 GB image, which can take longer than the smoke run. When the image was not built, the PR body says so.
+
+(#5942 moved the repo to .NET 11 and left the image on .NET 10; found seven weeks later.)
 
 #### net11.0 runtime-async needs a separate browser-wasm build
 
@@ -300,6 +321,10 @@ Compare what the reader applies: `ColumnDescriptor.ReadsLike` for two descriptor
 - inline: `QueryHelper.MarkAsNonQueryParameters` / `SqlParameter.WithIsQueryParameter(false)`, whose copy keeps `AccessorId`, so `SqlParameterValues` still resolves its value per execution
 
 Then rebuild the parent node. Reviewer consequence: flag any assignment to a `SqlParameter`'s `IsQueryParameter` (or other properties) inside a visitor or convert override. `ConvertCoalesceToBinaryFunc(supportsParameters: false)` still does this in place and is the known exception. (#5978: an Informix CASE inlining fix mutated the shared parameter; Copilot caught it, and `InformixTests.DateParameterInCaseStaysBoundElsewhere` pins the WHERE usage.)
+
+### `is SqlParameter` also matches an inlined value
+
+With `InlineParameters`, a captured value stays a `SqlParameter` with `IsQueryParameter = false` until the SQL builder writes it as a literal. A convert-visitor rule whose reason is the bound marker (the server cannot type `?`, the driver binds by position) therefore matches `SqlParameter { IsQueryParameter: true }`, after `QueryHelper.UnwrapNullablity`. Without that condition it also rewrites the SQL of literals, which the server accepts. Rows don't show the difference, so test the inlined case too and compare its SQL. (#6925: DB2 refuses `CHAR(?, 1)` and accepts `Char('F', 1)`; the first version of the fix changed both.)
 
 ### `SetDefaultFromEnumType` is keyed on the exact type — unwrap `Nullable` before asking
 
@@ -563,6 +588,8 @@ Formatting is only worth flagging when it is clearly broken — three or more co
 Comments of the form `// TODO: ... v<N>` or `// FIXME: ... in next major` are an intentional project convention for flagging code that's known to need cleanup or removal in a specific future major release. They're tracked manually rather than via an issue tracker because they only need to be acted on at a major-version boundary.
 
 Don't flag these as scope-creep, stray comments, or "uncommitted thinking-aloud edits" — even when the wording is informal (`// ??? TODO: remove Flags in v7` is a real example). When a PR introduces a new TODO marker that follows this shape, treat it as part of the deferred-cleanup ledger.
+
+**A new `TODO` that defers real work, with no major version in it, names its tracking issue:** `// TODO: use logger (#6954)`. When no issue exists, offer to file one before adding the comment. The `v<N>` markers above need none, and older markers without a number aren't findings. (#6518)
 
 The narrower case — `// TODO: v7 - move to internal namespace` markers on legacy SQL AST types — is covered above under **SQL AST types live in `LinqToDB.Internal.SqlQuery`**.
 

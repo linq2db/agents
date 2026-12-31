@@ -18,6 +18,9 @@ Usage (via the PowerShell tool, from the linq2db checkout):
         -Probe .build/.agents/pr6695/probe.cs -Providers 'SqlCe,SqlServer.2022,Informix.DB2' -OutDir .build/.agents/pr6695/out
 
 -Libs       name=folder pairs, each folder holding a linq2db.dll. The first one is what the others are compared with.
+            A released version works too, to see whether a defect is already in a release: pass its folder in the NuGet cache,
+            e.g. 'master=<folder>,r660=<home>/.nuget/packages/linq2db/6.6.0/lib/net10.0'. A release can lack a provider, and
+            its run is then `ok: false`: 6.0.0 has no DuckDB. (#6950)
 -Probe      a C# file with this entry point (its own `using` lines at the top):
 
                 public static class Probe
@@ -32,24 +35,39 @@ Usage (via the PowerShell tool, from the linq2db checkout):
             In a CompiledQuery, write `db.GetTable<T>().TableName(_name)` inside the lambda, with the name in a static
             field. A helper method that returns the table fails there on every build with "The LINQ expression could not
             be converted to SQL", which reads like a library error.
+            An association reads its table under the mapped name: `.TableName(…)` on the outer query doesn't reach it. For a
+            probe with associations, map fixed table names and run it on file databases only. (#6732: "no such table" on
+            every build, and the probe had to be written again.)
+            To capture the SQL, read `TraceInfo.SqlText`. `TraceInfo.CommandText` is null for ordinary queries. (#5900)
             Firebird: `DROP TABLE` in the `finally` can fail with "object in use". Close the connection, call
             `FbConnection.ClearAllPools()` and drop on a new connection. Drop only the tables that end with this run's
-            `id`: a cleanup by name prefix also drops the tables of a parallel run. (#6033)
+            `id`: a cleanup by name prefix also drops the tables of a parallel run. (#6033) Drop with
+            `db.DropTable<T>(name)`: a raw `DROP TABLE` with an unquoted name doesn't find the table, and it stays on the
+            server. (#6936)
+            Sybase: a mapped insert of a decimal into a text column is refused, so fill such a column with plain SQL. Put a
+            decimal division last or in a probe of its own: one broke the connection on both builds, which lost every case
+            after it and left the tables behind. (#6033)
 -Providers  configuration names as in DataProviders.json. SqlCe, SQLite.MS, DuckDB, Access.LibRed.Accdb and
             Access.Ace.Odbc run on a new empty file that is deleted afterwards. The others use the connection string of
             that name from UserDataProviders.json, then DataProviders.json: start and reserve those servers first.
             YDB creates a table only when it has a primary key: map one on every table of the probe.
 -Config     another file of that shape to read the connection strings from.
 -Package    extra NuGet package ids to load, for a provider this script has no list for.
--Throttle / -TimeoutSeconds   processes at a time (default 4) and the limit of each one (default 120). On a busy machine use
-            2 and 500. A run over the limit is killed before its `finally`, so its tables stay on the server: its log ends with
+-Throttle / -TimeoutSeconds   processes at a time and the limit of each one. Default 4 and 120, or 2 and 500 when the CPU load
+            is 90% or more at the start (Windows only; elsewhere pass them on a busy machine). `limits` in the output has the
+            values used. (#6145: at 100% all four runs timed out on 120 s, with empty logs.) A run over the limit is killed before its `finally`, so its tables stay on the server: its log ends with
             their name suffix. Drop them. (#6723: 24 of 36 runs were killed, and one left a table on SQL Server.)
 
 Driver packages come from the NuGet cache, in the version Directory.Packages.props pins when it is there, else the
 newest. Each build and provider runs in its own process, at normal priority: on a full machine a short low-priority one never gets to run.
 
-Every log starts with `# linq2db <version>, <provider class>`, the build that really ran. A run on another build than the
-one asked for is `ok: false`. The comparison leaves that line out. (#6581: one log of the PR build was a copy of the master
+Probes run on the runtime of the `pwsh` that starts them, now .NET 11. When a result depends on the driver or the BCL (decimal,
+money, dates), repeat it on .NET 10 before reporting it, in a scratch project as described in `evidence-discipline.md`. (#5900:
+decimal keys failed on .NET 11 only)
+
+Every log starts with `# linq2db <version>, <provider class>, linq2db.dll <hash> <file time>`, the build that really ran. A
+local build has a plain version such as `6.7.0`, so only the hash (first 8 digits of the SHA-256) tells two of them apart;
+`libs[]` has it too (#6743). A run on another build than the one asked for is `ok: false`. The comparison leaves that line out. (#6581: one log of the PR build was a copy of the master
 result, and nothing in it showed which build had run.)
 
 -Table      build names in column order, e.g. 'base,head'. Writes <OutDir>/table.txt: for each provider one row per case, one column
@@ -59,7 +77,7 @@ result, and nothing in it showed which build had run.)
             be compared without running the old builds again. Its column is marked `earlier log`: keep the probe unchanged between
             the two runs. (#6581: seven rounds each had a table script of their own.)
 
-Output is a single JSON document: { ok, libs[], runs[], differences[], table }. A run is { lib, provider, ok, timedOut, version,
+Output is a single JSON document: { ok, limits, libs[], runs[], differences[], table }. A run is { lib, provider, ok, timedOut, version,
 log }, and `log` has the whole output. `ok: false` means that the run did not finish or ran another build, so it is "not
 tested", never "same".
 A difference is { provider, lib, onlyInFirst[], onlyHere[] }. The number of an expression in an error text, `(#-412531623)`, is
@@ -133,8 +151,9 @@ function Write-Table([string[]]$ProviderNames, [string[]]$Columns, [object[]]$Re
 			$run    = $Results | Where-Object { $_.provider -eq $p -and $_.lib -eq $column }
 			$text   = (Test-Path $log) ? (Get-Content -Raw $log) : ''
 			$header = [regex]::Match($text, '(?m)^# linq2db (\S+), ').Groups[1].Value
+			$dll    = [regex]::Match($text, '(?m)^# linq2db .*, linq2db\.dll (\S+) ').Groups[1].Value
 			$isDone = $header -and ($run ? $run.ok : $text -notmatch '(?m)^(TIMED OUT|RUN FAILED|WRONG BUILD)')
-			"  $column = " + ($text ? "$($header)$($run ? '' : ', earlier log')$($isDone ? '' : ', NOT TESTED - the run did not finish')" : 'NOT TESTED - no log')
+			"  $column = " + ($text ? "$($header)$($dll ? " ($dll)" : '')$($run ? '' : ', earlier log')$($isDone ? '' : ', NOT TESTED - the run did not finish')" : 'NOT TESTED - no log')
 			if (-not $isDone) { continue }
 			foreach ($line in Get-ComparableLines $log)
 			{
@@ -173,7 +192,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 		$name, $dir = $pair -split '=', 2
 		if (-not $dir -or -not (Test-Path "$dir/linq2db.dll")) { Exit-WithError "no linq2db.dll for '$pair'" -NextAction "pass -Libs 'name=folder,…'; ci-linq2db-lib.ps1 fills such a folder" }
 		$dir = (Resolve-Path $dir).Path
-		[pscustomobject]@{ name = $name; dir = $dir; productVersion = (Get-Item "$dir/linq2db.dll").VersionInfo.ProductVersion }
+		[pscustomobject]@{ name = $name; dir = $dir; productVersion = (Get-Item "$dir/linq2db.dll").VersionInfo.ProductVersion; hash = (Get-FileHash "$dir/linq2db.dll" -Algorithm SHA256).Hash.Substring(0, 8).ToLowerInvariant() }
 	})
 	$providerList = Split-List $Providers
 
@@ -187,8 +206,15 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 	$probeFull = (Resolve-Path $Probe).Path
 	$pwsh      = (Get-Process -Id $PID).Path
 
+	$cpuLoad = $IsWindows ? [int](Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average : $null
+	if ($cpuLoad -ge 90)
+	{
+		if (-not $PSBoundParameters.ContainsKey('Throttle'))       { $Throttle       = 2 }
+		if (-not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 500 }
+	}
+
 	$runs = @(foreach ($p in $providerList) { foreach ($lib in $libList) {
-		[pscustomobject]@{ lib = $lib.name; dir = $lib.dir; version = $lib.productVersion; provider = $p; id = 'P' + [guid]::NewGuid().ToString('N').Substring(0, 7).ToUpperInvariant() }
+		[pscustomobject]@{ lib = $lib.name; dir = $lib.dir; version = $lib.productVersion; hash = $lib.hash; provider = $p; id = 'P' + [guid]::NewGuid().ToString('N').Substring(0, 7).ToUpperInvariant() }
 	} })
 
 	$results = @($runs | ForEach-Object -ThrottleLimit $Throttle -Parallel {
@@ -213,10 +239,12 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 		$text = ($stdout.Result + $stderr.Result).Replace($run.id, 'ID')
 		if (-not $finished) { $text += "TIMED OUT after $($using:TimeoutSeconds) s, its table names end with $($run.id)`n" }
 		$version = [regex]::Match($text, '(?m)^# linq2db (\S+), ').Groups[1].Value
-		if ($version -and $version -ne $run.version) { $text += "WRONG BUILD: $version ran, $($run.version) was asked for`n" }
+		$hash    = [regex]::Match($text, '(?m)^# linq2db .*, linq2db\.dll (\S+) ').Groups[1].Value
+		$isAsked = $version -eq $run.version -and $hash -eq $run.hash
+		if ($version -and -not $isAsked) { $text += "WRONG BUILD: $version $hash ran, $($run.version) $($run.hash) was asked for`n" }
 		[IO.File]::WriteAllText($log, $text)
 
-		[pscustomobject]@{ lib = $run.lib; provider = $run.provider; ok = $finished -and $process.ExitCode -eq 0 -and $version -eq $run.version; timedOut = -not $finished; version = $version; log = $log }
+		[pscustomobject]@{ lib = $run.lib; provider = $run.provider; ok = $finished -and $process.ExitCode -eq 0 -and $isAsked; timedOut = -not $finished; version = $version; log = $log }
 	})
 
 	$differences = @(foreach ($p in $providerList)
@@ -246,6 +274,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 	$ok = -not ($results | Where-Object { -not $_.ok })
 	Write-JsonOutput ([pscustomobject]@{
 		ok          = $ok
+		limits      = [pscustomobject]@{ throttle = $Throttle; timeoutSeconds = $TimeoutSeconds; cpuLoad = $cpuLoad }
 		libs        = @($libList | Select-Object name, productVersion)
 		runs        = @($results | Sort-Object provider, lib)
 		differences = $differences
@@ -260,23 +289,55 @@ if ($PSCmdlet.ParameterSetName -eq 'Parent')
 $cache = $env:NUGET_PACKAGES ? $env:NUGET_PACKAGES : "$HOME/.nuget/packages"
 $pins  = (Test-Path 'Directory.Packages.props') ? (Get-Content -Raw 'Directory.Packages.props') : ''
 
-# Finds what a driver references and nobody loaded: the package named like the assembly, in the lowest version that is
-# high enough, as NuGet would. In C#, because a driver can ask from a thread without a PowerShell runspace.
+# Finds what a driver references and nobody loaded: the package named like the assembly, in the version Import-Package
+# would take, else the lowest one that is high enough, as NuGet would. The runtime can ask for the driver itself, from
+# another thread and before Import-Package loads it. Two versions with one assembly version then fail with "A different
+# copy of assembly … is already loaded", so both must pick the same file. (#6033: Microsoft.Data.SqlClient 7.1.1 and 7.1.2)
+# In C#, because a driver can ask from a thread without a PowerShell runspace.
 Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Text.RegularExpressions;
 
 public static class NuGetCache
 {
     static string _root;
+    static string _pins;
 
-    public static void Resolve(string root)
+    static readonly ConcurrentDictionary<string, string> _imported = new(StringComparer.OrdinalIgnoreCase);
+
+    public static void Resolve(string root, string pins)
     {
         _root = root;
+        _pins = pins;
         AssemblyLoadContext.Default.Resolving += Load;
+    }
+
+    // The folder Import-Package loads from: the pinned version, else the newest.
+    public static string Import(string id)
+    {
+        var folder = Pinned(id) ?? Folders(id).LastOrDefault().dir;
+        if (folder != null) _imported[id] = folder;
+        return folder;
+    }
+
+    static (string dir, Version version)[] Folders(string id)
+    {
+        var package = Path.Combine(_root, id.ToLowerInvariant());
+        return !Directory.Exists(package) ? new (string, Version)[0] : Directory.GetDirectories(package)
+            .Select(d => (dir: d, version: Parse(Path.GetFileName(d))))
+            .OrderBy(d => d.version)
+            .ToArray();
+    }
+
+    static string Pinned(string id)
+    {
+        var pinned = Regex.Matches(_pins, "Include=\"" + Regex.Escape(id) + "\"[^>]*Version=\"([^\"]+)\"", RegexOptions.IgnoreCase).Select(m => m.Groups[1].Value).ToList();
+        return Folders(id).LastOrDefault(d => pinned.Contains(Path.GetFileName(d.dir), StringComparer.OrdinalIgnoreCase)).dir;
     }
 
     static Assembly Load(AssemblyLoadContext context, AssemblyName name)
@@ -284,16 +345,12 @@ public static class NuGetCache
         // Only the build under test: the cache holds a released linq2db, which then runs in its place.
         if (name.Name == "linq2db") return null;
 
-        var package = Path.Combine(_root, name.Name.ToLowerInvariant());
-        if (!Directory.Exists(package)) return null;
-
-        var folders = Directory.GetDirectories(package)
-            .Select(d => (dir: d, version: Parse(Path.GetFileName(d))))
-            .OrderBy(d => d.version)
-            .ToList();
-        var best = folders.Where(d => name.Version == null || d.version >= new Version(name.Version.Major, name.Version.Minor, Math.Max(0, name.Version.Build)))
-            .Concat(folders.AsEnumerable().Reverse())
-            .FirstOrDefault().dir;
+        var folders = Folders(name.Name);
+        var fitting = folders.Where(d => name.Version == null || d.version >= new Version(name.Version.Major, name.Version.Minor, Math.Max(0, name.Version.Build))).ToList();
+        var pinned  = Pinned(name.Name);
+        var best    = _imported.TryGetValue(name.Name, out var imported) ? imported
+            : fitting.Any(d => d.dir == pinned) ? pinned
+            : fitting.Concat(folders.AsEnumerable().Reverse()).FirstOrDefault().dir;
         var lib  = best == null ? null : LibFolder(best);
         var file = lib  == null ? null : Path.Combine(lib, name.Name + ".dll");
         return file != null && File.Exists(file) ? context.LoadFromAssemblyPath(file) : null;
@@ -337,16 +394,13 @@ public static class ProbeError
     }
 }
 '@
-[NuGetCache]::Resolve($cache)
+[NuGetCache]::Resolve($cache, $pins)
 
 function Get-PackageFolder([string]$PackageId)
 {
-	$cached = @(Get-ChildItem "$cache/$($PackageId.ToLowerInvariant())" -Directory -ErrorAction Ignore)
-	if ($cached.Count -eq 0) { throw "package $PackageId is not in $cache" }
-	$pinned  = [regex]::Matches($pins, "Include=""$([regex]::Escape($PackageId))""[^>]*Version=""([^""]+)""", 'IgnoreCase') | ForEach-Object { $_.Groups[1].Value }
-	$ordered = $cached | Sort-Object { [NuGetCache]::Parse($_.Name) } -Descending
-	$pick    = $ordered | Where-Object { $_.Name -in $pinned } | Select-Object -First 1
-	($pick ?? $ordered[0]).FullName
+	$folder = [NuGetCache]::Import($PackageId)
+	if (-not $folder) { throw "package $PackageId is not in $cache" }
+	$folder
 }
 
 function Import-Package([string]$PackageId)
@@ -368,7 +422,7 @@ try
 	{
 		# LibRed also creates the file for the ODBC driver, which can't create one.
 		'^Access\.LibRed\.Accdb$' { $libRed, "Data Source=$scratch.accdb", $null; break }
-		'^Access\.Ace\.Odbc$'     { $libRed, "Driver={Microsoft Access Driver (*.mdb, *.accdb)};Dbq=$scratch.accdb", $null; break }
+		'^Access\.Ace\.Odbc$'     { $libRed, "Driver={Microsoft Access Driver (*.mdb, *.accdb)};Dbq=$scratch.accdb;ExtendedAnsiSQL=1", $null; break }
 		'^SqlCe$'                 { @(), "Data Source=$scratch.sdf", $null; break }
 		'^SQLite\.MS$'            { ('SQLitePCLRaw.core', 'SQLitePCLRaw.provider.e_sqlite3', 'SQLitePCLRaw.config.e_sqlite3', 'SQLitePCLRaw.lib.e_sqlite3', 'Microsoft.Data.Sqlite.Core'), "Data Source=$scratch.sqlite;Pooling=False", 'SQLite.MS'; break }
 		'^DuckDB$'                { ('DuckDB.NET.Bindings.Full', 'DuckDB.NET.Data.Full'), "Data Source=$scratch.duckdb", 'DuckDB'; break }
@@ -457,8 +511,11 @@ public static class ProbeHost
 		var options = LinqToDB.DataOptionsExtensions.UseConfiguration(new LinqToDB.DataOptions(), name);
 		var library = typeof(LinqToDB.Data.DataConnection).Assembly;
 		var version = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(library).InformationalVersion;
+		var file    = library.Location;
+		var hash    = System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.IO.File.ReadAllBytes(file))).Substring(0, 8).ToLowerInvariant();
+		var time    = System.IO.File.GetLastWriteTimeUtc(file).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 		using (var db = new LinqToDB.Data.DataConnection(options))
-			System.Console.WriteLine("# linq2db " + version + ", " + db.DataProvider.GetType().Name);
+			System.Console.WriteLine("# linq2db " + version + ", " + db.DataProvider.GetType().Name + ", linq2db.dll " + hash + " " + time + " UTC");
 		Probe.Run(name, options, id);
 	}
 }

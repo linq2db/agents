@@ -8,7 +8,7 @@ Why this wrapper exists
 `/verify-review` decides per prior finding (see SKILL.md step 7 table):
   - fixed × line  → PATCH the comment body: append "— ✓ Fixed in <sha>"
   - fixed × file  → PATCH the comment body (same annotation)
-  - fixed × body  → PUT the prior review body: flip `[ ]` → `[x]`
+  - fixed × body  → PUT the prior review body: flip `[ ]` or `[~]` → `[x]`
   - partial × body → PUT the prior review body: flip `[ ]` → `[~]`
   - plus optional per-thread GraphQL `resolveReviewThread` mutations
 
@@ -53,6 +53,7 @@ checkboxFlips fetch the review body and replace `- [ ] **<findingId>**` (initial
 review) or `- [ ] <findingId>` (verification body), which must occur exactly once
 at a line start (leading whitespace allowed, so a nested item flips too), so the caller never rebuilds a full body; flips on one
 review go out as one PUT. A flip whose box already carries the mark is skipped.
+With mark "x" and no open box, a `- [~]` box is ticked instead, under the same exactly-once rule.
 `item` instead of `findingId` ticks an unnumbered item: the literal start of its text after `- [ ] `, without the bold
 markers around it, up to the end of a word, and also found exactly once. (#6677: ticking four such items took a full
 `newBody`.)
@@ -299,6 +300,12 @@ if ($checkboxFlipJobs.Count -gt 0) {
                 $done    = '(?m)^[ \t]*- \[' + [regex]::Escape($flip.mark) + '\] (\*\*)?' + $id + '(\*\*)?' + $end
                 $anchor  = '(?m)^(?<indent>[ \t]*)- \[ \] (?<id>(\*\*)?' + $id + '(\*\*)?)' + $end
                 $count = ([regex]::Matches($body, $anchor)).Count
+
+                # A finding an earlier round marked partial is ticked once the rest is fixed (#6581).
+                if ($count -eq 0 -and $flip.mark -eq 'x') {
+                    $anchor = $anchor.Replace('- \[ \] ', '- \[~\] ')
+                    $count  = ([regex]::Matches($body, $anchor)).Count
+                }
 
                 # The open box decides; the done form only explains a missing one. A ticked review note that starts
                 # with the same id (`- [x] MIN001 was measured …`) must not hide an open `- [ ] MIN001 —` (#6444).

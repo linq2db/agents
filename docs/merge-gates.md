@@ -13,7 +13,8 @@ skips it. Nothing server-side stops a bad merge, so the gate is checked by whoev
 ## The merge gate
 
 Run `.claude/scripts/merge-gate.ps1 -Pr <n>` on the head you are about to merge. Merge only when it passes (exit 0).
-Every rule must hold:
+Exit 1 without a JSON object is not a verdict: the check itself broke. Run it again with `*>&1` before reporting a gap.
+(#6712, 2026-12-28) Every rule must hold:
 
 1. **Milestone: the next release.** The milestone titled `<Version>` of `Directory.Build.props` on `origin/master`.
    A PR with none, or with another one, gets that milestone first (a visible metadata change: propose, then confirm),
