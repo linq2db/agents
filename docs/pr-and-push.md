@@ -327,6 +327,8 @@ Two traps when committing into the corpus submodule or `../linq2db.baselines`: u
 
 Amend with `--only -- <pathspec>` whenever anything else is staged: files staged for *later* commits otherwise land in the amended one. The tell is the amend's file count; recover with `git reset --soft HEAD~1` and a pathspec re-commit. (#5795, #5614)
 
+**In the primary clone's `.claude`, make a new commit instead of amending.** Another session can commit between your commit and the amend, and the amend then rewrites its commit. (#6724: a plan edit was amended into another session's merge.)
+
 ### Amending a commit on a non-checked-out branch with a dirty current tree
 
 Don't `stash` → `switch` → `--amend` → `switch -` → `stash pop` — the pop can conflict on overlapping files. Use **`pwsh -NoProfile -File .claude/scripts/amend-branch-commit.ps1 -Branch <branch> -Message <text>`** (`-MessageFile <path>` for multi-line; `-Sign` if the original was GPG-signed). It reuses the branch tip's tree (a message/metadata amend — content unchanged), rebuilds the commit object preserving the original author, and atomically retargets the ref with the old-SHA safety check — all while staying on the current branch.
