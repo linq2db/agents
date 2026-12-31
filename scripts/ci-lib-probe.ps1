@@ -61,6 +61,10 @@ Usage (via the PowerShell tool, from the linq2db checkout):
 Driver packages come from the NuGet cache, in the version Directory.Packages.props pins when it is there, else the
 newest. Each build and provider runs in its own process, at normal priority: on a full machine a short low-priority one never gets to run.
 
+Probes run on the runtime of the `pwsh` that starts them, now .NET 11. When a result depends on the driver or the BCL (decimal,
+money, dates), repeat it on .NET 10 before reporting it, in a scratch project as described in `evidence-discipline.md`. (#5900:
+decimal keys failed on .NET 11 only)
+
 Every log starts with `# linq2db <version>, <provider class>, linq2db.dll <hash> <file time>`, the build that really ran. A
 local build has a plain version such as `6.7.0`, so only the hash (first 8 digits of the SHA-256) tells two of them apart;
 `libs[]` has it too (#6743). A run on another build than the one asked for is `ok: false`. The comparison leaves that line out. (#6581: one log of the PR build was a copy of the master
