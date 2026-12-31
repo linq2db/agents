@@ -18,6 +18,12 @@
 - **SUG003** (comments, messages and docs name a framework version where it doesn't matter, so each bump has to touch them) — GAP-08 — the rename replaced `net462` with `net47` in place; no rule asks for neutral wording — — — preventable: yes
 - **SUG004** (nothing says when the ignored baseline frameworks can be removed) — GAP-03 — P7 lists the added items without their removal condition — — — preventable: yes
 
+## Round 4 — reviewed HEAD 27d3eba33 (2026-12-30), review by igor-tkachev
+
+- **MIN001** (net462 apps no longer read `app.config` without startup code, and the docs still said that .NET Framework does) — GAP-02 — the P7 inventory row said "supplied by linq2db.Compat" without a probe: Compat has the section type, but nothing assigns it — — — preventable: yes
+- **NIT002** (the ClickHouse conversion also covers command parameters) — GAP-08 — E-19 edits `SetParameter`, which both paths use, but SC-10 and the PR body named bulk copy only — — — preventable: yes
+- **SUG003** (Remote.Wcf on net462 should be listed as a breaking change) — GAP-08 — P10 and the PR body had the fact, not marked as breaking — — — preventable: partly
+
 ### Aggregate
 
 Rounds 1 and 2: GAP-03 leads with three of six. All six concern what P7 knew, or should have known, about the framework move. A site-by-site census of the `#if NETFRAMEWORK` gates, with the netstandard2.0 arm run on .NET Framework, prevents both code defects and about half of MIN001. A recorded gate for the PR body prevents SUG001 and the other half of MIN001.
