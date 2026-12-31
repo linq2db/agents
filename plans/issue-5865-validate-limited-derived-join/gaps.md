@@ -62,3 +62,27 @@ GAP-05 for both. Both findings are untested cells of one grid: how the key is co
 
 - MAJ010 is the third round in a row in which a key that `KeyedQuery` can't load turned into an error on Sybase (MAJ006, MAJ009, MAJ010). The fix recommended in the first round, listing what already fails on an opt-in path before making it the default, is applied since `93b2185` (2026-12-30), after this design was made.
 - The grid recommended in the second round is in `docs/testing.md` since `1d41cb7`. It lacked one axis, added with this correction: where the converter is (column, schema, both) and whether it handles nulls.
+
+## Round of 2026-12-31 — reviewed HEAD 5d7b83a54 (one author commit)
+
+The plan is still frozen at `943caa0`. Attributed by the reviewing session, without the `review-gap-attributor` agent.
+
+## Attribution
+
+- **MAJ011** (a decimal or money key with a fraction finds no children on Sybase with .NET 11) — GAP-02 — `U-5` settled "does `KeyedQuery` work on Sybase?" without asking whether a key survives being read and sent back; the driver's misread `numeric` was already public as #6593 — — — preventable: yes
+- **MAJ012** (a class id throws for an absent parent) — GAP-05 — the test of MAJ010 uses a struct id only, and no `TO-n` crosses struct and class ids with an absent parent — G-01 — preventable: yes
+- **MIN010** (a null that the schema converter stores as a value loses the children) — GAP-05 — the fix of MIN009 was tested with a column converter only; `docs/testing.md` has the axis "converter on the column, the schema, both" since the previous round — G-01 — preventable: yes
+- **MIN011** (an enum stored as the second of two `MapValue`s) — GAP-02 — the design never states that the stored value and the value sent back have to be the same — — — preventable: yes
+- **SUG005** (the null check calls the converter with null) — GAP-10 — no contract said that a converter with `handlesNulls` may still fail on null; found only by running such a converter — — — preventable: no
+
+## Aggregate
+
+GAP-02 and GAP-05 with two findings each. All five have one cause: the key makes a round trip through the client value. The tests cover it one mapping at a time, and each round finds the next mapping that doesn't survive it.
+
+## Continuity
+
+- Fourth round in a row with a key that `KeyedQuery` can't load on Sybase (MAJ006, MAJ009, MAJ010, now MAJ011, MAJ012, MIN010, MIN011). This round's review proposes a different approach for the first time: read the stored value and send it back unchanged.
+
+## Recommended durable fixes
+
+- GAP-02 × 2, GAP-05 × 2 → `docs/testing.md`, keyed eager-load section: add the axes "class or struct id" and "a value that changes when it is read and written back" (decimal with a fraction, an enum with two `MapValue`s).
