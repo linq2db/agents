@@ -53,3 +53,27 @@ One finding, the same class as MAJ001 of round 2: an accepted loss that no longe
 
 - GAP-01 × 1 → `work-plan/SKILL.md`, amendments: when a decision in `P5` is replaced, read every `P10` entry and every rejected alternative that names it again, and state for each whether its reason still holds.
 - `plan-critic.md`: ask for the reason of each `P10` entry that gives up something master has, checked against the current design.
+
+## Round 4 — third review by igor-tkachev, on 1ef87b387b928f899e3881c3e22547aba1efb595
+
+## Attribution
+
+- **MAJ002** (an AND pair as the condition of a conditional inside a filter renders longer SQL than on master) — GAP-01 — known: `P10` listed it, with the reason that the parent of a condition doesn't tell a filter from a value. The slot tells it: a `CASE` branch acts only when its condition is TRUE — — — preventable: yes
+- **MIN002** (`(pair ? x : null) == null` loses the rows with a NULL operand) — GAP-05 — on master too, #6930; but the AND form was right on master and became wrong here, and no `TO-n` compared a conditional over a pair with NULL — — — preventable: yes
+- **SUG002** (a pair as a sort key orders differently) — GAP-05 — SUG001 of round 2 again: a value of the pair that changed and stood neither in a test nor in the PR description — — — preventable: yes
+- **NIT001** (`NOT (a = b)` where master writes `a <> b`) — GAP-01 — the comparison with master looked for a pair that stays, not for the form of what is left — — — preventable: yes
+- **critic-9-1** (`Like.Invert` drops the function name) — GAP-03 — `P7` listed no predicate whose `Invert` isn't exact, although the fix calls it on lowered operands — — — preventable: yes
+
+## Aggregate
+
+Three of five are the class of rounds 2 and 3: SQL or a value that differs from master, accepted or not looked for.
+
+## Continuity
+
+- MAJ001 of rounds 2 and 3 is MAJ002 here: the third slot found one at a time. The class search of A-7 covered fields of type `SqlSearchCondition` only; the condition of a conditional is an `ISqlPredicate`.
+- Round 3 recommended reading the `P10` reasons again. A-7 did that for the two entries it changed, not for this one.
+
+## Recommended durable fixes
+
+- GAP-01 × 2 → `plan-critic.md`: when a review reopens one `P10` entry, attack every other entry of the same kind in that round.
+- GAP-03 × 1 → `plan-critic.md`: for a class search by type, name the base types and interfaces of that type and search those too.
