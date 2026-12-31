@@ -18,6 +18,9 @@ Usage (via the PowerShell tool, from the linq2db checkout):
         -Probe .build/.agents/pr6695/probe.cs -Providers 'SqlCe,SqlServer.2022,Informix.DB2' -OutDir .build/.agents/pr6695/out
 
 -Libs       name=folder pairs, each folder holding a linq2db.dll. The first one is what the others are compared with.
+            A released version works too, to see whether a defect is already in a release: pass its folder in the NuGet cache,
+            e.g. 'master=<folder>,r660=<home>/.nuget/packages/linq2db/6.6.0/lib/net10.0'. A release can lack a provider, and
+            its run is then `ok: false`: 6.0.0 has no DuckDB. (#6950)
 -Probe      a C# file with this entry point (its own `using` lines at the top):
 
                 public static class Probe
