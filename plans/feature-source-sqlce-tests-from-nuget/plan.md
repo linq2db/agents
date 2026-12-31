@@ -200,6 +200,16 @@ Merge commit `25ebebf24` (parents `4a76a4887`, `8a940885a`): no conflict, `git s
 conventions: no line of this branch changes. Same `test-diff-sweep.ps1` run as in A-1: chains 0, nestedChains 0, narrowedSets 0, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 0, continuationChains 0, oneLineQueries 0, dbLessFixtures 0.
 re-derives: P7: none - searched `git diff --stat 4a76a4887 25ebebf24` for the paths P7 names; the hits above change no row. D-1's `Tests.Analyzers.csproj` line cite and G-01 TO-3's last sentence updated. Nothing else moves.
 
+### A-3 — 2026-12-31 — merge of master `e7a8408f4` (`7f152f72c`)
+
+Merge commit `7f152f72c` (parents `25ebebf24`, `e7a8408f4`; #6712, #6725, #6918, #6836): no conflict, `git show --remerge-diff` empty. No `D-n`, `E-n` or `TO-n` changes.
+
+- Files P7 names that the merge changed (`git diff --stat 25ebebf24 7f152f72c`): none.
+- SqlCe tests: A-2's rule stands, every SqlCe test at the merged head gets its first run on the package's 4.0.8876.1 with this branch. The merge adds no gate or test line that names SqlCe. New tests: `PowerOverMissedLeftJoinRow`, `PowerCapturedOperands`, `PowerAsOperandOverMissedLeftJoinRow`, `LogicalAndOverClientValues`, and four bulk copy tests in `BulkCopyTests`. Witness: the `Win g_SqlCE` leg of the next `test-all`.
+- `[ActiveIssue]`: this branch gates on no issue (`gates-fixed-on-base.ps1 -Pr 6726`, 2026-12-31: none stale), so there is no gate to re-check or drop.
+
+conventions: no line of this branch changes. `test-diff-sweep.ps1 -Summary` on `7f152f72c` plus the A-1 edits, committed as `d38ba8713` (2026-12-31): every category 0.
+
 ## P12 Critic verdict (M/L)
 
 Current verdict: **weak** on A-1 and A-2 (rounds 14 to 16, 2026-12-28; wording only, no objection to an `E-n`), answered below; P1-P12 before A-1: **holds** (round 13, 2026-12-21; rounds 1-8 and 10-12 weak, round 9 refuted and revised).
@@ -319,6 +329,7 @@ Objections and what changed:
 - Nit: the NIT001 class line treated the template differently from the fixed comment. Changed: reason given.
 - `ci-tests.md:188-192` is stale once this merges, and P7 cited an old line. Changed: line corrected, follow-up named in A-1.
 - The sweep, TO-3 and TO-5 rows witness `4a76a4887`, not the merge or the working tree. Changed: notes added to TO-3 and to the A-1 `conventions:` line.
+The A-1 edits this round read were committed unchanged as `d38ba8713`.
 
 **weak** — `plan-critic` on `fable`, round 15 (2026-12-28), delta on the round-14 rewording and A-2. The Dockerfile row, L-9, the `ci-tests.md` row, the A-1 lines and the round-14 record match the tree. Searched: `git diff --stat` and `git diff -U0 4a76a4887 25ebebf24` over `Tests`, `Directory.Build.props`, `linq2db.slnx`, filtered on `SqlCe|SqlServerCe|ActiveIssue|SQL CE`; `git grep "error parsing the query"` at `4a76a4887`; TO-4's grep at `25ebebf24`; `git show --remerge-diff`.
 Objections and what changed:
