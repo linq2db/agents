@@ -202,3 +202,52 @@ The change with the largest effect is running A-11's shape probe (master, head a
 - **GAP-02 recurs** (rounds 2-7), again as a premise written into P10 without a probe.
 - **Open critic objections reaching review** recur from round 6's PROBE001 (an open round-15 lead), now with the round-16 test leads. The rule at `docs/work-plan.md:412` dates from 2026-10-15. The stricter wording (`b6987c1`, 2026-12-28) landed after these leads were left open, so this round does not test it.
 - GAP-04, GAP-06, GAP-07, GAP-08 and GAP-10 do not recur as first classes. No GAP-01 or GAP-09.
+
+## Round 8 — reviewed HEAD dc117266c
+
+`plan.md:nnn` references are to the committed plan before A-13. Attribution is against that version. PROC801, PROC802 and CRITIC801 are defects of this round's own drafts, caught before any push.
+
+- **igor-MAJ003** (selected `Equals` on a registered cast fails with `must be reducible node`) — GAP-03 — P7's `Equals(object)` row (plan.md:151, from A-9) lists receivers, values and directions but not where the call stands, so a selected call and an eager load have no row and TO-82 / TO-83 (:217) test filters only. A-11's consumer row (:153) names "comparison operator" as an axis but no selected `Equals`, so "no cell that master answers is lost" (:455) was claimed over a set without it. Second class GAP-08: the reviewer posted the defect as MIN005 on 2026-12-22, a week before `b4e065c6f`, and neither the committed plan nor the round 7 ledger mentions it — — — preventable: yes
+- **igor-MIN006** (both arms of every conditional visited a second time) — GAP-03 — E-31 (plan.md:118) runs when neither arm is a registered-enum column, which also admits every conditional without an enum; no P7 row names that population, and no D-n or cost line covers it. The comment in `VisitConditional` (`ExpressionBuildVisitor.cs:2274` at the reviewed head) already said the arms must not be re-visited, with the measured cost. Critic round 24 (:704) found the same cost in the sibling E-32 and it was fixed there only. Second class GAP-08: A-11 was pushed with G-09 "blocked", with no code-reviewer read (:364) — G-09 — preventable: yes
+- **igor-NIT001** (`StoresEnumNumbers` cached by column only) — GAP-03 — E-27 (plan.md:115) chose the per-column cache in critic round 19, when the enum passed in was the column's own. E-34 (:122) later added `AreStoredDifferently`, which passes another column's descriptor with the first column's enum, and A-11's `re-derives:` line does not name E-27. No query was found whose rows depend on it — — — preventable: partly
+- **PROC801** (first fix conditioned on "either side is an enum") — GAP-03 — The draft condition had no row for a plain or unregistered enum, the population it would have moved from SQL to the client, and no decision with a failure-mode line. The narrower test (registered onto another enum) was already the condition of E-16 (plan.md:100). Critic round 33 caught it by reading — — — preventable: yes
+- **PROC802** (second fix conditioned on `SqlPathExpression`) — GAP-02 — The draft assumed the failed comparison comes back in one shape and did not list what the fallback can return; `(E)null` for a projected cast is the second. Eager loading had been named as uncovered in critic round 33, before this version was written. TO-106 and the round's probe caught it — — — preventable: yes
+- **CRITIC801** (half of the cells expect `false` on every row, the `Distinct` cell cannot fail) — GAP-05 — The first test had no cell with a true and a false row for each shape, so a constant `false` passed. `Distinct` kept the row's key, so removing it changed nothing. Critic rounds 34 and 35 caught it; negated, two-cast and comparison-only `Distinct` arms were added — — — preventable: yes
+
+### Aggregate
+
+GAP-03 has 4 of the 6 findings; GAP-02 and GAP-05 have 1 each. 5 are preventable: yes, 1 partly (igor-NIT001). None was unpreventable.
+
+The common cause of the GAP-03 rows is a condition or helper written for the registered cast in a filter, without listing what else reaches it: a selected call, a conditional with no enum, another column's descriptor, a plain enum.
+
+The most useful single change is to compare `Equals` with `==` in every place a comparison can stand. `==` already had the step `Equals` lacked, and copying that step is the final fix. Starting there would have prevented igor-MAJ003 and both dropped fixes.
+
+Two of the three reviewer findings also had a warning on record before the push: MIN005 on the PR, and the code comment against re-visiting the arms.
+
+### Recommended durable fixes
+
+- GAP-03 × 2, GAP-02 × 1 (igor-MAJ003, PROC801, PROC802) → `docs/acting-on-findings.md:77`. The rule "attack a fix's own new condition" exists and was not applied before the first two drafts. Add the missing first step: when a sibling spelling (`==` beside `Equals`) handles the same input correctly, find the step it takes and reuse it before inventing a condition, and run both spellings filtered, selected and in an eager load. The census at `skills/work-plan/SKILL.md:115` also exists and already lists "projection" and "registered and unregistered"; it was not applied to the `Equals` row, so it needs no new text.
+- GAP-08 as second class × 2 (igor-MAJ003, igor-MIN006) → `docs/definition-of-done.md:32`. The rule that an amendment pushed to an open PR gets a code-reviewer pass first exists (2026-11-24) and was not applied to A-11. Add that the same `G-09` line lists every open finding of every reviewer on the PR, by ID, with its outcome. The re-query of reviews before the first push also exists, at `skills/review-pr/SKILL.md:894` (2026-11-12), but it is in the review skill and leaves no record in the plan.
+- GAP-03 × 1 (igor-MIN006) → `agents/plan-critic.md:154`. The rule on repeated visits exists (2026-12-20, before E-31), but it starts only from an anti-goal that calls the visit a constant cost. E-31 said "its arms are visited again" in P6 and made no cost claim. Make it start from any `E-n` that visits a child again: name the populations that pay for it and measure visits at three depths.
+
+No new rule is proposed for the other two. CRITIC801 is covered word for word by `agents/plan-critic.md:101` ("a true and a false row for a boolean"), and the critic applied it before the push. igor-NIT001 is a single miss: the nearest text, the "seventh" case at `docs/work-plan.md:384`, covers a new caller of a query-cache key helper, not of a helper with its own cache.
+
+### Continuity with rounds 1-7
+
+- **GAP-03 recurs for the sixth time** (rounds 1, 4, 5, 6, 7, 8). This time the missing axis is the place of the call (filter, selected value, eager load), not the value or the storage. Round 4's per-consumer census (2026-11-15) already named projection, before A-9 wrote the `Equals` row.
+- **igor-MAJ003 has the same root as round 6's MIN001 and igor-MIN004**: `Equals` handled apart from `==`, and missing what `==` does. The reviewer dates the regression for a nullable `E` value to `0d0c103d7`, which is round 6's own fix (A-10).
+- **Round 7 missed MIN005.** Its ledger has no row for it, although it was posted on the head that round reviewed. This is the second time open knowledge reached the next review as a finding, after round 6's PROBE001; that one was at least recorded in the plan.
+- **igor-MIN006 is new in kind**: the first cost finding in this ledger. It repeats a known pattern, a fix applied to one of two siblings (E-32 but not E-31).
+- **Round 4's rule that a new condition carries its own decision** (`docs/work-plan.md:365`) exists and was not applied to E-31, nor to the first two drafts of E-35.
+- **GAP-05 recurs** (rounds 1, 2, 4, 5, 6, 7, 8), but for the first time only in a draft: the critic found it before the push. The same holds for GAP-02 (rounds 2-8). For these two classes the process worked, at the cost of three critic rounds.
+- GAP-04, GAP-06, GAP-07 and GAP-10 do not occur. No GAP-01 or GAP-09. GAP-08 appears only as a second class.
+
+### Later drafts of the same round (E-38 to E-42, critic rounds 36-43, code-reviewer)
+
+- **PROC803** (an ordering answered by the stored value in a filter, three versions) — GAP-02 — Each version decided "within a filter" by a different flag and missed another way into the projection: a call, a cached subquery, `Distinct`. Critic rounds 36-38 found them by reading. Resolved by the user's decision to refuse the ordering everywhere — — — preventable: yes
+- **PROC804** (a function's argument given the stored value, three versions) — GAP-03 — The first version marked extension calls only. Member translators, `string.Format`, group keys and set functions were found one critic round at a time (39-42), because the ways a function's argument gets built were never listed first. The list that ended it is P7's function row — — — preventable: yes
+- **PROC805** (a key of `ROW_NUMBER` refused, `ProjectedEnumCastDistinctBy` red) — GAP-05 — The first set-function rule had no control for a function that only partitions by the cast. An existing test caught it — — — preventable: yes
+- **PROC806** (the drafts said that the pushed head calculated `(E)x + 1` with the stored value) — GAP-08 — The defect belonged to an earlier version of E-39, not to the pushed head. Found by reading which arms fail on the head, just before the push question — — — preventable: yes
+- **PROC807** (three new rules without effect, and one, `1.4 == (double)(E)x`, without a test) — GAP-05 — The new conditions got no mutation until the plan validator asked for the line. The mutations found all four in one run; three rules were removed, the fourth got two arms — — — preventable: yes
+
+The common cause of PROC803 and PROC804: a rule was written for the shape at hand, and the critic supplied the census of the others. Listing the consumers first (the per-consumer census of round 4) would have saved about five critic rounds.

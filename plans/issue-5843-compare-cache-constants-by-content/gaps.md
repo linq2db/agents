@@ -76,3 +76,30 @@ No design-pass gap this round: the product code pass found nothing, and neither 
 - **GAP-02 and GAP-03 do not recur.** Neither the round-3 code pass nor critic round 10 found a mechanism gap; round 10 held A-7's mechanism (`QueryFilterAttribute.cs:56` → `FluentMetadataReader.cs:109` → `MappingSchema.cs:1145`).
 - **GAP-09 is new on this plan, not to the corpus.** Same shape as #6208 MIN002 (a CI-triage commit, no `P11` entry). #6208's recommendation (a round-1 pre-dispatch reconcile covering CI-triage commits) landed at `review-pr/SKILL.md:178` and produced A-7 here, but it is a review-time detector; the upstream half (amend before the push) had no destination, which the first fix above supplies.
 - **The gating rule recurs as a weak spot across plans.** #5955 MIN004 (GAP-07) got the embed rule at `skills/work-plan/SKILL.md:70`; this round shows embedding is not enough while `testing.md:96`'s trigger has no criterion.
+
+
+## Round 4 — reviewed HEAD bdfd625d96087f0d3c2ab2db84c241ee61a3ad43
+
+Self-review `/review-pr` 2026-12-30 with a goal check (`rescope` for the clock rule only), together with igor-tkachev's review 6555628311. Written by the author, without the attribution agent. Rounds between 3 and this one have no entry. The three findings are answered by A-16; igor-tkachev's comment 8230742544 and the two gaps below it by A-17.
+
+## Attribution
+
+- **igor-tkachev, clock in a function** — GAP-02 — A-15 listed the places in a filter where the clock stayed a literal (function, `Between`, `In`) and knew that master sends a parameter there on .NET Framework. The reason, "providers rejected the parameter (A-12)", came from CI failures of a selected clock. Nobody ran a clock inside a function of a filter; when A-16 did, every provider accepted it. — — — preventable: yes
+- **SUG010** (array changed in place beside an extension argument had no test) — GAP-05 — the P7 row of `GetValueSnapshot` says "covered by E-28", with no test obligation that fails without the copy. The PR text called it untestable without a hand-built tree; one more execution in an existing test reaches it. — — — preventable: yes
+- **Own finding, clock in a conditional with a `DATE` branch** (lost rows on DuckDB and DB2) — GAP-02 — A-14 allowed the parameter "only beside a plain `DateTime` column" and tested the column directly beside the clock. The column can also stand outside a conditional whose other branch is a `DATE`. The impact map didn't list who else passes a descriptor down to `HandleValue`. — — — preventable: yes
+- **igor-tkachev, clock in a selected date difference** — GAP-02 — A-16 kept every projection literal because of A-12's failures, which were a clock selected on its own. The difference is a number, and a captured variable in the same place already worked on 14 databases; nobody had run it. — — — preventable: yes
+- **Critic round 34, a test arm that proved nothing, and a rule without a red test** — GAP-05 — the first tests of A-17 had no arm that fails when other functions of a projection get the parameter too. — — — preventable: yes
+- **Critic round 34, a column declared by `DbType` only** — GAP-02 — E-42 excludes such a column directly beside the clock, E-50 did not repeat the condition for functions. No wrong row was found. — — — preventable: yes
+- **Critic round 36, a computed `DATE` typed as `DateTime`** (lost rows on DuckDB, DB2 and SAP HANA, on the PR head already) — GAP-02 — E-47 trusted the CLR type of the other side. Its tests had only a plain column behind the calculation; `t.Time.Date` on DB2 is one member access away. — — — preventable: yes
+- **Critic rounds 37 and 38, a column passed on without its value** (an extension's next argument, the operands of `Sql.NullIf`) — GAP-02 — the same as the conditional: the first version of A-18 checked the value beside the clock, and these pass on only the column. — — — preventable: yes
+
+## Aggregate
+
+One root: a limit seen on one shape was written down for a wider one and not tried there. The provider failures were for a selected clock and were applied to filters. "Needs a hand-built tree" was applied to a method that an existing test nearly reached. The conditional is the reverse: a rule tried on one shape was assumed safe for every shape that reaches the same code. The computed `DATE` shows the direction that matters: the rule asked "is there a reason against the parameter?", so everything unknown became one. A-18 asks for proof that it is safe.
+
+## Recommended durable fixes
+
+- GAP-02 ×1 → `docs/work-plan.md` (`class:` line semantics) — a "not covered" item that is a known difference from master carries a run on that very shape, or is marked "not tried".
+- GAP-02 ×1 (conditional) → `docs/work-plan.md` (P7) — an edit-point that reads inherited builder state (a descriptor, a flag) lists every visitor that passes that state down, with one test per kind.
+- GAP-02 ×2 → `docs/work-plan.md` (constraints) — a rule that leaves a known-safe form names what happens to an input it doesn't recognise, and that has to be the known-safe form.
+- GAP-05 ×1 → `docs/work-plan.md` (P7) — a "covered by E-n" row for code without a test names the existing test nearest to it and what stops that test.
