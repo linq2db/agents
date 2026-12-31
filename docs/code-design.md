@@ -32,6 +32,8 @@ This applies most strongly to APIs that have been public since v1.0 / older majo
 
 A refactoring or a performance fix that leaves a query's rows alone may change its SQL text only when the new text is better: shorter, simpler or faster. Fix a longer or merely different form back to the old text instead of accepting it with a new pin, and compare old and new text for every changed shape. A longer form that avoids repeated work counts as better. (#6343: Access computes `MIN(x)` once in a subquery instead of twice.)
 
+The same goes for a defect fix: a shape whose rows were already right keeps its old text. A fix that also rewrites such shapes lists them in the plan's `D-n`, and either keeps the old text or gives the reason. (#6722: the midpoint `CASE` for doubles on MySQL also replaced a `ROUND` over a `DECIMAL` column, which was right.)
+
 ### Shipped packages don't pin vulnerable transitive dependencies
 
 A package that *declares* its dependencies gets no direct `PackageReference` added only to lift a vulnerable transitive one — that becomes a new dependency of the package, and consumers who need the fix pin it themselves. Pin where the dependency ships *inside* the artifact (`linq2db.cli`, the T4 packages, the `.lpx`) — the consumer cannot pin there — and freely in test and example projects. An advisory whose patched version is not on nuget.org yet gets a `NuGetAuditSuppress` in `Directory.Packages.props`. The older `Newtonsoft.Json` / `System.Text.Json` "transitive vulnerable packages" pins in `Source/LinqToDB.Remote.*` predate this rule. (#6043.)

@@ -32,9 +32,12 @@ Usage (via the PowerShell tool, from the linq2db checkout):
             In a CompiledQuery, write `db.GetTable<T>().TableName(_name)` inside the lambda, with the name in a static
             field. A helper method that returns the table fails there on every build with "The LINQ expression could not
             be converted to SQL", which reads like a library error.
+            To capture the SQL, read `TraceInfo.SqlText`. `TraceInfo.CommandText` is null for ordinary queries. (#5900)
             Firebird: `DROP TABLE` in the `finally` can fail with "object in use". Close the connection, call
             `FbConnection.ClearAllPools()` and drop on a new connection. Drop only the tables that end with this run's
-            `id`: a cleanup by name prefix also drops the tables of a parallel run. (#6033)
+            `id`: a cleanup by name prefix also drops the tables of a parallel run. (#6033) Drop with
+            `db.DropTable<T>(name)`: a raw `DROP TABLE` with an unquoted name doesn't find the table, and it stays on the
+            server. (#6936)
             Sybase: a mapped insert of a decimal into a text column is refused, so fill such a column with plain SQL. Put a
             decimal division last or in a probe of its own: one broke the connection on both builds, which lost every case
             after it and left the tables behind. (#6033)
@@ -409,7 +412,7 @@ try
 	{
 		# LibRed also creates the file for the ODBC driver, which can't create one.
 		'^Access\.LibRed\.Accdb$' { $libRed, "Data Source=$scratch.accdb", $null; break }
-		'^Access\.Ace\.Odbc$'     { $libRed, "Driver={Microsoft Access Driver (*.mdb, *.accdb)};Dbq=$scratch.accdb", $null; break }
+		'^Access\.Ace\.Odbc$'     { $libRed, "Driver={Microsoft Access Driver (*.mdb, *.accdb)};Dbq=$scratch.accdb;ExtendedAnsiSQL=1", $null; break }
 		'^SqlCe$'                 { @(), "Data Source=$scratch.sdf", $null; break }
 		'^SQLite\.MS$'            { ('SQLitePCLRaw.core', 'SQLitePCLRaw.provider.e_sqlite3', 'SQLitePCLRaw.config.e_sqlite3', 'SQLitePCLRaw.lib.e_sqlite3', 'Microsoft.Data.Sqlite.Core'), "Data Source=$scratch.sqlite;Pooling=False", 'SQLite.MS'; break }
 		'^DuckDB$'                { ('DuckDB.NET.Bindings.Full', 'DuckDB.NET.Data.Full'), "Data Source=$scratch.duckdb", 'DuckDB'; break }

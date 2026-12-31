@@ -127,6 +127,8 @@ merge. It fails only when master moves during the wait. (#6133, 2026-12-08.)
 
 ### Stale CHANGES_REQUESTED reviews after follow-up commits
 
+**When you summarise a PR's reviews, state `reviewDecision` first, then what the newest review says.** A positive re-review submitted as a comment does not lift an earlier "changes requested". (dotnet/sdk #57328, 2026-12-30.)
+
 Despite branch protection's `dismiss_stale_reviews: true`, GitHub's auto-dismissal sometimes lags or doesn't fire on rebase-merges from a different actor. After pushing follow-up commits to address a `CHANGES_REQUESTED` review, check `gh pr view <n> --json reviewDecision`. If it still shows `CHANGES_REQUESTED`, the stale review must be dismissed manually before `gh pr merge --admin` will succeed (without it, the merge fails with `Repository rule violations found / 1 review requesting changes by reviewers with write access`).
 
 Manual dismissal:
@@ -324,6 +326,8 @@ Two traps when committing into the corpus submodule or `../linq2db.baselines`: u
 ### `git commit --amend` takes the whole index
 
 Amend with `--only -- <pathspec>` whenever anything else is staged: files staged for *later* commits otherwise land in the amended one. The tell is the amend's file count; recover with `git reset --soft HEAD~1` and a pathspec re-commit. (#5795, #5614)
+
+**In the primary clone's `.claude`, make a new commit instead of amending.** Another session can commit between your commit and the amend, and the amend then rewrites its commit. (#6724: a plan edit was amended into another session's merge.)
 
 ### Amending a commit on a non-checked-out branch with a dirty current tree
 

@@ -22,3 +22,43 @@ GAP-09 dominates: 3 of 6, and the second class of two more. The plan covered a S
 - GAP-09 × 3 → run `work-plan.ps1 -Action reconcile` at push time on a branch that has a plan (a hook, plus a step in `docs/pr-and-push.md`). The prose rule in `definition-of-done.md` exists since 2026-11-03 and did not fire.
 - GAP-02 × 1 → `skills/work-plan/SKILL.md` step 5 and `agents/plan-critic.md` vector 1: when a decision makes an opt-in path the default, list what already fails on that path and probe each on master.
 - GAP-07 × 1, GAP-05 × 1 → `skills/work-plan/SKILL.md`: embed the keyed eager-load section of `testing.md` when a `TO-n` concerns a loading strategy; each newly accepted key type gets its own `TO-n`.
+
+## Round of 2026-12-30, second — reviewed HEAD f6ff7e417 (author commits 595a85a88, f6ff7e417)
+
+The plan is still frozen at `943caa0`; both commits are unplanned. Attributed by the reviewing session, without the `review-gap-attributor` agent.
+
+## Attribution
+
+- **MAJ007** (`!=` over a widened key) — GAP-05 — no `TO-n` crosses the comparison operators with the converted keys that `98dc2947c` admitted; the new tests use `!=` only with an `int` key and an `int` column; second class GAP-09 — G-01 — preventable: yes
+- **MAJ008** (NULL key left out although the correlated join is used) — GAP-02 — the statement "an absent key has no children" was settled for the `IN` form only; `canUseContains` stays true after `BuildKeyColumnDetailSequence` refuses it; second class GAP-05 (no test of the key below a negation) — — — preventable: partly
+- **MIN007** (NULL stored in a nullable key column) — GAP-09 — no amendment lists the two sources of a NULL key, an absent row and a stored NULL; the code comment describes only the first — — — preventable: yes
+- **MIN008** (enum and `decimal?` casts still read 0) — GAP-05 — the cast forms were not listed; #6769 names the general case — G-01 — preventable: yes
+- **MAJ009** (a strongly typed id as key throws on Sybase) — GAP-02 — `U-5` settled "does `KeyedQuery` work on Sybase?" without asking which key types that strategy refuses; same cause as MAJ006 of the previous round — — — preventable: yes
+- **SUG004** (description) — GAP-09 — follows from the missing amendment — G-10 — preventable: yes
+
+## Aggregate
+
+GAP-05, GAP-02 and GAP-09 with two findings each. The fix of MAJ006 was tested with the queries of the finding, not with the grid that the mechanism spans: operator × key type × source of the NULL × form of the child query.
+
+## Recommended durable fixes
+
+- GAP-02 × 2 → the fix recommended in the previous round (probe what already fails on an opt-in path before making it the default) would also have found MAJ009. Not applied yet.
+- GAP-05 × 2 → `docs/testing.md`, keyed eager-load section: a change to key handling is tested with `==` and `!=`, a widened key, an absent parent and a stored NULL.
+
+## Round of 2026-12-30, third — reviewed HEAD 1b831a10e (author commits d1feb485a, 1b831a10e)
+
+Attributed by the reviewing session, without the `review-gap-attributor` agent.
+
+## Attribution
+
+- **MAJ010** (a strongly typed id converted on the mapping schema throws on Sybase) — GAP-05 — the obligation from MAJ009 was tested with one mapping, a converter on the column; no `TO-n` lists the other ways to map such an id (`SetConverter<T, DataParameter>`, `AddScalarType`); second class GAP-02, the same open question of `U-5` as MAJ006 and MAJ009 — G-01 — preventable: yes
+- **MIN009** (a converter that handles nulls turns the key of an absent parent into a value) — GAP-05 — the two sources of a NULL key, an absent row and a stored NULL, were not crossed with the converter's `HandlesNulls` — G-01 — preventable: yes
+
+## Aggregate
+
+GAP-05 for both. Both findings are untested cells of one grid: how the key is converted × source of the NULL.
+
+## Continuity
+
+- MAJ010 is the third round in a row in which a key that `KeyedQuery` can't load turned into an error on Sybase (MAJ006, MAJ009, MAJ010). The fix recommended in the first round, listing what already fails on an opt-in path before making it the default, is applied since `93b2185` (2026-12-30), after this design was made.
+- The grid recommended in the second round is in `docs/testing.md` since `1d41cb7`. It lacked one axis, added with this correction: where the converter is (column, schema, both) and whether it handles nulls.
