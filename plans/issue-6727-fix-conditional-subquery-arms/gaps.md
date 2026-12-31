@@ -22,3 +22,14 @@ GAP-02 dominates (2 of 3), and both rows trace to one sentence: U-5 answered "wh
 ### Continuity with round 1
 
 This is the third time that the scope of the same rule was wrong, and the second time that it was too narrow. P12 round 3 found it too wide (every conditional over a context member), so it was limited to conditionals between queries. Round 4 added the check of the visited test. The diff read then found it too narrow (`IEnumerable<T>` branches and filters over captured queries, both answered by master), those shapes were added, and round 5 returned "holds". MAJ001 is three more shapes of that second kind. Each revision added the shapes it was shown. D-2 already names the pattern in its rejected fourth version ("refused … which master answers"). MIN001 and MIN002 are new and do not repeat a round 1 finding.
+
+
+## Round 4 — reviewed HEAD 2755923b9 (review of igor-tkachev)
+
+### Attribution
+
+- **MIN001** (a chain of conditionals costs time quadratic in its depth) — GAP-02 — P4 has no question about the cost of `VisitConditional` per level, although A-3 made it search both branches of every conditional, twice, and expose can run on each cache hit. P12 round 7 looked at cost, but only at the order of the two checks for one conditional: it moved the full walk in front of the check that stops at the first row — — — preventable: yes
+
+### Recommended durable fix
+
+- GAP-02 × 1 → scout brief in `work-plan/SKILL.md` step 5 — a visitor method that starts a walk of its own subtree gets a `U-n`: what does a nested chain of that node cost, on a cache hit too, compared with master.
