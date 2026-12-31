@@ -1436,6 +1436,9 @@ function Get-RowPaths {
 
     # a `{a,b}` brace list names several paths; -Reconcile matches literal paths only (#5956: 98 false "unplanned")
     $tokens = @([regex]::Matches($Row, '`([^`]+)`') | ForEach-Object { Expand-BraceList $_.Groups[1].Value })
+    # a quoted command is not a path, though `git diff origin/master` has a slash (#6723: false "vanished"). Don't
+    # filter on spaces instead: `Data/Create Scripts/x.sql` is a real path.
+    $tokens = @($tokens | Where-Object { $_ -notmatch '^(git|gh|dotnet|pwsh|node)\s' })
     $paths  = @($tokens | Where-Object { $_ -match '/' -or $_ -match '^[\w.\-]+\.(cs|csproj|fsproj|vbproj|props|targets|json|md|slnx|slnf|txt|yml|yaml|ps1|xml|cmd)(:.*)?$' -or $_ -match '^\.(editorconfig|gitattributes|gitignore|gitmodules|runsettings)$' })
     if ($paths.Count -gt 0) { return $paths }
     if ($tokens.Count -gt 0) { return @($tokens[0]) }
