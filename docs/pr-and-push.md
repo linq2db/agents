@@ -127,6 +127,8 @@ merge. It fails only when master moves during the wait. (#6133, 2026-12-08.)
 
 ### Stale CHANGES_REQUESTED reviews after follow-up commits
 
+**When you summarise a PR's reviews, state `reviewDecision` first, then what the newest review says.** A positive re-review submitted as a comment does not lift an earlier "changes requested". (dotnet/sdk #57328, 2026-12-30.)
+
 Despite branch protection's `dismiss_stale_reviews: true`, GitHub's auto-dismissal sometimes lags or doesn't fire on rebase-merges from a different actor. After pushing follow-up commits to address a `CHANGES_REQUESTED` review, check `gh pr view <n> --json reviewDecision`. If it still shows `CHANGES_REQUESTED`, the stale review must be dismissed manually before `gh pr merge --admin` will succeed (without it, the merge fails with `Repository rule violations found / 1 review requesting changes by reviewers with write access`).
 
 Manual dismissal:
