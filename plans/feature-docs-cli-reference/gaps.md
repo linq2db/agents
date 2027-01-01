@@ -52,7 +52,7 @@ One cause explains 17 of the 31: the six hand-written guides had no obligation t
 - No adversarial read of the diff (G-09) is recorded, and I can't show whether one ran. I didn't use GAP-08 for the guides, because `P8` lacked the obligation in the first place.
 - MIN001 was derived from code and not reproduced. Following the command once might have been green.
 
-### Recommended durable fixes
+### Recommended durable fixes (status: applied 2027-01-01)
 
 1. GAP-05 × 17 → `scripts/work-plan.ps1`, `-Action validate`: when `P6` edits a page under `docs/source/` or a packed readme and no `TO-n` checks its statements against the code, warn, and fail under `-Done`. Name hand-written site guides in `docs/work-plan.md:202`, and say that the check runs on the finished pages, samples and documented commands included. This is the same change as proposed fix 1 in `plans/feature-docs-sql-samples/gaps.md`, so apply it once. I found no such check in the script today.
 2. GAP-02 × 4 → `docs/work-plan.md`, beside line 202: "A generated page that equals its source proves the copy, not the truth." The plan lists every hand-written value in the source (defaults, file names, missing defaults) and compares each with the code that uses it. The same paragraph can say that a default that is missing is a hit too.
