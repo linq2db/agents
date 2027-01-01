@@ -1268,6 +1268,10 @@ The blanket safety net is a full `Tests.Linq` run with the option forced on glob
 registrations no batch names. Treat its failures as correctness findings; SQL-baseline diffs from such a run are
 expected noise and must not be committed.
 
+### A test of an eager-loaded collection runs every loading strategy
+
+A change to how a projected collection is built or read reaches `Default`, `KeyedQuery` and `CteUnion` alike. A new test that asserts the rows of such a collection takes `[Values] EagerLoadingStrategy strategy`, or says why one strategy is enough, backed by a run of the others. An arm that fails gets its own method, gated on its issue (*A narrowed provider set is a claim*). (#6738 MIN004: a test of a missing outer row ran only `Default`, and one of its members threw under `CteUnion`.)
+
 ### A keyed eager-load test needs a key the keyed strategy accepts
 
 `WithKeyedLoadStrategy()` falls back to the Default strategy without a sign in the result, so a test can pass without ever loading by key. C# writes `a.Kind == b.Kind` on enums as a comparison of two `int` conversions, which the strategy does not take as a key. (#5900 changes this: a converted key is accepted when every key is a column.) To key on an enum, use a composite association key or compare the enums directly: an `[ExpressionMethod]` whose expression is built with `Expression.Equal`. A mapped struct key throws (#6714). A test about the keyed path also needs a control that the load stayed keyed: collect the commands with an interceptor and check that the child query does not read the parent table. `UseMappingSchemaTests.KeyedLoadStaysKeyedUnderOneSchema` and `EagerLoadKeyMatchesAcrossHandles` show both. (#6145)
