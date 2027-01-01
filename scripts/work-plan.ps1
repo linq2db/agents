@@ -457,6 +457,33 @@ function Invoke-Validate {
         }
     }
 
+    # work-plan.md -> P8: a plan that edits user-facing text checks its statements against the code. #6810: none of six
+    # new guides had such an obligation, and 17 of the 31 review findings were in them. The dates keep older plans silent:
+    # without them it fires on most plans that edit documentation. Tier S has no P8, so there a P2 or P9 row says it.
+    $textCutoff = '2027-01-02'
+    $approvedAt = [regex]::Match(($lines -join "`n"), '\*\*Approved-at:\*\*\s*(\d{4}-\d{2}-\d{2})')
+    $textByAmendment = $false
+    $textPaths  = @(foreach ($row in (Get-BlockRows -Block $p6)) {
+        if ($row -notmatch '^-\s*[*_]{0,2}E-\d+') { continue }
+        $byAmendment = [regex]::Matches($row, '\bA-\d+\b') | Where-Object { $amendDates[$_.Value] -ge $textCutoff }
+        if ($approvedAt.Success -and $approvedAt.Groups[1].Value -lt $textCutoff -and -not $byAmendment) { continue }
+        $rowText = @(Get-RowPaths -Row $row | ForEach-Object { $_ -replace ':\d.*$', '' } |
+            Where-Object { $_ -match '^(docs/source/.*(\.md|/|\*)|Source/Skills/.*|Source/.*/(readme|SKILL)\.md|NuGet/.*\.md)$' })
+        if ($rowText.Count -gt 0 -and $byAmendment) { $textByAmendment = $true }
+        $rowText
+    })
+    if ($textPaths.Count -gt 0) {
+        $proofRows = if ($planTier -eq 'S') { @(Get-BlockRows -Block $p2) + @(Get-BlockRows -Block (Get-Block -Blocks $blocks -Id 'P9')) }
+                     else { @(Get-BlockRows -Block $p8 | Where-Object { $_ -match '^-\s*[*_]{0,2}TO-\d+' }) }
+        if (-not ($proofRows -match 'against the code')) {
+            $where = if ($planTier -eq 'S') { 'P2 or P9 row' } else { 'TO-n' }
+            $msg   = "P8 : P6 edits user-facing text ($(@($textPaths | Select-Object -Unique -First 3) -join ', ')) but no $where checks its statements 'against the code' -- add one, in those words (work-plan.md -> P8)"
+            # a plan with no approval date may be an old one, so it only gets the warning
+            $dated = ($approvedAt.Success -and $approvedAt.Groups[1].Value -ge $textCutoff) -or $textByAmendment
+            if ($Done -and $dated) { $errors += $msg } else { $warnings += $msg }
+        }
+    }
+
     # P9 gate results.
     $p9 = Get-Block -Blocks $blocks -Id 'P9'
     foreach ($row in (Get-BlockRows -Block $p9)) {

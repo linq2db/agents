@@ -241,7 +241,7 @@ The `linq2db.Analyzers` package tests are a **standalone** project — DB-free, 
 dotnet test Tests/Tests.Analyzers/Tests.Analyzers.csproj -c Release
 ```
 
-Use **Release** — the Meziantou / Roslyn analyzer rules that gate the code-fix project (e.g. MA0154 "use `<see langword>`") run Release-only, so a Debug/Testing run compiles green while CI's Release leg fails. The target framework's runtime must be installed locally: a newer SDK still *builds* the target, but the test *host* needs the runtime.
+Use **Release** — the Meziantou / Roslyn analyzer rules that gate the code-fix project (e.g. MA0154 "use `<see langword>`") run Release-only, so a Debug run compiles green while CI's Release leg fails. `-c Testing` does not build this project at all: it stops with `NU1201` ("Project linq2db is not compatible with net10.0"), because `Testing` builds linq2db for the latest framework only and this project targets the lowest. For a quick local run use `-c Debug`. (#6810, 2027-01-01) The target framework's runtime must be installed locally: a newer SDK still *builds* the target, but the test *host* needs the runtime.
 
 **Release also enforces the IDE style rules on test code, including a scratch probe.** `EnforceCodeStyleInBuild` is on in Release, so a throwaway review probe written in an un-repo style fails the build (IDE0042 "can be deconstructed" on a tuple-returning local), and with it the whole run. Write probes in the repo's style, and after the first build iterate on the built executable (below), not `dotnet test`: a filtered three-test `dotnet test` run took about 9 minutes, most of it an NUnit "Unload timeout". (#6430 verify round.)
 

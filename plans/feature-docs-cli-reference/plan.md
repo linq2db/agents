@@ -100,7 +100,8 @@ Independent of `feature/docs-sql-samples`. `feature/docs-article-rewrite` later 
 - E-15 `docs/source/templates/custom/public/main.css` — wrapping for `pre.cli-help`
 - E-16 `Source/LinqToDB.CLI/CommandLine/Commands/QueryExecution/QueryExecutionCliOptions.cs` — help text only: the default of `--max-rows` (A-2)
 - E-17 `Tests/LinqToDB.CLI/QueryCommandTests.cs` — the assertion on that help text (A-2)
-- E-18 `Source/Skills/linq2db/references/scaffolding.md` — T4 and the CLI are both supported (A-2)
+- E-18 `Source/Skills/linq2db/references/scaffolding.md` — T4 and the CLI are both supported (A-2); T4 has no templates for DuckDB and YDB (A-3)
+- E-19 `docs/source/templates/custom/public/main.js` — the link back above the menu of a section (A-3); its style is in E-15
 
 ## P7 Impact map (M/L)
 
@@ -123,6 +124,8 @@ Independent of `feature/docs-sql-samples`. `feature/docs-article-rewrite` later 
 - Hand-written defaults in option metadata — searched every option of every command. `scaffold`: five string options have literals; `--new-line` (T4) and `--context-name` were wrong, `--indent`, `--base-context` and `--association-collection` match the code. Three of its enum options have literal flags, all right: `--target-language`, `--template`, `--context-modifier`. Its other defaults read `ScaffoldOptions`. The other commands have literals only (`--output`, `--if-exists`, `--detail-level`, `--get-tables`, `--get-foreign-keys`, `--max-response-bytes`), all right; `--max-rows` named no default — covered by E-3, E-16 (A-2)
 - Readers of the metadata defaults — searched `\.T4Default|\.Default\b` over `Source/LinqToDB.CLI`: only the help printer (`HelpCommand.cs:245-282`), so E-3 and E-16 can't change behaviour — out-of-scope (A-2)
 - `.claude/docs/release/**`, `.claude/skills/**` — searched `cli-help`, `documentation/cli`: only knowledge base pages describe the old layout; they are refreshed by `/kb-refresh` — deferred: not part of a linq2db PR
+- Sections with a menu of their own — searched `toc.yml` for `topicHref` and `href: <folder>/`: `cli/`, `analyzers/`, `release-notes/` under `documentation/`; the script recognizes them by the address of the menu file, so API pages and the landing page don't match — covered by E-19 (A-3)
+- Places that compare T4 with the CLI — `t4.md`, `cli/index.md`, `README.T4.md`, `scaffolding.md` — covered by E-8, E-2, E-10, E-18 (A-3). `README.md`, `Source/LinqToDB/readme.md` and `existing-db.md` name both tools without comparing them or listing databases, so they stay as they are
 
 ## P8 Test obligations (M/L)
 
@@ -138,6 +141,8 @@ Independent of `feature/docs-sql-samples`. `feature/docs-article-rewrite` later 
 - TO-9 One run with `LINQ2DB_UPDATE_CLI_DOCS` set is green when the page of a command or the whole `reference` folder is missing and when a page without a command exists, and leaves exactly one page per command; without the variable, an extra page fails with a message that says how to regenerate (A-2) — providers: n/a — proof: control
 - TO-10 `SkillContentTests` stay green after E-18 (A-2) — providers: n/a — proof: characterization
 - TO-11 The "Change or add a table" sample is run once against Northwind (SQLite) in a scratch project, as TO-6: the left-out column is absent and the added table gets a class; its `INTEGER` column is `object` without a `GetTypeMapping` override and `long` with one. Control: the same command without the interceptor has the column and no such table (A-2) — providers: SQLite, because the sample is about the schema model and not about a database — proof: control
+- TO-12 In the built site the link is above the menu on pages of the three sections and absent on pages with the documentation menu; on a 400 px screen and in a 420 px high window the link and the filter stay in place while the menu scrolls to its last entry (A-3) — providers: n/a — proof: characterization
+- TO-13 Every built-in provider except DuckDB and YDB has a folder with T4 templates under `NuGet/`, and every one is in the provider list of `scaffold` (A-3) — providers: n/a — proof: characterization
 
 ## P9 Verification gates
 
@@ -153,14 +158,17 @@ Independent of `feature/docs-sql-samples`. `feature/docs-article-rewrite` later 
   - TO-9: with the page of `mcp` deleted and a stray page added, one update run is green and leaves one page per command; the same with the folder deleted (9 pages). Control, red: with an extra page and without the variable, `EveryPageHasACommandAndEveryCommandIsInTheTableOfContents` fails (1 failed).
   - TO-10: `SkillContentTests` 9 of 9.
   - TO-11: Northwind (SQLite): `Notes` is gone and `AuditLog` is generated; `Id` is `object` without the `GetTypeMapping` override and `long` with it. Control, red: without the interceptor the same checks fail, as `Notes` is there and `AuditLog` is not.
+  - TO-10 again at `74e8b87aa`: `SkillContentTests` 9 of 9. No C# file changed in this commit, so the command-line tool tests were not repeated.
+  - TO-12: a local site built from the articles with the texts of `74e8b87aa` and its script and style: link on the overview pages of the three sections and on `cli/reference/scaffold.html`, none on `documentation/index.html` and `t4.html`. The 22 pages in folders whose menu is embedded, `get-started/full-dotnet/existing-db.html` for one, name `documentation/toc.html` as their menu, so they get no link (read in the built pages). Release notes at 400x480 and 1100x420: the menu scrolls to its last entry, link and filter stay. API pages were not built; the *Build docs* check of the PR builds them.
+  - TO-13: read in the adversarial pass (G-09): only DuckDB and YDB have no folder, and all are in the list of `scaffold`.
 - G-02: n/a — no SQL is generated or changed; the edits under `Source/` are option texts of the command-line tool.
 - G-03: pass (2027-01-01, `02c3ff51b`, tested as the working tree on `a4fc066fd`) — no public member added or changed: the option classes are internal to `LinqToDB.CLI`.
 - G-04: n/a — no public surface changed.
 - G-05: pass (2027-01-01, `02c3ff51b`, tested as the working tree on `a4fc066fd`) — `dotnet build Tests/LinqToDB.CLI/Tests.LinqToDB.CLI.csproj -c Release -f net10.0`, which builds `LinqToDB.CLI` too: 0 errors, 18 warnings, all about the missing git repository of a remote job. The tool has no portable target.
 - G-06: pass (2027-01-01) — `git diff` read in full: every changed line belongs to a finding or to a regenerated page. `style-sweep.ps1` over the branch: 0 findings.
 - G-07: pass (2027-01-01) — nothing under `Tests/Tests.Playground` changed.
-- G-09: pass (2027-01-01) — adversarial read (general-purpose) of the diff that became `02c3ff51b`, sentence by sentence against the code; covers: A-1..A-2. 9 problems, all corrected (A-2, "after the critic round").
-- G-10: pass (2027-01-01) — the description was read against `02c3ff51b` and edited with the push: option texts, T4 readmes, `AddReturnParameter`, a follow-up section.
+- G-09: pass (2027-01-01) — adversarial read (general-purpose) of each of the two review commits, before its push; covers: A-1..A-3. `02c3ff51b` (A-1, A-2), sentence by sentence against the code: 9 problems, all corrected (A-2, "after the critic round"). `74e8b87aa` (A-3): 2 minor problems, both corrected (A-3).
+- G-10: pass (2027-01-01) — the description was read against `02c3ff51b` and edited with the push: option texts, T4 readmes, `AddReturnParameter`, a follow-up section. Edited again for `74e8b87aa`: the databases without T4 templates, the link back.
 
 ## P10 Adjudicated (M/L)
 
@@ -168,6 +176,8 @@ Independent of `feature/docs-sql-samples`. `feature/docs-article-rewrite` later 
 - Section anchors of the old `cli.md` do not survive: its content is now on several pages, and the stub opens the overview.
 - The staleness test covers the metadata only. The general help (32-bit and 64-bit installs, `DB2CODEPAGE`, examples) and which option applies to which `credentials` operation exist in code, not in metadata; the hand-written pages describe them and can go stale.
 - The generated pages repeat shared options (`--config`, `--profile`, the connection options) per command, as `help <command>` does: a reader looks at one command at a time.
+- No test guards the sentences about databases without T4 templates. Whoever adds a provider without T4 templates updates the four places in P7 (A-3).
+- `README.T4.md` and `scaffolding.md` don't name LibRed: the readme lists the Access clients that work, and the skill file stays short. The two site pages name it (A-3).
 
 ## P11 Amendments (M/L)
 
@@ -186,6 +196,11 @@ Independent of `feature/docs-sql-samples`. `feature/docs-article-rewrite` later 
   after the critic round: a read of every changed sentence against the code found 9 wrong or unclear ones, all corrected in E-2. They were about quoted passwords, the SAP HANA client and its ODBC driver name, the provider name `Informix`, the password in the MCP sample (now from the credential store), and types of added columns. One rule was missing and is added to `query.md`: a literal brace in a connection string is written twice (`ConnectionSettingsResolver.cs:137`).
   not fixed here: the provider name `Informix` of `query`, `execute`, `schema` and `mcp` can't work: the library resolves it to the DB2 client, but `ExternalProviderLoader` refuses that client first. Run with `IBM.Data.Db2.dll` 10.0.0.400: `Informix` stops with "doesn't contain IfxFactory type", `Informix.DB2` goes on to connect. The page names `Informix.DB2` instead.
   out of scope: `--procedure-types` can't turn a default off; passed to #6827 (the user's choice). Whichever of the two PRs merges second regenerates `reference/scaffold.md`.
+- A-3 (2027-01-01, the user's manual review) — two comments: the texts say which databases have no T4 templates, and a section with its own menu gets a link back (the user chose a link above the menu over an entry in each `toc.yml` and over one joint menu). D-1..D-5 stand. New edit-point E-19, wider E-2, E-8, E-10, E-15, E-18, new obligations TO-12, TO-13.
+  re-derives: P7 (rows for the sections and for the places that compare the tools), P8 (TO-12, TO-13).
+  class: text that compares T4 with the CLI without the databases — the four places in P7, all changed.
+  after the adversarial read: on a narrow screen the filter scrolled away with the menu, and "supports all databases" was wrong for DB2 iSeries, a third-party provider that the readme lists for T4. Both corrected.
+  conventions: `testing.md` → *Test layout* embedded; no test file changed. `test-diff-sweep.ps1` at `74e8b87aa`: chains 0, nestedChains 2, narrowedSets 0, narrowedWithoutReason 0, issueCitedExclusions 0, issueCitedValues 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 0, continuationChains 0, oneLineQueries 0, dbLessFixtures 0, anyExceptionAssertions 0, longIdentityTables 0, longColumnsOnAccess 0. The two nested chains are those of A-2.
 
 ## P12 Critic verdict (M/L)
 
@@ -211,3 +226,4 @@ Independent of `feature/docs-sql-samples`. `feature/docs-article-rewrite` later 
   3. The update run failed when the `reference` folder itself was missing → the test creates it (E-1), TO-9 covers it.
   4. TO-11 named neither its home nor its control, and the `GetTypeMapping` advice on the page was not run → both added to TO-11.
   5. P7 cited the removed readme → `README.T4.md:14`.
+- **Round 4 (2027-01-01, plan-critic on fable, delta A-3): `weak`,** no defect in the change, four gaps in the record. All accepted: three more places that name both tools have a disposition (P7), LibRed's absence from two texts is explained (P10), TO-12 covers folders with an embedded menu (P9), and the missing standing check is stated (P10).

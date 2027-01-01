@@ -79,6 +79,8 @@ The Bash tool is Git Bash (POSIX sh), **not** PowerShell — a PowerShell here-s
 
 Repeated `-m "para"` flags are the simplest Bash-safe multi-paragraph form, but **any body containing `;`, `&&`, `||`, or the name of a hook-banned command must go through `-F <file>`**: a PreToolUse hook sees one opaque command string and cannot tell prose from shell syntax, so a paragraph quoting `CAST(@name AS Decimal(18, 10)); …` fails with `';' chaining`, and a commit message *explaining* a build-server change is blocked by `ban-build-server-shutdown.js`. The same blind spot applies to any tool call whose command string carries prose. (#5723)
 
+**`gh pr create --title` and `gh pr edit --title` have no file option: put a title with backticks in single quotes.** In Bash double quotes the word is run as a command and disappears from the title, and the command still succeeds. Read the title back with `gh pr view <n> --json title`. (#6987: the title lost `Informix` until it was corrected.)
+
 ## Fetch a PR head via `refs/pull/<n>/head` into `origin/pr/<n>`
 
 `git fetch origin <headRefName>:refs/remotes/origin/<headRefName>` is fragile — when the head ref isn't tracked by the local remote's fetch refspec (fork PRs, pruned branches, stale refs), the fetch exits 0 but creates no usable ref, and a later `git diff origin/master...origin/<headRefName>` dies with "ambiguous argument". Instead:
