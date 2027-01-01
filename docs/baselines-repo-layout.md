@@ -155,6 +155,8 @@ Two consequences when reading a baselines PR. **A stale entry looks exactly like
 
 **Diff the branch against both its merge-base and baselines `master`.** `git merge-base origin/master <branch>` then diff the branch against each. Baselines `master` advances as other PRs' baselines merge, so a change that landed there after the branch forked would otherwise be misread as this PR's. Identical output from both diffs proves no such drift is in play; divergent output tells you which files to exclude before attributing anything.
 
+**While Azure `test-all` is still queued, read only the diff against baselines `master`.** The GitHub test legs push to `baselines/pr_<n>` as soon as they finish, and the branch is rebased only when the Azure job "Create Test Baselines Branch" runs, which can be hours later. Until then the merge-base diff and the baselines PR's own file count include what other PRs merged in between. Legs that haven't rerun still hold their old files and differ from `master` too: group the diff by provider and set those aside. Take the counts for a review after that job has run and the remaining legs have finished. (#6738: 7,660 files against the merge-base, 1,426 after the rebase.)
+
 **The decisive form is a blob-identity count, not an eyeball of two diffs.** "Identical output" is a judgement made by reading, which is exactly what fails under pressure on a 166-file cluster — and it produces no number to put in the review. Compare each modified path's blob on both sides instead: every path where `origin/master:<path>` and `<branch>:<path>` hash the same is a file **master already agrees with**, i.e. pure merge-base artifact, and `N of N identical` settles the whole cluster in one command.
 
 ```powershell

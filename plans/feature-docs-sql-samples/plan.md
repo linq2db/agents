@@ -177,7 +177,7 @@ Tier L because it spans DOCS and BUILD (two workflows). No product code changes.
 
 ## P9 Verification gates
 
-- G-01: blocked — everything below was measured at or before `9256495e5`. A-4 changes what TO-1, TO-5, TO-7, TO-9 and TO-11 measure; its own proof covers SQLite and DuckDB, and the live run of its commit has to show the other six databases.
+- G-01: pass (2027-01-01) — at `794ad444c`, docs run 53068126162: "Build docs" green; "Run samples" SQL Server 18, PostgreSQL 18, MySQL 16, Oracle 20, SQLite 17, ClickHouse 10, DuckDB 11, Firebird 10 samples, 0 errors, the same counts as before A-4. The mutations for A-4 are in its proof. What follows was measured at or before `9256495e5`.
   Controls run by the implementing session on 2026-12-25 against the tree of `bb2afb499`, read back from its log; the site checks repeated on the site CI built for `b61511b39` (docs run 51853231658).
   — TO-1: CI `docs/build.ps1 -WarningsAsErrors`: 0 warnings, 21 samples good; green again at `9256495e5` (docs run 53051730516). `-ArticlesOnly`: after a full build it takes 18 s and gives 0 warnings; both pages have all their panes (2027-01-01, a Windows server).
   — TO-2: the click test (28 lines) passes in Edge and Firefox. Read on screenshots: the article without JavaScript and with `main.js` blocked, the landing page without JavaScript (Firefox); the landing page with `main.js` blocked, dark, and 375 px for both pages, without a page-wide scrollbar (Edge). Every button and picker takes focus and shows the browser's focus ring. Keys were not pressed (P10).
@@ -193,8 +193,8 @@ Tier L because it spans DOCS and BUILD (two workflows). No product code changes.
 - G-06: pass (2027-01-01) — every changed file belongs to an edit-point (`-Action reconcile`: 37 covered, 0 unplanned).
 - G-07: pass (2027-01-01) — nothing under `Tests/Tests.Playground` in the diff.
 - G-08: n/a — no core change.
-- G-09: blocked — the diff had no adversarial read before the PR opened; the review of 2027-01-01 at `9256495e5` is the first.
-- G-10: blocked — the description is read against the head at the end of that review.
+- G-09: pass (2027-01-01) — code-reviewer on the whole diff at `9256495e5`, then code-reviewer on `9256495e5..794ad444c` and on `ebd69eeb0` (the commit of A-5); covers: A-1, A-2, A-3, A-4, A-5. No blocker or major in the second read.
+- G-10: pass (2027-01-01) — the description was read against `794ad444c` and corrected.
 
 ## P10 Adjudicated (M/L)
 
@@ -213,6 +213,8 @@ Tier L because it spans DOCS and BUILD (two workflows). No product code changes.
 - The next PR (#6821) inherits the checks of A-4 when it merges this branch. By reading its samples at `7d03dc91c`: no string has a line break, a backslash or an apostrophe, and no CTE sample lists ClickHouse. Whether one of its queries returns no rows shows only in its live run.
 - A backslash before a quote is refused on every database, also where it is no escape (`'C:\'` on SQL Server): a loud error, and no sample has one.
 - "Shown is sent" has one exception: a long `VALUES` list is cut to its first and last rows (Temp Table shows `(1), (2), …, (500)`). The token comparison runs on the uncut text, and nothing checks the cut.
+- Two queries that swap the names of columns which a sub-query only passes on can compare as equal. The class comment says so, no sample has the shape, and the live run compares the rows. Decided by the maintainer on 2027-01-01, against tracing such columns too. `TOP … WITH TIES` in a sub-query would be reported as a difference: loud, and no sample has it.
+- SQL is opened per sample and not remembered; only the language and the database are (SC-8). Copilot asked for a shared SQL view; the maintainer kept it: a reader who opens one sample's SQL still sees code in the others.
 - Not checked by hand: walking the control with real key presses (the buttons and the picker are native elements in document order, and take focus), and a manual run of the docs workflow without `deploy` (its conditions are in the truth table).
 
 ## P11 Amendments (M/L)
@@ -240,8 +242,13 @@ Tier L because it spans DOCS and BUILD (two workflows). No product code changes.
   - `docs.yml`: the live job also runs for the four scripts it shares with the provider tests.
   - Article: three sentences corrected. `docs/README.md`: new article, landing demo, `SqlDiffers`, the ignored file for connection strings, the deploy's condition, and an example that returns rows. `main.css`: two unused rules removed.
   - re-derives: SC-4 and TO-5 (one more generator failure), D-4, U-10 and TO-9 (the alias rules, by the new cases), D-3 and SC-6 (what is shown is what is sent, now for the laid-out text too), D-8 (a known issue hides the SQL, not a difference), D-7's comparison rule (`option` and null rows), TO-7 (no rows is a failure), P7's route for pull requests and TO-8 (four more files), SC-10 and TO-11 (the indexed pane of `range-offset`).
-  - classes: an alias that is renamed while its uses are not traced: the CTE was the reachable member, and an unqualified alias in `ORDER BY` or `GROUP BY` is the other one, for which no case is known. A sample whose first database shows a note: `range-offset` was the only one, and no check keeps it so.
+  - classes: an alias that is renamed while its uses are not traced: the CTE was the reachable member, and an unqualified alias in `ORDER BY` or `GROUP BY` is the second, for which no case is known. A third, found by probes of the code review: a column that a sub-query only passes on (`SELECT s.Total FROM (…) s`), see P10. A sample whose first database shows a note: `range-offset` was the only one, and no check keeps it so.
   - proof: on the tree of `794ad444c` before it was committed: `--check` 21 samples good; live SQLite 17 and DuckDB 11 samples, 0 errors. Nine mutations, each caught by its own message: the backslash rule removed, the token comparison removed, a ClickHouse sample with an escaped quote, `CASE WHEN` / `WITHIN GROUP` / `DISTINCT ON` reverted, the CTE rule reverted, the CTE column list ignored, an F# sample that differs on a known-issue database, a sample without rows, a sample that throws outside its run (all others still ran). Null and option rows: the row comparison alone, called with such rows, threw on a null row and described an option by its properties before, and compares both as values now. Workflow pattern, run alone on 14 paths: 9 start the live job, 5 do not. First SQL pane of `range-offset.md`: PostgreSQL, without `data-search-ignore`. Full docs build, run before the last correction of the backslash rule: 0 errors; the docs build of the commit repeats it.
+
+- **A-5 (2027-01-01, Copilot's comments and the code review of A-4, `ebd69eeb0`).** `main.js`: a choice made on the page wins over the stored one, so it also holds when storage is readable but full. Two sentences of the article reordered. The limit of the comparison is stated in the class comment of `SqlNormalizer`.
+  - re-derives: SC-8 and D-5 (what is remembered is unchanged; an open page keeps its own choice instead of taking over one made in another tab, until the page is left: the next page takes the last choice saved).
+  - proof: the `picked` object of the real `main.js` run in Node against a storage that works, one that refuses writes and one that is missing, and as two tabs over one storage: 3 of 10 checks failed before the change (two for a full storage, one for the open tab), none after.
+  - critic: round 7.
 
 ## P12 Critic verdict (M/L)
 
@@ -281,3 +288,8 @@ Tier L because it spans DOCS and BUILD (two workflows). No product code changes.
   6. Nothing on what #6821 inherits → P10.
   7. A case that guarded nothing → removed; the refused backslash is stated in P10.
 - **Round 6 (2027-01-01, same model, on A-4 and the answers to round 5): `holds`.** All seven closed in the plan and in the code. One note, taken: the cut `VALUES` list → P10. Read only: the mutations and the runs are the implementing session's own.
+- **Round 7 (2027-01-01, same model, on A-5): `weak`.** The script change is sound in every state walked; gaps in the records only, all accepted:
+  1. The claim about two tabs had no check, and read as if it outlived the page → two checks, A-5 reworded.
+  2. G-09 named a range without the commit of A-5 → the commit was read on its own, no findings.
+  3. A-5 said that it had no critic round → this one.
+- **Round 7, second pass (2027-01-01, same model, on the corrections): `holds`.** All four objections closed; the script before the fix was compared with the one at `794ad444c` and is the same. Real browser behaviour (back/forward cache) was not checked.

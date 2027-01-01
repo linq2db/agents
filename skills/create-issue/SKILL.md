@@ -1,6 +1,6 @@
 ---
 name: create-issue
-description: Create a linq2db/linq2db Task/Bug/Feature issue — verifies claims against the code, drafts a body with file:line references, checks duplicates, proposes type, up to 3 labels and milestone, posts only after confirmation and sets the issue type via REST.
+description: Create a linq2db/linq2db Task/Bug/Feature issue — verifies claims against the code, drafts a body with file:line references, checks duplicates, proposes type, up to 3 labels and milestone, posts only after confirmation and checks the issue type.
 ---
 
 # create-issue
@@ -208,16 +208,13 @@ Only after explicit confirmation:
      --repo linq2db/linq2db \
      --title "<title>" \
      --body-file .build/.agents/create-issue-<slug>.md \
+     --type <Task|Bug|Feature> \
      [--label "<l1>" --label "<l2>" --label "<l3>"] \
      [--milestone "<title>"]
    ```
-   Do **not** self-assign. Add `--assignee @me` only if the user asked to be assigned.
+   Do **not** self-assign. Add `--assignee @me` only if the user asked to be assigned. In Bash, single-quote a title that holds backticks: in double quotes Bash runs them as commands.
 4. Capture the issue number from the returned URL (format `https://github.com/linq2db/linq2db/issues/<n>`).
-5. Set the GitHub issue type — `gh issue create` has no `--type` flag, so use the REST PATCH endpoint:
-   ```
-   gh api -X PATCH repos/linq2db/linq2db/issues/<n> -f type=<Task|Bug|Feature>
-   ```
-   Confirmed working against #5483 (2026-04-22). If the PATCH ever fails on a future API change, fall back to a GraphQL `updateIssue` mutation with `issueTypeId`, and surface the failure to the user rather than silently skipping.
+5. Check the type: `gh api repos/linq2db/linq2db/issues/<n> --jq .type.name`. An older `gh` has no `--type` option: leave it out there and set the type with `gh api -X PATCH repos/linq2db/linq2db/issues/<n> -f type=<Task|Bug|Feature>`. Tell the user when neither works. (`--type` worked on #6976)
 6. Return the issue URL.
 
 ### 9. Do not

@@ -376,6 +376,17 @@ function Invoke-Validate {
     }
     if ($editPoints.Count -eq 0) { $errors += 'P6 : no edit-point row found (a row must lead with `- E-<n>`)' }
 
+    # Tier S is for three files at most. Every path of a row counts: one row can hold two. (#6830: four files at Tier S,
+    # and the three review findings all sat in what P7 and P8 would have asked.)
+    if ($planTier -eq 'S') {
+        $tierFiles = @(Get-BlockRows -Block $p6 | Where-Object { $_ -match '^-\s*[*_]{0,2}E-\d+' } |
+            ForEach-Object { [regex]::Matches($_, '`((?:[^`:/\s]+/)+[^`:/\s]+\.\w+)(?=[`:])') } |
+            ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        if ($tierFiles.Count -gt 3) {
+            $warnings += "P6 : a Tier S plan names $($tierFiles.Count) files, and the tier is for three at most -- take Tier M (work-plan.md, the tier table)"
+        }
+    }
+
     # P7 rows each carry exactly one verdict.
     $p7 = Get-Block -Blocks $blocks -Id 'P7'
     foreach ($row in (Get-BlockRows -Block $p7)) {
@@ -475,6 +486,30 @@ function Invoke-Validate {
             if ($tail.Length -lt 10) {
                 $errors += "P9 : a $($Matches[1]) gate must name what is therefore unverified -- $row"
             }
+        }
+    }
+
+    # An applicable gate with no row at all was never looked at, and nothing above sees it. #6827: no G-02, G-04 or
+    # G-10 row, and the unread baselines held a finding. An error for plans approved from 2027-01-01.
+    if ($Done) {
+        $recorded = @(Get-BlockRows -Block $p9 | Where-Object { $_ -match '^-\s+[`*_]*G-\d+' } |
+            ForEach-Object { [regex]::Matches(($_ -split ':', 2)[0], 'G-\d+') } | ForEach-Object { $_.Value })
+        $missing  = @((Get-PlanGates -Lines $lines -Blocks $blocks).gates | Where-Object { $_.applies -and $recorded -notcontains $_.id })
+        $approved = [regex]::Match(($lines -join "`n"), '\*\*Approved-at:\*\*\s*(\d{4}-\d{2}-\d{2})')
+        foreach ($g in $missing) {
+            $msg = "P9 : $($g.id) applies ($($g.why)) but has no row -- $($g.name): record its result"
+            if ($approved.Success -and $approved.Groups[1].Value -ge '2027-01-01') { $errors += $msg } else { $warnings += $msg }
+        }
+    }
+
+    # work-plan.md -> P3: the PR body's behaviour section is built from this list. #6827: without it, a flipped public
+    # property and JSON option files were missing from the PR text.
+    if ($planTier -ne 'S') {
+        $editsSource = @(Get-BlockRows -Block (Get-Block -Blocks $blocks -Id 'P6') | ForEach-Object { Get-RowPaths -Row $_ } |
+            Where-Object { $_ -match '^Source/' -and $_ -notmatch '\.md$' }).Count -gt 0
+        $p3Text      = @(Get-BlockRows -Block (Get-Block -Blocks $blocks -Id 'P3')) -join "`n"
+        if ($editsSource -and $p3Text -notmatch '(?i)user-visible (delta|change)') {
+            $warnings += "P3 : P6 edits Source/ but there is no 'User-visible deltas vs master' list -- add one line per change a user can see, or 'none' with the reason (work-plan.md -> P3)"
         }
     }
 
@@ -751,6 +786,16 @@ function Invoke-Validate {
     if ($unprobed.Count -gt 0) {
         $first = $unprobed[0].Substring(0, [Math]::Min(120, $unprobed[0].Length))
         $warnings += "P10 : $($unprobed.Count) entry(ies) that compare with master call something unprobed, not measured, reasoned or inherent -- check that an input on which the old and the new form can differ was run, or move that part to P4 -- e.g. '$first'"
+    }
+
+    # The same claim without any run named: "on master too", "the same SQL as before". (#6830: two such entries were wrong.)
+    $uncited = @(Get-BlockRows -Block $p10 | Where-Object {
+        $_ -match '^-\s' -and
+        $_ -match '(?i)\b(on master (too|as well)|as on master|same as (on )?master|same\b[^.;]{0,60}\bas before)\b' -and
+        ($_ -replace '(?i)\b(unprobed|unmeasured|not (been )?(probed|measured|run))\b') -notmatch '(?i)\b(probed?|probes|measured|ran|reran|run|runs|tests?|tested|baselines?|reproduced|verified|checked|bisect\w*)\b|`[0-9a-f]{7,40}`' })
+    if ($uncited.Count -gt 0) {
+        $first = $uncited[0].Substring(0, [Math]::Min(120, $uncited[0].Length))
+        $warnings += "P10 : $($uncited.Count) entry(ies) say the same as master or as before and name no run -- run that exact shape on master and say so, or move the claim to P4 -- e.g. '$first'"
     }
 
     # P10 ids: a cited `L-n` must be defined by a P10 entry. A promised P10 line that an edit never wrote reads
@@ -1447,13 +1492,11 @@ function Get-RowPaths {
 
 # ---------------------------------------------------------------- gates
 
-function Invoke-Gates {
-    param([string] $PlanKey)
+# The gates of definition-of-done.md with whether P6 makes each applicable; shared by -Action gates and validate -Done.
+function Get-PlanGates {
+    param([string[]] $Lines, [object[]] $Blocks)
 
-    $planPath = Get-PlanPath -PlanKey $PlanKey
-    $lines    = Read-PlanLines -Path $planPath
-    $blocks   = Split-PlanBlocks -Lines $lines
-    $p6       = Get-Block -Blocks $blocks -Id 'P6'
+    $p6 = Get-Block -Blocks $Blocks -Id 'P6'
 
     $paths = @()
     foreach ($row in (Get-BlockRows -Block $p6)) {
@@ -1490,7 +1533,7 @@ function Invoke-Gates {
     # confirming what the diff already shows. An absent or unparseable tier leaves this at M and the gate
     # applies - the failure direction that costs one call rather than a maintainer's review round.
     $planTier = 'M'
-    foreach ($l in $lines) { if ($l -match '\*\*Tier:\*\*\s*([SML])\b') { $planTier = $Matches[1]; break } }
+    foreach ($l in $Lines) { if ($l -match '\*\*Tier:\*\*\s*([SML])\b') { $planTier = $Matches[1]; break } }
     $needsReview   = $planTier -ne 'S'
 
     $gates = @()
@@ -1505,11 +1548,21 @@ function Invoke-Gates {
     $gates += [ordered]@{ id = 'G-09'; name = 'Diff got an adversarial read before the PR opened';  applies = $needsReview;     why = "plan is Tier $planTier" }
     $gates += [ordered]@{ id = 'G-10'; name = 'PR body matches the code and the plan';               applies = $true;            why = 'always; blocked until the PR exists' }
 
+    return [pscustomobject]@{ paths = @($paths); gates = @($gates) }
+}
+
+function Invoke-Gates {
+    param([string] $PlanKey)
+
+    $lines    = Read-PlanLines -Path (Get-PlanPath -PlanKey $PlanKey)
+    $planned  = Get-PlanGates -Lines $lines -Blocks (Split-PlanBlocks -Lines $lines)
+    $gates    = $planned.gates
+
     Write-JsonOutput ([ordered]@{
         ok          = $true
         action      = 'gates'
         key         = $PlanKey
-        editPoints  = @($paths)
+        editPoints  = @($planned.paths)
         applicable  = @($gates | Where-Object { $_.applies } | ForEach-Object { $_.id })
         gates       = @($gates)
         definedIn   = '.claude/docs/definition-of-done.md'
