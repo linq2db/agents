@@ -538,7 +538,7 @@ Roslyn analyzers, banned-API checks, and Meziantou (`MA*`) rules run **only in R
 dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f net10.0
 ```
 
-(net10.0 alone surfaces most diagnostics, but not all — `NUnit4001` fired only on net462 in 6.5.1, where `MidpointRounding` has two members.) A test-only change needs the same check against `Tests/Linq/Tests.csproj`. Pick the `-f` that compiles the edit: code under `#if NET11_0_OR_GREATER` (or another TFM gate) needs that TFM's Release build — a net10.0 build skips it and passes vacuously. (#6316)
+(net10.0 alone surfaces most diagnostics, but not all — `NUnit4001` fired only on net462 in 6.5.1, where `MidpointRounding` has two members.) A test-only change needs the same check against `Tests/Linq/Tests.csproj`. Pick the `-f` that compiles the edit: code under `#if NET11_0_OR_GREATER` (or another TFM gate) needs that TFM's Release build — a net10.0 build skips it and passes vacuously. (#6316) Build the other side of the gate too: a field or helper outside the `#if` whose only user is inside it is unused there. (#6185: a field used only by a test under `#if !NETFRAMEWORK` passed the net10.0 build and failed CI with CA1823 on .NET Framework.)
 
 **`LINQ2DB0011` counts every read of a guarded property, `.Count` included.** `Source/CodeGenerators/CutEdgeFollowerAnalyzer.cs` compares the reads of a cut edge (e.g. `SelectQuery.SetOperators`) in a member with its `[CutEdgeFollower(ExpectedReads = …)]`, Release only. A line added beside such a list — a budget charge `ChargeColumnScan(q.SetOperators.Count …)`, a guard — raises the count: update `ExpectedReads` in the same edit, or the Release build fails while Debug passes.
 
