@@ -82,6 +82,9 @@ result, and nothing in it showed which build had run.)
             A name that isn't in -Libs is read from the log an earlier run left in the same -OutDir, so a new head can
             be compared without running the old builds again. Its column is marked `earlier log`: keep the probe unchanged between
             the two runs. (#6581: seven rounds each had a table script of their own.)
+            When the probe itself compares with the expected value and returns exactly `right` for a match, the table also lists,
+            for each later build, the cases that are right on the first one and not there. (#6735: that list was made by hand
+            four times.)
             Only what `ProbeCase` printed is a case, unless the probe never calls it. Of a value with several lines, such as SQL,
             the table compares the first line only: `differences` has the others. (#6744: 25 cases were counted as 34.)
 
@@ -195,6 +198,11 @@ function Write-Table([string[]]$ProviderNames, [string[]]$Columns, [object[]]$Re
 			"  {0} {1,-32} {2}" -f ($isSame ? ' ' : '*'), $case, (@($values | ForEach-Object { '{0,-62}' -f (Get-TableCell $_) }) -join '').TrimEnd()
 		})
 		"  $($cases.Count) cases, $($cases.Count - $rows.Count) with the same value on every build, listed last; * = the builds differ"
+		foreach ($other in $names | Select-Object -Skip 1)
+		{
+			$lost = @($cases.Keys | Where-Object { $cases[$_][$names[0]] -ceq 'right' -and $cases[$_][$other] -cne 'right' })
+			if ($lost.Count) { "  right on $($names[0]), not on $($other) ($($lost.Count)): $($lost -join '; ')" }
+		}
 		if ($rows.Count) { "    {0,-32} {1}" -f 'case', (@($names | ForEach-Object { '{0,-62}' -f $_ }) -join '').TrimEnd(); $rows }
 		if ($same.Count) { '    same on every build:'; $same }
 	}
