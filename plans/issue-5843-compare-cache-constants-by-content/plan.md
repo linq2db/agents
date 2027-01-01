@@ -111,7 +111,7 @@ All in `ExpressionTests.cs`, `[QueryCacheTest]`, providers: AllSQLite, because t
 - [x] G-04 Lookup cost, SQLite.MS, best of 12 rounds on a busy PC (master / new): plain filter 378 / 334 us, five literals 531 / 450, folded static member 439 / 357, the same bytes allocated; equal new array of 3 items 10,422 / 355 us; constant array of 10,000 items 411 / 1,202 us and 12 / 492 KB.
 - [x] G-05 Local only, before the shape check and the snapshot: net462 SQLite.MS 822 passed; SqlCe, Access ACE 507; DB2, Informix 372; SAP HANA 225; 0 failed.
 - [x] G-06 Eight NAS databases, the same code as G-05 (PostgreSQL 16, SQL Server 2019, MySQL 8, Oracle 11, Firebird 3, Sybase, ClickHouse, DuckDB; `ConstantTests`, `CachingTests`, `ParameterTests` and the named ones): 1,571 passed, 0 failed, equal to master.
-- [ ] G-07 Release builds: Tests net10.0 with analyzers and the library netstandard2.0 passed before the type check; Tests net10.0 on `f967fb193`: pending. Layout check clean.
+- [x] G-07 Release builds with analyzers: Tests net10.0 and net462 clean on `ff9240df2`, library netstandard2.0 clean before the type check; layout check clean.
 
 ## P10 Adjudicated (M/L)
 
@@ -128,7 +128,7 @@ All in `ExpressionTests.cs`, `[QueryCacheTest]`, providers: AllSQLite, because t
 
 ## P11 Amendments (M/L)
 
-- A-1 (2026-12-31) Merges of master on the branch: `5b52ac983`, `d7494c7e7`, `4993aaa98`, `39dbdac65`, `48cb01a07`, `b2ab955bb`, `bdfd625d9`, `4378d5758` with master `e7a8408f4`, and `f967fb193` with master `3244eb039` (one scaffolding commit, no shared file). The redesign is `f711553ec`, tested before the last merge, and the diff against master holds only the edit-points. The branch gates on #6235 only, which is still open.
+- A-1 (2026-12-31) Merges of master on the branch: `5b52ac983`, `d7494c7e7`, `4993aaa98`, `39dbdac65`, `48cb01a07`, `b2ab955bb`, `bdfd625d9`, `4378d5758` with master `e7a8408f4`, `f967fb193` with master `3244eb039` (one scaffolding commit, no shared file), and `2e0e443e0` with master `926409b7f` (#6722 rounding, #6755 .NET Framework target 4.7; no file of this plan). `ff9240df2` moves two test fields into the `#if` of their test: CI failed on CA1823 in the net462 Release build, because G-07 had covered net10.0 only. The redesign is `f711553ec`, tested before the last merge, and the diff against master holds only the edit-points. The branch gates on #6235 only, which is still open.
 
 ## P12 Critic verdict (M/L)
 
