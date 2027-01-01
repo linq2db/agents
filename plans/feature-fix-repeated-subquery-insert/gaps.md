@@ -76,3 +76,9 @@ Review of 2026-12-31 (`code-reviewer`, two passes over `1807a67cb` and `a0fd5d9a
 - **CRIT002** (refusing the order can't be worked around in `Upsert`) — GAP-01 — the first version of A-8 assumed that the user controls the order of the setters — — — preventable: yes, by the critic round before the push, which found it
 
 GAP-02 and GAP-05 dominate. MIN010 is the third time in this ledger that an objection of a critic round was closed with a sentence instead of a measurement (MAJ001 and CI002 of round 1). The rule that a P10 or P12 line answering a wrong-value objection cites a measurement exists since round 1 and was not applied to "also on master": that comparison was never run for the new shape.
+
+## Round 4 — reviewed HEAD cd232a828b929d1312712a41757aaf39cf55c8f5
+
+Review of 2026-12-31 (igor-tkachev), fixed in A-9.
+
+- **SUG001** (a folded sub-query names the updated row by its table, where the statement gives it an alias) — GAP-02 — U-3 measured the refusal and named its cause before the first edit, and P10 closed it as an issue of its own; no issue was filed, and A-7 then folded associations as well, so more upserts reached it — G-01 — preventable: yes, by weighing the cost of the fix (one condition) when P10 was written
