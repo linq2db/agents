@@ -376,6 +376,17 @@ function Invoke-Validate {
     }
     if ($editPoints.Count -eq 0) { $errors += 'P6 : no edit-point row found (a row must lead with `- E-<n>`)' }
 
+    # Tier S is for three files at most. Every path of a row counts: one row can hold two. (#6830: four files at Tier S,
+    # and the three review findings all sat in what P7 and P8 would have asked.)
+    if ($planTier -eq 'S') {
+        $tierFiles = @(Get-BlockRows -Block $p6 | Where-Object { $_ -match '^-\s*[*_]{0,2}E-\d+' } |
+            ForEach-Object { [regex]::Matches($_, '`((?:[^`:/\s]+/)+[^`:/\s]+\.\w+)(?=[`:])') } |
+            ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        if ($tierFiles.Count -gt 3) {
+            $warnings += "P6 : a Tier S plan names $($tierFiles.Count) files, and the tier is for three at most -- take Tier M (work-plan.md, the tier table)"
+        }
+    }
+
     # P7 rows each carry exactly one verdict.
     $p7 = Get-Block -Blocks $blocks -Id 'P7'
     foreach ($row in (Get-BlockRows -Block $p7)) {
@@ -751,6 +762,16 @@ function Invoke-Validate {
     if ($unprobed.Count -gt 0) {
         $first = $unprobed[0].Substring(0, [Math]::Min(120, $unprobed[0].Length))
         $warnings += "P10 : $($unprobed.Count) entry(ies) that compare with master call something unprobed, not measured, reasoned or inherent -- check that an input on which the old and the new form can differ was run, or move that part to P4 -- e.g. '$first'"
+    }
+
+    # The same claim without any run named: "on master too", "the same SQL as before". (#6830: two such entries were wrong.)
+    $uncited = @(Get-BlockRows -Block $p10 | Where-Object {
+        $_ -match '^-\s' -and
+        $_ -match '(?i)\b(on master (too|as well)|as on master|same as (on )?master|same\b[^.;]{0,60}\bas before)\b' -and
+        ($_ -replace '(?i)\b(unprobed|unmeasured|not (been )?(probed|measured|run))\b') -notmatch '(?i)\b(probed?|probes|measured|ran|reran|run|runs|tests?|tested|baselines?|reproduced|verified|checked|bisect\w*)\b|`[0-9a-f]{7,40}`' })
+    if ($uncited.Count -gt 0) {
+        $first = $uncited[0].Substring(0, [Math]::Min(120, $uncited[0].Length))
+        $warnings += "P10 : $($uncited.Count) entry(ies) say the same as master or as before and name no run -- run that exact shape on master and say so, or move the claim to P4 -- e.g. '$first'"
     }
 
     # P10 ids: a cited `L-n` must be defined by a P10 entry. A promised P10 line that an edit never wrote reads
