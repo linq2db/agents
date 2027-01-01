@@ -22,6 +22,9 @@ and 42, none of the constrained ones) and `longIdentityTables` (lines 8 and 20, 
 
 A fourth, `testdata/test-diff-sweep.long-columns.fixture.cs`, checks `longColumnsOnAccess`: the 64-bit columns of tests
 that reach Access (lines 11, 40 and 47, the last with its rows inline below the call), not those of a test excluding it (also in a wrapped list) or stored as another type.
+
+A fifth, `testdata/test-diff-sweep.cited-values.fixture.cs`, checks `issueCitedValues` (lines 9 and 15, not a list whose comment names no
+issue, one with the issue only in the test's description or opening the comment with its URL, a plain `[Values]` or values that are not an enum's).
 #>
 
 [CmdletBinding()]
@@ -34,6 +37,7 @@ $fixture = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.raw-strings.fixture
 $lambdas = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.lambda-chains.fixture.cs'
 $anyExc  = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.any-exception.fixture.cs'
 $longs   = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.long-columns.fixture.cs'
+$cited   = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.cited-values.fixture.cs'
 $dir     = Join-Path ([IO.Path]::GetTempPath()) ("sweep-selftest-" + [guid]::NewGuid().ToString('N'))
 $failed  = $false
 
@@ -57,6 +61,7 @@ try {
 	Copy-Item -LiteralPath $lambdas -Destination "$dir/Tests/LambdaChainFixture.cs"
 	Copy-Item -LiteralPath $anyExc -Destination "$dir/Tests/AnyExceptionFixture.cs"
 	Copy-Item -LiteralPath $longs -Destination "$dir/Tests/LongColumnFixture.cs"
+	Copy-Item -LiteralPath $cited -Destination "$dir/Tests/CitedValuesFixture.cs"
 	git -C $dir add -A
 	git -C $dir commit -q -m head
 
@@ -72,6 +77,7 @@ try {
 	Assert-Lines 'bare Throws.Exception' @($r.anyExceptionAssertions | Where-Object { $_.file -like '*AnyExceptionFixture.cs' } | ForEach-Object { $_.line }) @(36, 42)
 	Assert-Lines 'long identity table names' @($r.longIdentityTables | ForEach-Object { $_.line }) @(8, 20)
 	Assert-Lines '64-bit columns on Access' @($r.longColumnsOnAccess | ForEach-Object { $_.line }) @(11, 40, 47)
+	Assert-Lines 'enum values left out for an issue' @($r.issueCitedValues | ForEach-Object { $_.line }) @(9, 15)
 	Assert-Lines 'clean tree: files not swept' @($r.uncommittedNotSwept.Count) @(0)
 
 	Add-Content -LiteralPath "$dir/Tests/LambdaChainFixture.cs" -Value '// changed'
