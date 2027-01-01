@@ -177,7 +177,8 @@ function Resolve-BaselinesClone {
 # these helpers wherever validating or coercing integer manifest fields.
 function Test-IsInteger {
     param($Value)
-    return ($Value -is [int]) -or ($Value -is [long]) -or ($Value -is [byte]) -or ($Value -is [short])
+    # ulong: the LineNumber of a Select-String match, which a manifest may look its comment lines up with.
+    return ($Value -is [int]) -or ($Value -is [long]) -or ($Value -is [byte]) -or ($Value -is [short]) -or ($Value -is [ulong])
 }
 
 function Read-StdinText {
