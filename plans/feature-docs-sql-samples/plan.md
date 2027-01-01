@@ -177,7 +177,7 @@ Tier L because it spans DOCS and BUILD (two workflows). No product code changes.
 
 ## P9 Verification gates
 
-- G-01: blocked — everything below was measured at or before `9256495e5`. A-4 changes what TO-1, TO-5, TO-7, TO-9 and TO-11 measure; its own proof covers SQLite and DuckDB, and the live run of its commit has to show the other six databases.
+- G-01: pass (2027-01-01) — at `794ad444c`, docs run 53068126162: "Build docs" green; "Run samples" SQL Server 18, PostgreSQL 18, MySQL 16, Oracle 20, SQLite 17, ClickHouse 10, DuckDB 11, Firebird 10 samples, 0 errors, the same counts as before A-4. The mutations for A-4 are in its proof. What follows was measured at or before `9256495e5`.
   Controls run by the implementing session on 2026-12-25 against the tree of `bb2afb499`, read back from its log; the site checks repeated on the site CI built for `b61511b39` (docs run 51853231658).
   — TO-1: CI `docs/build.ps1 -WarningsAsErrors`: 0 warnings, 21 samples good; green again at `9256495e5` (docs run 53051730516). `-ArticlesOnly`: after a full build it takes 18 s and gives 0 warnings; both pages have all their panes (2027-01-01, a Windows server).
   — TO-2: the click test (28 lines) passes in Edge and Firefox. Read on screenshots: the article without JavaScript and with `main.js` blocked, the landing page without JavaScript (Firefox); the landing page with `main.js` blocked, dark, and 375 px for both pages, without a page-wide scrollbar (Edge). Every button and picker takes focus and shows the browser's focus ring. Keys were not pressed (P10).
@@ -193,8 +193,8 @@ Tier L because it spans DOCS and BUILD (two workflows). No product code changes.
 - G-06: pass (2027-01-01) — every changed file belongs to an edit-point (`-Action reconcile`: 37 covered, 0 unplanned).
 - G-07: pass (2027-01-01) — nothing under `Tests/Tests.Playground` in the diff.
 - G-08: n/a — no core change.
-- G-09: blocked — the diff had no adversarial read before the PR opened; the review of 2027-01-01 at `9256495e5` is the first.
-- G-10: blocked — the description is read against the head at the end of that review.
+- G-09: blocked — the code review of 2027-01-01 at `9256495e5` (covers: A-1..A-3) was the first read of the diff. A-4 (`794ad444c`) has been read by its author and by critic round 6 only; the next review round reads it.
+- G-10: pass (2027-01-01) — the description was read against `794ad444c` and corrected.
 
 ## P10 Adjudicated (M/L)
 
