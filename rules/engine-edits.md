@@ -30,5 +30,6 @@ Facts that wrong fixes here have missed:
 - **Unwrapping a column down to a `SqlField` does not prove a plain column.** A column read through a correlated `FirstOrDefault()` ends in one too.
 - **One `SqlSearchCondition` instance can stand in two places**, for example when a join condition reads a selected condition twice. A fold that is right only for one position (a filter, below a null check) must work on a copy. Test it with a join condition that reads the column once directly and once below a NOT. (#6749, #6898)
 - **A context that answers `BuildPurpose.Traverse` with its own path stops every walk that steps only through `PassThroughContext`**, such as `IsReferenceTo`.
+- **`QueryHelper.EnumerateAccessibleSources(query)` also returns the tables inside nested sources, and never a row further out.** So "the expression reads one of these sources" does not mean "it reads an outer row". Test which of the queries between the current one and the target own the source. Check it with a filter inside a nested source and with a join inside a nested query. (#6824: the first got an unwanted rewrite, the second missed a needed one and returned wrong rows.)
 
 Details and more cases: `Grep` `^### ` in [`../docs/architecture.md`](../docs/architecture.md), and *Before coding — situational checklist* in [`../docs/bug-investigation.md`](../docs/bug-investigation.md).
