@@ -334,6 +334,10 @@ With `InlineParameters`, a captured value stays a `SqlParameter` with `IsQueryPa
 
 A `Convert*` / `Visit*` override in a provider's `SqlExpressionConvertVisitor` runs for every node of its type in every query, and almost every call is a no-op. Decide whether the rewrite applies with an allocation-free pass over the node's existing children. Allocate arrays or lists, or rebuild the node, only once the rewrite is known to apply. Collecting the children into a fresh array before deciding is a per-node cost on every query. (#5978: `ConvertSqlCaseExpression` copied every CASE's results into an array before checking for the one shape it rewrites.)
 
+### A visitor over the user's expression tree inherits `ExpressionVisitorBase`
+
+`LinqToDB.Internal.Expressions.ExpressionVisitorBase` is public and its `Visit` goes through `StackGuard`, so a deep tree continues on another thread or ends in `InsufficientExecutionStackException`, which can be caught. A visitor that inherits the BCL `ExpressionVisitor` ends the process with a stack overflow instead. This holds for the add-on packages too. The base also visits Linq To DB's own nodes (`ChangeTypeExpression` and others) through typed methods: they no longer reach a `VisitExtension` override, so check that the visitor may descend into them. (#6830: the F# visitor inherited the BCL class, and a query filter with thousands of conditions ended the process.)
+
 ### The BCL visitor rejects an operand whose type changed
 
 `ExpressionVisitor.VisitUnary` and `VisitBinary` validate the node they rebuild. When the visited operand has another type, they can throw `InvalidOperationException`: *"Rewriting child expression from type … is not allowed"* or *"Rewritten expression calls operator method …"*. `node.Update(...)` has no such check and resolves the conversion again, so an override that retypes an operand on purpose returns `node.Update(visitedOperand)` instead of calling `base`. `Expression.Lambda`, `New` and `Bind` validate types as well.
