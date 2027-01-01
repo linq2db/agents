@@ -57,8 +57,8 @@ Input (named parameters):
                            empty log: on a loaded box the implicit parallel build
                            dies repeatedly where the serial one does not, and
                            splitting the steps makes the next kill diagnosable -
-                           which log is empty says which step died. Slower, so
-                           it is opt-in.
+                           which log is empty says which step died. The tests run
+                           on that build with `--no-build`. Slower, so it is opt-in.
   -SharedCompilation       optional; with -SerialBuild, builds with
                            -p:UseSharedCompilation=true instead of the default
                            false. Reach for it when the build is killed for LOW
@@ -588,8 +588,9 @@ if ($SerialBuild -or $BuildProperty.Count) {
         exit 1
     }
 
-    # dotnet test would build again without the properties
-    if ($BuildProperty.Count) { $NoBuild = $true }
+    # dotnet test would build again, without the properties and in parallel: a passed -SerialBuild was followed by a
+    # parallel build that died with MSB4242, and no test ran (#6277)
+    $NoBuild = $true
 }
 
 function Get-MSBuildProperty([string]$ProjectPath, [string]$Property, [string]$TargetFramework) {
