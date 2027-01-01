@@ -99,11 +99,11 @@ Tier L because it spans DOCS and BUILD (two workflows). No product code changes.
 
 ### D-7 — The live run resets state around every sample that changes data
 
-- **chosen:** the runner creates the shop tables with `CreateTable<T>` from the C# model and seeds them from one shared data set (U-15). Query samples share that state. Before each run of an executing sample, for C# and for F# separately, the tables are dropped, created and seeded again, and after it their contents are the result that is compared.
+- **chosen:** the runner creates the shop tables with `CreateTable<T>` from the C# model and seeds them from one shared data set (U-15). Query samples share that state. Before each run of an executing sample, for C# and for F# separately, the tables are dropped, created and seeded again, and after it their contents are the result that is compared, or the rows that the sample returns (A-6).
 - **rejected:** a transaction rolled back — ClickHouse has none, and DDL commits implicitly on MySQL and Oracle; a schema per language — not available on SQLite or Firebird; hand-written DDL per database — eight scripts to maintain.
 - **why this:** it is the same on all eight databases and uses linq2db alone.
 - **comparison:** rows are compared as a multiset, since a sample without `ORDER BY` has no order. Values are matched by member name, by position when the F# sample returns a tuple; `option` and `Nullable` compare as null or value.
-- **failure mode of the choice:** an executing sample costs two extra schema rebuilds per database. There are two of them on five databases in this PR.
+- **failure mode of the choice:** an executing sample costs two extra schema rebuilds per database. There are two of them on five databases in this PR, and Temp Table on SQLite.
 
 ### D-8 — A server's refusal is a known issue, not an unsupported database
 
@@ -167,9 +167,9 @@ Tier L because it spans DOCS and BUILD (two workflows). No product code changes.
 - TO-2 The control in Edge and Firefox on the served site: C#, F#, SQL, picker, keyboard only, remembered choice on a second page, a sample without the chosen database, light, dark and 375 px; an article with JavaScript off (all panes, labelled); the landing demo with JavaScript off (radios switch language, tab and database); both with `main.js` blocked (C# readable, landing radios work) — providers: n/a — proof: characterization
 - TO-3 A sample with no database list, whose article has none either, renders `_sampleDatabases`; changing that list changes the output, and a sample or an article with its own list keeps it — providers: n/a — proof: control
 - TO-4 Merge on MySQL and SQLite shows the placeholder; marking PostgreSQL as unsupported makes `--check` fail — providers: offline dialects — proof: control
-- TO-5 One mutation per SC-4 failure, each making `--check` fail with its own message: F# twin removed, F# filter changed, stated difference that no longer exists, duplicate id, unused sample, unknown database, refusal not marked, a string that the layout would change — providers: offline dialects — proof: control
+- TO-5 One mutation per SC-4 failure, each making `--check` fail with its own message: F# twin removed, F# filter changed, stated difference that no longer exists, duplicate id, unused sample, unknown database, refusal not marked, a string, a `--` comment or a string that reads like a long `VALUES` list that the layout would change — providers: offline dialects — proof: control
 - TO-6 The generated landing SQL equals the text committed on master after removing whitespace and markup, for all 7 generated tabs on 5 databases, except panes marked `KnownIssue` — providers: offline dialects — proof: characterization
-- TO-7 `--live` passes on every listed database; each of these mutations makes it fail: a changed shown text, a changed F# filter, the reset before the F# upsert removed (the quantity is added twice), a seeded id off by one, a filter that matches no row, and two that leave the SQL equal and change only the F# rows: two result members swapped after reading, and one row duplicated — providers: SQL Server, PostgreSQL, MySQL, Oracle, SQLite, ClickHouse, DuckDB, Firebird — proof: control
+- TO-7 `--live` passes on every listed database; each of these mutations makes it fail: a changed shown text, a changed F# filter, the reset before the F# upsert removed (the quantity is added twice), a seeded id off by one, a filter that matches no row, and two that leave the SQL equal and change only the F# rows: two result members swapped after reading, and one row duplicated; for a sample that returns the rows it read (A-6), one row removed after reading and a join that finds nothing — providers: SQL Server, PostgreSQL, MySQL, Oracle, SQLite, ClickHouse, DuckDB, Firebird — proof: control
 - TO-8 The routes of P7. Run for real: the draft PR (`build` runs `--check`, `docs` runs the live job). Evaluated as a truth table over the job conditions, since they need a tag, a merge or a manual run: dispatch without `deploy`, other PR, PR into `release`, failed `changes`, release and deploying dispatch with `latest` true and false, `deploy` with either job failed — providers: n/a — proof: control
 - TO-9 The normalizer: two texts that differ in alias names are equal; texts that differ in a column, a swapped alias use, a join condition, or a real column named like an alias are not; each quoting style once (`[]`, `""`, backticks, unquoted) — providers: n/a — proof: control
 - TO-10 A `KnownIssue` marker on a database that runs the sample makes `--live` fail, and so does one whose expected error does not match the actual failure (forced by a sample over a table the seeder does not create); one without an issue link or an expected error makes `--check` fail; a marked sample shows its placeholder — providers: SQLite, SQL Server (`range-offset`, the one marked sample) — proof: control
@@ -177,7 +177,7 @@ Tier L because it spans DOCS and BUILD (two workflows). No product code changes.
 
 ## P9 Verification gates
 
-- G-01: pass (2027-01-01) — at `794ad444c`, docs run 53068126162: "Build docs" green; "Run samples" SQL Server 18, PostgreSQL 18, MySQL 16, Oracle 20, SQLite 17, ClickHouse 10, DuckDB 11, Firebird 10 samples, 0 errors, the same counts as before A-4. The mutations for A-4 are in its proof. What follows was measured at or before `9256495e5`.
+- G-01: blocked — CI: the docs build and the live run on all eight databases for `ef5f9b82f`, the commit of A-6. Before it, pass (2027-01-01) at `794ad444c`, docs run 53068126162: "Build docs" green; "Run samples" SQL Server 18, PostgreSQL 18, MySQL 16, Oracle 20, SQLite 17, ClickHouse 10, DuckDB 11, Firebird 10 samples, 0 errors, the same counts as before A-4. The mutations for A-4 are in its proof. What follows was measured at or before `9256495e5`.
   Controls run by the implementing session on 2026-12-25 against the tree of `bb2afb499`, read back from its log; the site checks repeated on the site CI built for `b61511b39` (docs run 51853231658).
   — TO-1: CI `docs/build.ps1 -WarningsAsErrors`: 0 warnings, 21 samples good; green again at `9256495e5` (docs run 53051730516). `-ArticlesOnly`: after a full build it takes 18 s and gives 0 warnings; both pages have all their panes (2027-01-01, a Windows server).
   — TO-2: the click test (28 lines) passes in Edge and Firefox. Read on screenshots: the article without JavaScript and with `main.js` blocked, the landing page without JavaScript (Firefox); the landing page with `main.js` blocked, dark, and 375 px for both pages, without a page-wide scrollbar (Edge). Every button and picker takes focus and shows the browser's focus ring. Keys were not pressed (P10).
@@ -190,10 +190,10 @@ Tier L because it spans DOCS and BUILD (two workflows). No product code changes.
 - G-03: n/a — no public surface.
 - G-04: n/a — no public surface.
 - G-05: n/a — the samples target one framework; no library code changes.
-- G-06: pass (2027-01-01) — every changed file belongs to an edit-point (`-Action reconcile`: 37 covered, 0 unplanned).
+- G-06: pass (2027-01-01) — every changed file belongs to an edit-point (`-Action reconcile`: 38 covered, 0 unplanned).
 - G-07: pass (2027-01-01) — nothing under `Tests/Tests.Playground` in the diff.
 - G-08: n/a — no core change.
-- G-09: pass (2027-01-01) — code-reviewer on the whole diff at `9256495e5`, then code-reviewer on `9256495e5..794ad444c` and on `ebd69eeb0` (the commit of A-5); covers: A-1, A-2, A-3, A-4, A-5. No blocker or major in the second read.
+- G-09: pass (2027-01-01) — code-reviewer on the whole diff at `9256495e5`, then code-reviewer on `9256495e5..794ad444c` and on `ebd69eeb0` (the commit of A-5), then code-reviewer on fable on the fix of A-6; what it led to was read by critic round 8; covers: A-1, A-2, A-3, A-4, A-5, A-6. No blocker or major since the first read.
 - G-10: pass (2027-01-01) — the description was read against `794ad444c` and corrected.
 
 ## P10 Adjudicated (M/L)
@@ -212,7 +212,7 @@ Tier L because it spans DOCS and BUILD (two workflows). No product code changes.
 - F# readers are told about `linq2db.FSharp` and `UseFSharp()`, and all readers about inlined values, in the next PR (#6821), which has the pages for it.
 - The next PR (#6821) inherits the checks of A-4 when it merges this branch. By reading its samples at `7d03dc91c`: no string has a line break, a backslash or an apostrophe, and no CTE sample lists ClickHouse. Whether one of its queries returns no rows shows only in its live run.
 - A backslash before a quote is refused on every database, also where it is no escape (`'C:\'` on SQL Server): a loud error, and no sample has one.
-- "Shown is sent" has one exception: a long `VALUES` list is cut to its first and last rows (Temp Table shows `(1), (2), …, (500)`). The token comparison runs on the uncut text, and nothing checks the cut.
+- "Shown is sent" has one exception: a long `VALUES` list is cut to its first and last rows (Temp Table shows `(1), (2), …, (500)`). The token comparison runs on the cut text, and only the rows that "…" stands for are not compared (A-6). Two long lists in one command and a `--` comment that ends with a blank are refused: loud, and no sample has one.
 - Two queries that swap the names of columns which a sub-query only passes on can compare as equal. The class comment says so, no sample has the shape, and the live run compares the rows. Decided by the maintainer on 2027-01-01, against tracing such columns too. `TOP … WITH TIES` in a sub-query would be reported as a difference: loud, and no sample has it.
 - SQL is opened per sample and not remembered; only the language and the database are (SC-8). Copilot asked for a shared SQL view; the maintainer kept it: a reader who opens one sample's SQL still sees code in the others.
 - Not checked by hand: walking the control with real key presses (the buttons and the picker are native elements in document order, and take focus), and a manual run of the docs workflow without `deploy` (its conditions are in the truth table).
@@ -249,6 +249,16 @@ Tier L because it spans DOCS and BUILD (two workflows). No product code changes.
   - re-derives: SC-8 and D-5 (what is remembered is unchanged; an open page keeps its own choice instead of taking over one made in another tab, until the page is left: the next page takes the last choice saved).
   - proof: the `picked` object of the real `main.js` run in Node against a storage that works, one that refuses writes and one that is missing, and as two tabs over one storage: 3 of 10 checks failed before the change (two for a full storage, one for the open tab), none after.
   - critic: round 7.
+
+- **A-6 (2027-01-01, Copilot's second review of `ebd69eeb0`, implemented in `ef5f9b82f`).** Three gaps in the checks, all confirmed; no page changes:
+  - `SqlLayout.FindProblem` compares the text as the page shows it, the cut `VALUES` list included, instead of an uncut variant. Before, a string over several lines that reads like a long list lost lines unnoticed.
+  - The tokenizer takes a `--` comment as one token. Before, wrapping could move its text onto a line that runs.
+  - A sample that runs its query itself returns the rows, and the live run compares those. Temp Table returned nothing, so the unchanged shop was compared and SC-6 was not true for it. Every sample whose method is not declared to return `IQueryable` starts from a fresh shop and leaves one, and a result that is not enumerable, such as a number, is refused. Not caught, and no sample has it: a text as the result (its characters count as rows), and a method declared `IQueryable` that changes data and returns null (without an F# version its changes reach the next sample).
+  - The live run reads the rows of a query sample from the query itself. Before, it put `Queryable.Cast<object>` on top, which linq2db translated too. This concerns every query sample on all eight databases.
+  - re-derives: SC-6, D-7 and TO-7 (what is compared), SC-4 and TO-5 (two more texts that are refused), P10's line on the cut list. In #6821 the samples of `TempTables.cs` return nothing either and need the same change; its queue note says so.
+  - classes: a command sample whose result is thrown away. In this PR Temp Table is the only one that reads; Merge and Upsert change the shop, which is compared (Merge has no F# version, P10).
+  - proof: on the tree of the fix before it was committed, on a Windows server: `--check` 21 samples good; live SQLite 17 and DuckDB 11 samples, 0 errors. The two refused layout cases fail on the code of `ebd69eeb0`, and there an F# Temp Table that removes a row after reading passes the live run. With the fix that sample fails (7 and 6 rows), and so does a join that finds nothing. An upsert that also returns the stock passes, and without the reset it fails (quantity 8 and 13); one that returns a number is refused. The other six databases run in the live job of the commit (G-01).
+  - critic: round 8.
 
 ## P12 Critic verdict (M/L)
 
@@ -293,3 +303,9 @@ Tier L because it spans DOCS and BUILD (two workflows). No product code changes.
   2. G-09 named a range without the commit of A-5 → the commit was read on its own, no findings.
   3. A-5 said that it had no critic round → this one.
 - **Round 7, second pass (2027-01-01, same model, on the corrections): `holds`.** All four objections closed; the script before the fix was compared with the one at `794ad444c` and is the same. Real browser behaviour (back/forward cache) was not checked.
+- **Round 8 (2027-01-01, plan-critic on fable, on A-6 and its code): `weak`.** No disproof, the code is right for every sample of this PR; four gaps in the records, all accepted:
+  1. The change on the query path was not recorded, and SQLite alone does not prove it → A-6, G-01 waits for all eight databases.
+  2. A text as the result is not refused → A-6.
+  3. The reset goes by the declared return type, so a method declared `IQueryable` that changes data escapes it → A-6.
+  4. TO-5 did not list the new refusals → added.
+- **Round 8, second pass (2027-01-01, same model, on the corrections): `holds`.** All four objections closed. It ran nothing: the results in A-6 are the implementing session's own.
