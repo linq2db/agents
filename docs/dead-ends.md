@@ -538,25 +538,26 @@ Measured on ACE OleDb / ODBC (#6203): under DISTINCT every NULL-aware key is rej
 
 **Don't re-attempt:** either. Keep in-memory PDisks; `ydb.cmd` / `ydb.sh` copy `ydb-preinit.sh` into `/preinit.d`, which empties the working directory before every start, so a restart redeploys an empty database. A container created before that script needs one recreate. CI never restarts its container and keeps the plain flag. (#6686)
 
-## LINQ: fixing query-cache misses on collection constants at `EqualsToVisitor`, or by restoring every dropped compare
+## LINQ: fixing stale query-cache hits for folded values (#5843) anywhere but in the compares
 
-**Tried:** for #5843, (1) content equality in `EqualsToVisitor.EqualsToX(ConstantExpression)`; (2) removing the `sqlValues.Contains(value)` filter in `ExpressionCacheManager.BuildQueryCacheCompareInfo` entirely.
+The fix that holds (#6185): every value read while the query was built is compared at lookup, whether it is still in the SQL or not, and no compare takes a constant out of the key. Details: `docs/query-cache-mechanics.md`.
 
-**Failed because:** (1) misses the real defect. A build-time value the optimizer folds out of the SQL (`true AND p.ID = 2` → `p.ID = 2`) loses its compare, so a mutated array, a `static readonly` holder's field and a fresh placeholder-constant object all replay stale SQL whatever `EqualsToX` does. It also bypasses `NpgsqlPath.Equals` and any `object`-typed collection's own `Equals`. (2) is correct, but in a 509-test census 2,426 of 3,774 registrations were dropped and almost all are already compared by the key (bare scalar constants, `Default`, duplicates of a surviving accessor), so it compiles a needless delegate per cached query.
+**Tried and dropped:**
 
-**Don't re-attempt:** either. Make the value a parameter when the key does not determine it (`IsImmutableVisitor` / `CanBeConstant`, #6185), so that a fold of it cannot go stale. `IsCoveredByCacheKey`, the earlier answer, is gone.
+1. **Only comparing constant collections by content in `EqualsToVisitor`.** It repairs the needless rebuild for an equal new array, not the stale rows: a value the optimizer folds out of the SQL (`true AND p.ID = 2` → `p.ID = 2`) still loses its compare.
+2. **Comparing every registered value, bare constants included.** `Skip(1)` and `Skip(2)` stop sharing a query (14 `TakeSkipTests` red), and so do two literals compared with a converted column.
+3. **Compares that take constants out of the key, with exceptions** (`IsCoveredByCacheKey`, `PrepareComparedAccessor` per constant). Every exception left another reader of the same constant unprotected: 8 wrong results on SQLite, 3 of them not on master.
+4. **Parameters instead of literals** (`CanBeConstant` returns false). A parameter takes its constant out of the key too, and it has a type that the literal did not have: about 930 lines, changed SQL, and clock rules per provider.
+5. **A helper that decides whether the key already determines a value**, to save its compare. It accepted `1.0 / c` for `0.0` and `-0.0`, and a `[ThreadStatic]` field.
 
-**Also tried (#5843 A-2), on which constants a compare takes out of the key (`nonComparable`):** (3) keeping every constant of a restored compare in the key; (4) an `IsCoveredByCacheKey` guard that never skips a constant already in `nonComparable`.
+**Don't re-attempt:** any of them.
 
-**Failed because:** (3) an array kept in the key is reference-compared, so `FoldedConstantArray*HitsOnEqualArray` / `FoldedConstantArrayLength` miss on an equal fresh array. (4) a Skip/Take literal becomes a parameter and its dropped bare registration is then compared by value, so `Skip(1)` / `Skip(2)` stop sharing a query (14 `TakeSkipTests` reds). Both measured.
+**One constant, two readers.** A literal can be a parameter in one place and a folded condition in another (`flag && r.Active == flag` with a value converter on `Active`). The key no longer has it, so it is compared only when the query uses its value elsewhere (`RegisterConstantUse`). Two traps there:
 
-**Don't re-attempt:** either. Per compare, take out only the constants the key cannot compare by value (`PrepareComparedAccessor` / `IsComparedByValueInKey`); leave parameter entries as they are.
+- A comparison translates its operands twice, so the uses of the first pass are forgotten. Dropping the registration itself, instead of the use, loses sharing for `r.Level == 1`.
+- The second pass reads stored translations, so each place that stores one keeps its uses (`KeepConstantUses`). A new store in `ExpressionBuildVisitor` needs that call, or its constants go stale.
 
-**Also tried (#6185), for a hand-built `Constant(array)` that a parameter takes out of the key while something else read it at build time (`TrimStart(c) … && c[0] != …`):** (5) keeping the array in the key when it is used outside every compared accessor; (6) registering the array where an equal expression's translation is reused.
-
-**Failed because:** (5) loses the cache hit on an equal fresh array, and repairing that took a public `ITranslationContext` overload and tracking of merged conditions. After #6444, which compares `[SqlQueryDependent]` collections itself, no test needed it. (6) six sites answer from `_translationCache`, and the registration covered two: `TrimStart(c1).Length … TrimStart(c2).Length` is answered by `HandleMember`, one level above the registered call (critic, by reading; `TrimLengthsOverEqualArraysBesideElement` covers the shape).
-
-**Don't re-attempt:** either. Decide from the constant's positions in the query, not from who reads it: one that a parameter reads in part and that also occurs outside every parameter is compared by content at each position.
+A probe for this needs `flag && <column>`. A bare `flag ? a : b` is simplified before the key is made and passes on any version.
 
 ## LINQ: a compiled query reusing a context-read query-filter value without revalidation
 

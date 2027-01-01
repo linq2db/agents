@@ -103,3 +103,24 @@ One root: a limit seen on one shape was written down for a wider one and not tri
 - GAP-02 ×1 (conditional) → `docs/work-plan.md` (P7) — an edit-point that reads inherited builder state (a descriptor, a flag) lists every visitor that passes that state down, with one test per kind.
 - GAP-02 ×2 → `docs/work-plan.md` (constraints) — a rule that leaves a known-safe form names what happens to an input it doesn't recognise, and that has to be the known-safe form.
 - GAP-05 ×1 → `docs/work-plan.md` (P7) — a "covered by E-n" row for code without a test names the existing test nearest to it and what stops that test.
+
+## Round 5 — reviewed HEAD 2e0e443e037670ad61bc006af4626e61c1a03af8
+
+Self-review `/review-pr` 2027-01-01 of the redesign (D-1 to D-3), with a goal check (`sound`). Written by the author, without the attribution agent. All findings are answered by A-2.
+
+## Attribution
+
+- **Stale rows for a literal that is a parameter in one place and folded in another** — GAP-02 — L-2 said "hand-built queries only", and the code comment said "the key compares it, or a parameter took its place". Both were reasoned. An `[ExpressionMethod]` that uses its argument twice produces the shape in a compiler-built query; `ExpressionMethodWithNullableBooleanParameter` was one converter away from it. — — — preventable: yes
+- **Stored translations** (critic rounds 5 and 6, own probe) — GAP-03 — the first version of D-4 forgot the uses of a first pass and didn't list what the second pass reads instead. The stores were found one or two per round: sub-query, context value, member, then translated member, mapped function, association. — — — preventable: yes
+- **Test places that proved nothing** (critic round 6, then the mutation of each store) — GAP-05 — two places were written from reading and never run against the old code. — — — preventable: yes
+- **A static `byte[]` compared item by item, 31 ms for 200,000 bytes** — GAP-05 — G-04 measured an `int[]` of 10,000 items and hand-built queries only. D-2 said "for queries built by hand only", but a `static readonly` array is a constant too. — — — preventable: yes
+- **New misses on DuckDB beyond L-8** — GAP-02 — L-8 named the one shape that was measured, and the PR text called it the only one. — — — preventable: partly
+
+## Aggregate
+
+The root of round 4 again: a limit seen on one shape was written down for all. Three entries said "only" (hand-built only, one new miss, queries built by hand) without a run on the other shapes. The second cause is a two-pass mechanism changed on one side.
+
+## Recommended durable fixes
+
+- GAP-02 ×2 → `docs/work-plan.md` (P10) — an entry that says "only" names the run that looked for a counterexample, or is marked "not tried".
+- GAP-03 ×1 → `docs/work-plan.md` (P7) — an edit that makes a first pass leave no trace lists every place the second pass can answer from without translating again, and has one mutation per place before the first critic round.
