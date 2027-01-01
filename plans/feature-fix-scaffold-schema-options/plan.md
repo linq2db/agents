@@ -81,6 +81,8 @@
 - E-14 `Tests/Linq/SchemaProvider/SchemaProviderTests.cs` — TO-7
 - E-15 `docs/source/documentation/release-notes/6.4.0.md` — the scaffold option's name for temporal history tables (A-5)
 - E-12 `Tests/LinqToDB.CLI/ScaffoldOptionsTests.cs` — TO-6
+- E-16 `docs/source/documentation/t4.md` — the two values of `GetSchemaOptions.UseSchemaOnly` were swapped (A-7)
+- E-17 `Source/LinqToDB.Templates/README.md` — the same (A-7)
 
 ## P7 Impact map
 
@@ -116,14 +118,14 @@
   - TO-5 `SchemaProviderTests.SafeSchemaLoadDescribesProcedureWithParameter` — SqlServer.2025 and .MS: the table-type case red on `a4f5c5062`, green with E-9; the ordinary case red when every parameter gets `READONLY`
   - TO-6 `ScaffoldOptionsTests.ProcedureTypesReplaceDefaults` — 3 of 8 cases red without E-11, green with it
   - TO-7 `ProcedureResultColumnLength` — SqlServer.2025 and .MS: describe mode red without E-13 (`nvarchar(0)`), green with it; `SchemaOnlyProceduresMatchFullSchema` green
-- G-02: blocked — Azure build 28333 on `4a5bb2275` has not finished, so linq2db.baselines#2464 still shows an older commit. Review round 1 read the baselines of `a4f5c5062` and found the fallback run of `TableTypeTestProc` (A-3); the baselines with E-9 and E-13 are unread
+- G-02: blocked — the full test run on `b41c32106` has not finished, so linq2db.baselines#2464 still shows an older commit. Review round 1 read the baselines of `a4f5c5062` and found the fallback run of `TableTypeTestProc` (A-3); the baselines with E-9 and E-13 are unread
 - G-03: pass — no public member added; the XML doc of `UseSafeSchemaLoad` is corrected (E-4)
 - G-04: n/a — no `PublicAPI` or `CompatibilitySuppressions.xml` file in the PR's diff on `4a5bb2275`, no shipped member changed; "Build and pack" passed on that commit
 - G-05: pass — Release builds of `Tests/Linq`, `Tests/LinqToDB.CLI` (net10.0) and `LinqToDB.LINQPad` (net10.0-windows7.0) without warnings; other TFMs by CI of #6827
 - G-06: pass — `style-sweep.ps1` has no findings
 - G-07: pass — nothing under `Tests/Tests.Playground/`
 - G-09: pass — `code-reviewer`, 2026-12-26: no defect in the code; four points, each confirmed in the source and answered in A-2; second `code-reviewer` pass on `a4f5c5062`, 2027-01-01: no defect in the code, one point on the PR text (A-3). The fixes in `9cf67472e` are not reviewed yet
-- G-10: fail — title and description read against `4a5bb2275`, 2027-01-01: nothing in them is wrong about the command line, but two things are missing: an empty `procedure-types` list in a JSON options file generates neither kind (D-4 says the text states it), and the LINQPad driver, described as loading procedures "as before", also stops running procedures with a table-type parameter (D-3). Edit proposed to the user
+- G-10: pass — title and description read against `b41c32106`, 2027-01-01, with the two missing points added (the empty JSON list of `procedure-types`, and the LINQPad driver next to T4 templates and `GetSchema`): every line of the P3 list and the limits in P10 that a user can see are in the text
 
 ## P10 Adjudicated
 
@@ -131,7 +133,6 @@
 - "only safe methods" in the option's help overstates the safe mode, which falls back to `SchemaOnly` when the procedure can't be described (D-2). Table functions and compatibility levels below 110 use `SchemaOnly` in both modes too. Stated in the PR text.
 - `SchemaOptions.cs:116` says that loading "will be disabled" where the safe mode is not supported; other providers load the schema as before. An older error, left for the next change of that file.
 - An empty JSON list for `procedure-types` generates neither kind (D-4); it used to leave the defaults. An empty list for `objects` or `find-methods` works the same way. The command line can't pass one.
-- `docs/source/documentation/t4.md:116-117` and `Source/LinqToDB.Templates/README.md:148` explain `GetSchemaOptions.UseSchemaOnly` the wrong way round (`true` is `SchemaOnly`, `SqlServerSchemaProvider.cs:509`). Older than this branch and about the T4 templates, whose behaviour D-1 leaves alone; found while writing the P3 list and reported to the user.
 
 ## P11 Amendments
 
@@ -141,6 +142,7 @@
 - A-4 (found by the review of #6810, 2027-01-01; the user chose this branch) — `--procedure-types` could only switch a kind on, and both are on by default. Adds SC-6, D-4, E-11, E-12, TO-6 and a P7 row. class: options that only add to a default; the other list options of `ScaffoldCommand.Configuration.cs` build their value from nothing, and the schema and catalog filters start empty. re-derives: P7 (`procedure-types` row), P8 (TO-6)
 - A-5 (critic round 2's lead, measured on SQL Server 2022) — the describe path returned `nvarchar(0)` for `nvarchar(max)`, because `max_length` is -1 for it and was halved. Older than this branch, but D-1 makes that path the default of the scaffold tool. Adds SC-7, E-13, E-14, TO-7. class: result column types that differ between the two ways; `varchar(max)`, `varbinary(max)`, `nvarchar(20)`, `nchar(5)`, `decimal`, `int`, `datetime2`, `xml` and `sysname` were compared and agree. re-derives: P7 (the `GetProcedureSchema` row covers the same callers), P8 (TO-7)
 - A-6 (merge of master `4a5bb2275`, 2027-01-01) — merged without conflicts, and none of the PR's files changed. The searches of P7 were repeated on the merged tree: no new consumer. The merge changes `CodeIdentifier` (#6729), `CLI.ttinclude` and the two F# scaffold projects (#6755), none of which reads these options; the new agent skill page `scaffolding.md` (#6430) doesn't name them. The branch adds no `[ActiveIssue]` gate, and the merge adds none to its test files. Also records the P3 list and the G-02, G-04 and G-10 results, which were missing. No mechanism changes, and no P7 row does.
+- A-7 (found while writing the P3 list, 2027-01-01; the user chose this branch) — `b41c32106`: the T4 page and the readme of the templates said that `UseSchemaOnly = true` uses `sp_describe_first_result_set`; `SqlServerSchemaProvider.cs:509` does the opposite. Documentation only. Adds E-16 and E-17. class: every text that explains the option, searched as `UseSchemaOnly` and `sp_describe_first_result_set` over the repo; the XML docs of `GetSchemaOptions` and `Configuration.SqlServer` and the 3.1.0 notes are right. re-derives: P4: none - text only, no unknown; P7: none - `UseSchemaOnly` and `sp_describe_first_result_set` searched, no other wrong text; P8: none - nothing to test
 
 ## P12 Critic verdict
 
