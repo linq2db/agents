@@ -81,4 +81,4 @@ GAP-02 and GAP-05 dominate. MIN010 is the third time in this ledger that an obje
 
 Review of 2026-12-31 (igor-tkachev), fixed in A-9.
 
-- **SUG001** (a folded sub-query names the updated row by its table, where the statement gives it an alias) — GAP-02 — U-3 measured the refusal and named its cause before the first edit, and P10 closed it as an issue of its own; no issue was filed, and A-7 then folded associations as well, so more upserts reached it — G-01 — preventable: yes, by weighing the cost of the fix (one condition) when P10 was written
+- **SUG001** (a folded sub-query names the updated row by its table, where the statement gives it an alias) — GAP-02 — U-3 measured the refusal and named its cause before the first edit, and P10 closed it as an issue of its own; nobody linked the two that existed, #6876 and #6877, and A-7 then folded associations as well, so more upserts reached it — G-01 — preventable: yes, by weighing the cost of the fix (one condition) when P10 was written
