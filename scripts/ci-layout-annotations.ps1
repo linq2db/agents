@@ -41,7 +41,7 @@ table of every hit to that file. Exit codes: 0 = swept, no -FailOn hit; 1 = a sw
 
 [CmdletBinding()]
 param(
-	[string]$Repo = '.',
+	[Alias('RepoRoot')][string]$Repo = '.',
 	[string]$Base = 'origin/master',
 	[string]$Ref  = 'HEAD',
 	[int]   $Max  = 50,

@@ -73,6 +73,8 @@ For the most common case — posting an `/azp run …` CI trigger — use `.clau
 
 Reads such as `gh pr view`, `gh pr checks`, `gh run view` and `gh api …/pulls/<n>` can add about eight lines that start with `hint: if you need to wait for …` and advertise `gh event listen`. They are not part of the result. Add `2>$null` in a loop or where the output is parsed, and check `$LASTEXITCODE` there, because the redirect hides real errors too. With `2>&1` the hint lands in the parsed output. (#6430, 2026-12-20)
 
+Never add `2>$null` to a write (`gh pr edit`, `gh api -X PATCH`): a failed edit then looks like a success. Read the stored text back after it. (#6185, 2027-01-01: a description edit failed unseen)
+
 ## Multi-line `git commit` messages: write to a file + `-F`
 
 The Bash tool is Git Bash (POSIX sh), **not** PowerShell — a PowerShell here-string `git commit -m @'…'@` is not a heredoc there, so the `@'` / `'@` markers leak into the message (mangled subject line `@`, trailing `@` footer), forcing an amend. Bash double-quoted `-m "…"` also command-substitutes backticks (`` `word` `` vanishes). Robust on Windows regardless of shell or content: `Write` the message to `.build/.agents/commit-msg.txt`, then `git commit -F <path>` (and `git commit --amend -F <path>` to fix a botched one). Same trap/fix the `gh … --body-file` rules above address for issue/PR bodies.

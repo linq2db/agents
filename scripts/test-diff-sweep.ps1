@@ -216,7 +216,7 @@ sweep product code for a raw U+FEFF / U+FFFD / control character a diff renders 
 #>
 
 param(
-	[Parameter(Mandatory)][string]$Repo,
+	[Parameter(Mandatory)][Alias('RepoRoot')][string]$Repo,
 	[string]$Base = 'origin/master',
 	[string]$Ref,
 	[string]$Path = 'Tests/',
