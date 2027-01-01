@@ -82,6 +82,11 @@ result, and nothing in it showed which build had run.)
             A name that isn't in -Libs is read from the log an earlier run left in the same -OutDir, so a new head can
             be compared without running the old builds again. Its column is marked `earlier log`: keep the probe unchanged between
             the two runs. (#6581: seven rounds each had a table script of their own.)
+            When the probe itself compares with the expected value and returns exactly `right` for a match, the table also lists,
+            for each later build, the cases that are right on the first one and not there. (#6735: that list was made by hand
+            four times.)
+            Only what `ProbeCase` printed is a case, unless the probe never calls it. Of a value with several lines, such as SQL,
+            the table compares the first line only: `differences` has the others. (#6744: 25 cases were counted as 34.)
 
 Output is a single JSON document: { ok, limits, libs[], runs[], differences[], table }. A run is { lib, provider, ok, timedOut, version,
 log }, and `log` has the whole output. `ok: false` means that the run did not finish or ran another build, so it is "not
@@ -132,10 +137,19 @@ function Get-ConnectionEntry([string]$Name)
 	}
 }
 
-# The lines of a log that two builds can be compared by.
+# The lines of a log that two builds can be compared by. What comes before the header is the compiler's: it can quote
+# source lines of the probe there (CS9236). (#6744)
 function Get-ComparableLines([string]$Log)
 {
-	@(Get-Content $Log | Where-Object { $_ -notlike '# linq2db *' } | ForEach-Object { $_ -replace '\(#-?\d+\)', '(#)' })
+	$lines  = [string[]]@(Get-Content $Log)
+	$header = [array]::FindIndex($lines, [Predicate[string]]{ $args[0] -like '# linq2db *' })
+	@($lines | Select-Object -Skip ($header + 1) | Where-Object { $_ -notlike "# cases`t*" } | ForEach-Object { $_ -replace '\(#-?\d+\)', '(#)' })
+}
+
+# The names ProbeCase printed. None for a probe that prints its own lines, and for a log from before the list existed.
+function Get-CaseNames([string]$Log)
+{
+	@(Get-Content $Log | Where-Object { $_ -like "# cases`t*" } | ForEach-Object { ($_ -replace '\(#-?\d+\)', '(#)').Split("`t") | Select-Object -Skip 1 })
 }
 
 # The start of a value. For a translation error, its details, because every one starts with the same sentence.
@@ -161,9 +175,11 @@ function Write-Table([string[]]$ProviderNames, [string[]]$Columns, [object[]]$Re
 			$isDone = $header -and ($run ? $run.ok : $text -notmatch '(?m)^(TIMED OUT|RUN FAILED|WRONG BUILD)')
 			"  $column = " + ($text ? "$($header)$($dll ? " ($dll)" : '')$($run ? '' : ', earlier log')$($isDone ? '' : ', NOT TESTED - the run did not finish')" : 'NOT TESTED - no log')
 			if (-not $isDone) { continue }
+			$printed = @(Get-CaseNames $log)
 			foreach ($line in Get-ComparableLines $log)
 			{
 				if ($line -notmatch '^(.+?) = (?!= )(.*)$') { continue }
+				if ($printed.Count -and $Matches[1] -cnotin $printed) { continue }
 				if (-not $cases.Contains($Matches[1])) { $cases[$Matches[1]] = @{} }
 				$cases[$Matches[1]][$column] = $Matches[2]
 			}
@@ -182,6 +198,11 @@ function Write-Table([string[]]$ProviderNames, [string[]]$Columns, [object[]]$Re
 			"  {0} {1,-32} {2}" -f ($isSame ? ' ' : '*'), $case, (@($values | ForEach-Object { '{0,-62}' -f (Get-TableCell $_) }) -join '').TrimEnd()
 		})
 		"  $($cases.Count) cases, $($cases.Count - $rows.Count) with the same value on every build, listed last; * = the builds differ"
+		foreach ($other in $names | Select-Object -Skip 1)
+		{
+			$lost = @($cases.Keys | Where-Object { $cases[$_][$names[0]] -ceq 'right' -and $cases[$_][$other] -cne 'right' })
+			if ($lost.Count) { "  right on $($names[0]), not on $($other) ($($lost.Count)): $($lost -join '; ')" }
+		}
 		if ($rows.Count) { "    {0,-32} {1}" -f 'case', (@($names | ForEach-Object { '{0,-62}' -f $_ }) -join '').TrimEnd(); $rows }
 		if ($same.Count) { '    same on every build:'; $same }
 	}
@@ -484,6 +505,8 @@ try
 
 public static class ProbeCase
 {
+	internal static readonly System.Collections.Concurrent.ConcurrentQueue<string> Names = new System.Collections.Concurrent.ConcurrentQueue<string>();
+
 	public static void Run(string name, System.Func<object> value)
 	{
 		if (name.Contains(" = ")) throw new System.ArgumentException("The case name '" + name + "' contains ' = ', which separates a name from its value. Rename the case.");
@@ -497,6 +520,7 @@ public static class ProbeCase
 			while (ex.InnerException != null) ex = ex.InnerException;
 			text = "THROWS " + ex.GetType().Name + ": " + ex.Message.Replace("\r", "").Replace("\n", " ");
 		}
+		Names.Enqueue(name);
 		System.Console.WriteLine(name + " = " + text);
 	}
 
@@ -524,6 +548,7 @@ public static class ProbeHost
 		using (var db = new LinqToDB.Data.DataConnection(options))
 			System.Console.WriteLine("# linq2db " + version + ", " + db.DataProvider.GetType().Name + ", linq2db.dll " + hash + " " + time + " UTC");
 		Probe.Run(name, options, id);
+		if (!ProbeCase.Names.IsEmpty) System.Console.WriteLine("# cases\t" + string.Join("\t", ProbeCase.Names));
 	}
 }
 "@
