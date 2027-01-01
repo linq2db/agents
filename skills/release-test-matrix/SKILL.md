@@ -42,16 +42,16 @@ After picking a track:
 
 ## Track 4.0 — T4 binary prerequisite
 
-T4 templates under `Tests/Tests.T4/` and `Tests/Tests.T4.Nugets/` consume binaries produced by a Debug build targeting net462. Without this, T4 templates fail with missing-assembly errors.
+T4 templates under `Tests/Tests.T4/` and `Tests/Tests.T4.Nugets/` consume binaries produced by a Debug build targeting net47. Without this, T4 templates fail with missing-assembly errors.
 
-**This output is a prerequisite for tracks 4.5, 4.6 and 4.7 — keep it until all three are done.** It is easy to assume 4.5 is nuget-only and reclaim the disk after 4.7; it isn't (see track 4.5 step 2a and [`linqpad-test-checklist.md`](../../docs/release/linqpad-test-checklist.md) → *T4 build prerequisite*). If disk pressure forces a cleanup mid-matrix, clear `.build/obj` and the Release artifacts instead, not `.build/bin/Tests/Debug/net462/`.
+**This output is a prerequisite for tracks 4.5, 4.6 and 4.7 — keep it until all three are done.** It is easy to assume 4.5 is nuget-only and reclaim the disk after 4.7; it isn't (see track 4.5 step 2a and [`linqpad-test-checklist.md`](../../docs/release/linqpad-test-checklist.md) → *T4 build prerequisite*). If disk pressure forces a cleanup mid-matrix, clear `.build/obj` and the Release artifacts instead, not `.build/bin/Tests/Debug/net47/`.
 
 **Steps:**
 
 1. From the repo root, run the documented T4 build command. **First run:** ask the user for the exact command — record in [`linqpad-test-checklist.md`](../../docs/release/linqpad-test-checklist.md) under **T4 build prerequisite** and prompt session-reload.
-   - Likely shape: `dotnet build linq2db.slnx -c Debug` (slnx-level build emits net462 outputs alongside other TFMs).
-   - Single-TFM net462 via `-f net462` is rejected on slnx files; per-project would be needed.
-2. Confirm the expected output exists under `.build/` (look for `bin/Debug/net462/`-flavored outputs of the involved projects).
+   - Likely shape: `dotnet build linq2db.slnx -c Debug` (slnx-level build emits net47 outputs alongside other TFMs).
+   - Single-TFM net47 via `-f net47` is rejected on slnx files; per-project would be needed.
+2. Confirm the expected output exists under `.build/` (look for `bin/Debug/net47/`-flavored outputs of the involved projects).
 3. Ask user to confirm. On non-trivial output (e.g. unexpected build error), surface the first 30 lines and ask whether to abort.
 
 Tick `4.0` once user confirms the build succeeded.
@@ -187,7 +187,7 @@ Tests.T4.Nugets validates T4 templates that consume linq2db.t4models from a publ
    - **Build `NuGet/NuGet.csproj` first** (it's `IsPackable=false`). It populates the provider assets — notably `clidriver` for `linq2db.DB2` / `linq2db.Informix` / `linq2db.t4models` — that those packages then inject at pack time. Pack without it and they ship missing the whole native folder while still reporting success. Verify after packing: each of the three should contain ~223 `clidriver` entries.
    - Use `-p:PackageVersion=<ver>-local.<N>`, never `-p:Version=` (CS7034/CS7035).
 
-2a. **Do not clear `.build/bin` before this track.** `Tests.T4.Nugets`'s templates load `linq2db.Tests.Base.dll` from `.build/bin/Tests/Debug/net462/` for the config-driven connection-string resolver, so track 4.0's Debug output must still be present. If it was cleared, rebuild with `dotnet build Tests\Linq\Tests.csproj -c Debug -f net462` — the `Tests` folder is `Tests/Linq/Tests.csproj`'s output, *not* `Tests/Base`'s.
+2a. **Do not clear `.build/bin` before this track.** `Tests.T4.Nugets`'s templates load `linq2db.Tests.Base.dll` from `.build/bin/Tests/Debug/net47/` for the config-driven connection-string resolver, so track 4.0's Debug output must still be present. If it was cleared, rebuild with `dotnet build Tests\Linq\Tests.csproj -c Debug -f net47` — the `Tests` folder is `Tests/Linq/Tests.csproj`'s output, *not* `Tests/Base`'s.
 3. Ask user to open the test solution in Visual Studio and run all T4 templates from the `Tests.T4.Nugets` project **except `t4model`**.
 4. **Check the generated-file diff now, before `t4model` runs.**
 5. Ask user to reload the solution (to drop the T4 cache) and run the `t4model` template.

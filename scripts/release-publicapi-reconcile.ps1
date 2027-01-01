@@ -430,7 +430,7 @@ function Do-FixDrift {
             # Flat placement is only right when the symbol is flagged on every TFM the shared pair
             # serves: every overlay directory (sibling projects sharing one pair, the EF family) AND
             # every TFM of this project — a hybrid project (Identity) has TFMs with no overlay, and
-            # an overlay-only comparison would declare a net10+-only symbol for net462 too.
+            # an overlay-only comparison would declare a net10+-only symbol for net47 too.
             $coversDirs  = $presentDirs.Count -eq 0 -or @($presentDirs | Where-Object { $flagged -notcontains $_ }).Count -eq 0
             $coversProj  = $projTfms.Count    -eq 0 -or @($projTfms    | Where-Object { $flagged -notcontains $_ }).Count -eq 0
 

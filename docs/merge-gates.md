@@ -31,6 +31,9 @@ Exit 1 without a JSON object is not a verdict: the check itself broke. Run it ag
 5. **An approval covers the shipped code it saw.** It counts while the PR's own shipped-code patch (measured from its
    merge base with master, blank and comment-only lines ignored) is the same as on the approved commit. A sync from
    master, a test or a docs change keeps it, also after GitHub dismissed it on the push; a shipped-code change voids it.
+   A sync also voids it when master already has some of the PR's own lines, for example after a sibling PR merged: the
+   PR's patch shrinks. Run `merge-gate.ps1 -Pr <n> -NoCi` after such a sync, before saying that the approval holds.
+   (#6723, 2026-12-31: #6722 had added three class declarations that this PR also had.)
 6. **Baselines merge with the PR.** An open `linq2db.baselines` PR on `baselines/pr_<n>` must be mergeable before the
    merge (a conflicting one is rebased with `rebase-baselines-branch.ps1 -Pr <n>`, `-DryRun` first), and is merged
    right after it.

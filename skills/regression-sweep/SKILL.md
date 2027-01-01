@@ -88,7 +88,7 @@ Run `/work-plan` on the manifest. The plan carries, at least:
 - Merge order with the open fix PRs: whichever merges second sees the gate flip, and that is the signal.
 - Test obligations beyond the batch runs:
   - every fixed candidate passes when run alone;
-  - the gated tests build in Release and on net462, and their gates hold in a filtered net462 run, because the
+  - the gated tests build in Release and on net47, and their gates hold in a filtered net47 run, because the
     attribute has no TFM targeting;
   - an EF Core gate is measured per EF project, or guarded per project.
 
@@ -143,7 +143,7 @@ A test that passes on every affected provider is a *fixed candidate*, not a fix.
 - A playground fixture never goes in (`AGENTS.md`).
 - The commit, the push, the draft PR and every `/azp run` wait for the user's go-ahead (`AGENTS.md` → *Git, GitHub &
   publishing*).
-- Before the PR leaves draft: the Release and net462 obligations of phase 2.
+- Before the PR leaves draft: the Release and net47 obligations of phase 2.
 
 ### 8. PR and CI rounds
 

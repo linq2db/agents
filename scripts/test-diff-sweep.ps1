@@ -136,6 +136,12 @@ letting through:
      column with another `DataType` / `DbType` is skipped. Not seen: a value converter to `long` (#6189), a `long` added to
      an existing class. (#5943, #6189, #6268: each found by the Access legs.) Measured: #6268 at `a8da644d2` 1 hit, the
      column; at `ba93ae97a`, fixed, 0; #5943 at `45e56fa0d` 2; `origin/master~300...origin/master` 0.
+ 28. `issueCitedValues`: an added `[Values(X.A, X.B)]` on a parameter of enum `X`, in a test whose `//` comment cites an
+     issue - an arm left out because it fails is gated instead ([ThrowsWhen], or its own method under [ActiveIssue]) -
+     testing.md -> *When the arm throws on every provider*. A comment that opens with the issue's URL names the issue the
+     test covers and is skipped. A list kept for another reason is a false positive, so read each hit. (#6766 SUG002;
+     fix-6541 MIN001 is the same miss through an array, which is not seen.) Measured: `origin/pr/6766` 1 hit, SUG002;
+     `origin/master~300...origin/master` 1, and 8 without the URL rule.
 
 Raw strings
 -----------
@@ -193,9 +199,11 @@ a `Sql.Ext` / `Sql.Window` / options builder. Chain-split leaves it on the call'
 Output: one JSON document — { base, path, uncommittedNotSwept: [file] (not a category), chains: [{file, line, text}], nestedChains: [...],
 narrowedSets: [{file, line, attribute, lineAbove, hasReason}], narrowedWithoutReason: [the narrowedSets entries whose
 lineAbove is not a comment; a single-provider translator test is exempt, so read them], issueCitedExclusions: [the narrowedSets
-entries whose reason cites an issue number: an excluded provider that returns a wrong result is gated with
+entries whose reason cites an issue number, and the [DataSources(...)] exclusions whose // reason describes a wrong result without
+one (lose, wrong, drop, ignore, incorrect; #6736 MIN001): an excluded provider that returns a wrong result is gated with
 [ActiveIssue(<n>, Configurations = ...)] instead (testing.md; #6615 SUG002, #6326 SUG001). A provider limitation tracked by an
-issue is a valid exclusion, so read each], shouldlySubjectGates: [{file, line, errorMessage}],
+issue is a valid exclusion, so read each], issueCitedValues: [{file, line, text, comment}; check 28],
+shouldlySubjectGates: [{file, line, errorMessage}],
 typeOnlyShouldlyGates: [{file, line, text}], continuationIndents: [{file, line, text, expectedTabs, actualTabs}],
 unanchoredAssertionGates: [{file, line, errorMessage}], limitationGates: [{file, line, details}; a gate whose
 Details names a missing feature or another defect, which its issue's fix may not remove: read each],
@@ -279,6 +287,7 @@ $typeOnly    = @()
 $indents     = @()
 $unanchored  = @()
 $limitations = @()
+$citedValues = @()
 $continued   = @()
 $cacheCalls  = @()
 $areEquals   = @()
@@ -863,6 +872,21 @@ foreach ($l in $diff) {
 			}
 		}
 
+		# check 28: every argument is a member of the parameter's own enum, so a plain `[Values]` would run them all
+		if ($text -match '\[Values\s*\((?<args>[^\])]+)\)\]\s*(?:[\w.]+\.)?(?<type>\w+)\??\s+\w+') {
+			$valuesText = $Matches[0]
+			$member     = '^(?:\w+\.)*' + $Matches['type'] + '\.\w+$'
+
+			if (@($Matches['args'] -split ',' | Where-Object { $_.Trim() -notmatch $member }).Count -eq 0) {
+				$block = (Get-CommentAboveSignature | Where-Object { $_ -notmatch '^///' }) -join ' '
+
+				# a comment that opens with the issue's URL names the issue the test covers, not a reason for a missing value
+				if ($block -match '(?<![\w/])(?:linq2db)?#\d{3,}\b|/issues/\d+' -and $block -notmatch '^//\s*https?://') {
+					$citedValues += [pscustomobject]@{ file = $file; line = $line; text = $valuesText; comment = $block }
+				}
+			}
+		}
+
 		# a member-access chain starting lower-case (`records[2].FirstName`, `t.Single().Value`) is an expression,
 		# not an expected value - values such as `CONVERT(varchar(4), 123)` do not fit the shape
 		if ($text -match '\[(ActiveIssue|ThrowsForProvider)\b' -and $text -match 'Shouldly' -and $text -match 'ErrorMessage\s*=\s*"(?<msg>(?:[^"\\]|\\.)*)"') {
@@ -1034,6 +1058,9 @@ if (-not $Ref -and -not $IncludeWorkingTree) {
 	$notSwept = @(@(git -C $Repo diff --name-only HEAD -- $Path) + @(git -C $Repo ls-files --others --exclude-standard -- $Path) | Where-Object { $_ -match '\.(cs|vb|fs)$' } | Sort-Object -Unique)
 }
 
+# a reason that describes a wrong result: 5 of the 936 exclusions on master at 3244eb039, 3 of them real
+$wrongResultRx = '(?i)\b(?:los(?:es?|t|ing)|wrong(?:ly)?|drop(?:s|ped)?|ignor(?:es?|ed|ing)|incorrect(?:ly)?)\b'
+
 # work-plan.ps1 reads the category list by regex from the ordered hashtable below and the ConvertTo-Json that
 # closes it: keep that shape, and don't quote the shape in a comment above it.
 $json = [ordered]@{
@@ -1044,7 +1071,9 @@ $json = [ordered]@{
 	nestedChains         = @($nested)
 	narrowedSets         = @($sets)
 	narrowedWithoutReason = @($sets | Where-Object { -not $_.hasReason })
-	issueCitedExclusions = @($sets | Where-Object { $_.lineAbove -match '(?<![\w/])(?:linq2db)?#\d{3,}\b|/issues/\d+' })
+	issueCitedExclusions = @($sets | Where-Object { $_.lineAbove -match '(?<![\w/])(?:linq2db)?#\d{3,}\b|/issues/\d+' -or
+		($_.attribute -match '^\[DataSources' -and $_.lineAbove -match '^\s*//(?!/)' -and $_.lineAbove -match $wrongResultRx) })
+	issueCitedValues = @($citedValues)
 	shouldlySubjectGates = @($gates)
 	typeOnlyShouldlyGates = @($typeOnly)
 	continuationIndents  = @($indents)

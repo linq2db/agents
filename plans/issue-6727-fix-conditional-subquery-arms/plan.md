@@ -98,9 +98,9 @@ Two populations reach that block:
 
 ## P9 Verification gates
 
-- G-01: pass — the full provider run on the head `2755923b9`, which contains A-3, is green on every leg (GitHub 52738534756, Azure 28141), Firebird 2.5 to 5 included. `test-diff-sweep.ps1` at `2755923b9`: chains 0, narrowedSets 21 (narrowedWithoutReason 0), throwsGates 1 (YDB on TO-4, measured), every other category 0. The run on `cc7ff3dcd` was green everywhere (GitHub 52397764991, Azure 28058). A-3, Testing, net11.0: the fix passes all conditional tests on SQLite.MS, SQLite.Classic and DuckDB with their remote contexts; per-test red→green and mutations in the A-3 rows. `test-diff-sweep.ps1` at `bcc79b358`: the counts of A-3. At `cc7ff3dcd`: chains 0, narrowedSets 12 (narrowedWithoutReason 0), throwsGates 1 (YDB on TO-4, measured), every other category 0. The run on `443be3d98` was red on five cases of three new tests (A-2) and green elsewhere. Working tree of A-2 on `cbd858cef`, Testing, net11.0: YDB 6 passed, the four SQLite configurations 81 passed, 0 failed; the Informix gate ran in CI only. Final tree of A-1, Testing, net11.0, SQLite.MS, DuckDB, SqlCe, Access.LibRed.Accdb, Access.Ace.OleDb with their remote contexts: 91 passed, 0 failed, 0 skipped. TO-1 `InsertConditionalRepeatingSubquery`, TO-2 `InsertConditionalRepeatingSubquery_StaticTable`, TO-3 `InsertConditionalRepeatingSubquery_ExpressionMethod`, TO-4 `UpdateConditionalRepeatingSubquery`, TO-7 `ConditionalOverContextMemberRunsOneCommand` fail on master by command count (5 or 2 instead of 1); TO-5 `ComplexStringProjectionTest` and TO-6 `HandBuiltArrayAccessInUnvisitedConditionalBranch` pass on both. Before A-1, TO-1 … TO-3 and TO-7 also passed on Firebird.5 and YDB, and TO-4 failed on Firebird.5 until #6642. TO-8 `ConditionalSequenceOverContextMember`, TO-9 `ConditionalSequenceOverContextMember_ReusedQuery`, TO-10 `ConditionalSequenceOverContextMember_QueryFilter`, TO-11 `ConditionalOverContextMember_CompiledQuery`, TO-12 `ConditionalSequenceOverContextMember_OtherReads`, TO-13 `ConditionalOverCapturedValue_ReusedQuery`, TO-14 `ConditionalOverContextMember_QueryFilter`, TO-15 `ConditionalSequenceOverExpressionMethod`, TO-16 `ConditionalSequenceOverContextMember_QueryFilterCapturedQueries`; the mutations of TO-9, TO-10 and TO-15 change the result as predicted. `test-diff-sweep.ps1` at `443be3d98`: chains 0, narrowedSets 12 (narrowedWithoutReason 0), throwsGates 1 (YDB on TO-4, measured), every other category 0, listed in the `conventions:` line of A-1
+- G-01: blocked — CI: `test-all` on `7d8c0645e` (A-4 `76432defc` merged with master). A-4, Debug, net10.0: SQLite.MS, SQLite.Classic and DuckDB, 173 passed, 0 failed. Before A-4: the full provider run on the head `2755923b9`, which contains A-3, is green on every leg (GitHub 52738534756, Azure 28141), Firebird 2.5 to 5 included. `test-diff-sweep.ps1` at `2755923b9`: chains 0, narrowedSets 21 (narrowedWithoutReason 0), throwsGates 1 (YDB on TO-4, measured), every other category 0. The run on `cc7ff3dcd` was green everywhere (GitHub 52397764991, Azure 28058). A-3, Testing, net11.0: the fix passes all conditional tests on SQLite.MS, SQLite.Classic and DuckDB with their remote contexts; per-test red→green and mutations in the A-3 rows. `test-diff-sweep.ps1` at `bcc79b358`: the counts of A-3. At `cc7ff3dcd`: chains 0, narrowedSets 12 (narrowedWithoutReason 0), throwsGates 1 (YDB on TO-4, measured), every other category 0. The run on `443be3d98` was red on five cases of three new tests (A-2) and green elsewhere. Working tree of A-2 on `cbd858cef`, Testing, net11.0: YDB 6 passed, the four SQLite configurations 81 passed, 0 failed; the Informix gate ran in CI only. Final tree of A-1, Testing, net11.0, SQLite.MS, DuckDB, SqlCe, Access.LibRed.Accdb, Access.Ace.OleDb with their remote contexts: 91 passed, 0 failed, 0 skipped. TO-1 `InsertConditionalRepeatingSubquery`, TO-2 `InsertConditionalRepeatingSubquery_StaticTable`, TO-3 `InsertConditionalRepeatingSubquery_ExpressionMethod`, TO-4 `UpdateConditionalRepeatingSubquery`, TO-7 `ConditionalOverContextMemberRunsOneCommand` fail on master by command count (5 or 2 instead of 1); TO-5 `ComplexStringProjectionTest` and TO-6 `HandBuiltArrayAccessInUnvisitedConditionalBranch` pass on both. Before A-1, TO-1 … TO-3 and TO-7 also passed on Firebird.5 and YDB, and TO-4 failed on Firebird.5 until #6642. TO-8 `ConditionalSequenceOverContextMember`, TO-9 `ConditionalSequenceOverContextMember_ReusedQuery`, TO-10 `ConditionalSequenceOverContextMember_QueryFilter`, TO-11 `ConditionalOverContextMember_CompiledQuery`, TO-12 `ConditionalSequenceOverContextMember_OtherReads`, TO-13 `ConditionalOverCapturedValue_ReusedQuery`, TO-14 `ConditionalOverContextMember_QueryFilter`, TO-15 `ConditionalSequenceOverExpressionMethod`, TO-16 `ConditionalSequenceOverContextMember_QueryFilterCapturedQueries`; the mutations of TO-9, TO-10 and TO-15 change the result as predicted. `test-diff-sweep.ps1` at `443be3d98`: chains 0, narrowedSets 12 (narrowedWithoutReason 0), throwsGates 1 (YDB on TO-4, measured), every other category 0, listed in the `conventions:` line of A-1
 - G-02: pass — on `2755923b9` (tip `ee169c2de45`): 515 added, 4 modified. Against the last read tip, 96 files are new and 2 changed, in 18 distinct SQL shapes, all read, nothing wrong. TO-7 changed only on SqlCe (`LEFT JOIN … ON 1=1` to a cross join) and YDB (`=` to `IN`), over a `COUNT(*)` that always returns one row. The `CASE` that P7 expected it to lose was in none of its 71 files, before or after A-3. On `cc7ff3dcd` (tip `0cceea04777`): 419 added, 4 modified, all read, nothing wrong
-- G-05: pass — merged tree `2755923b9`: `Source/LinqToDB/LinqToDB.csproj -c Release` for every TFM and `Tests/Linq/Tests.csproj -c Release -f net10.0`, exit 0. Working tree of A-2 on `cbd858cef`: `Tests/Linq/Tests.csproj -c Release -f net10.0`, exit 0. Final tree of A-1: `dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f netstandard2.0` and `Tests/Linq/Tests.csproj -c Release -f net10.0`, 0 warnings, 0 errors
+- G-05: pass — A-4: `Source/LinqToDB/LinqToDB.csproj -c Release -f net10.0`, 0 errors; two comments were reworded after it, CI builds the rest. Merged tree `2755923b9`: `Source/LinqToDB/LinqToDB.csproj -c Release` for every TFM and `Tests/Linq/Tests.csproj -c Release -f net10.0`, exit 0. Working tree of A-2 on `cbd858cef`: `Tests/Linq/Tests.csproj -c Release -f net10.0`, exit 0. Final tree of A-1: `dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f netstandard2.0` and `Tests/Linq/Tests.csproj -c Release -f net10.0`, 0 warnings, 0 errors
 - G-09: pass — `code-reviewer` read the first diff (2026-12-23, `725ef4d5d`: 3 MAJ of one cause, #6421, plus YDB on TO-4, 5 MIN, 4 NIT) and the diff of A-1 (2026-12-27: `IEnumerable<T>` arms and filters over captured queries were refused, fixed); critic round 5 read the change after that. Review round 2 (2026-12-30) read `cc7ff3dcd` (1 MAJ, 2 MIN, fixed by A-3); critic rounds 7 and 8 read A-3. `style-sweep.ps1` 0
 - PR: [#6743](https://github.com/linq2db/linq2db/pull/6743), draft, merges after [#6863](https://github.com/linq2db/linq2db/pull/6863)
 
@@ -240,9 +240,45 @@ Merge commit `2755923b9` (master b1f8ff5b4, #6725): no conflict, no file shared 
 - The check `IsCompilable(clientTest)` in `GetClientTest` is not covered by a test: the mutation that drops it survives. It guards a test that is evaluable once visited but not as written; no such shape was found.
 - The four modified baselines on `cc7ff3dcd` are `HandBuiltArrayAccessInUnvisitedConditionalBranch` on the SQLite configurations: the hand-built tree now gives the SQL of the compiler-built one (TO-6).
 
+### A-4 (2026-12-31) — the test is checked before the branches are searched
+
+class: cost of a chain of conditionals per execution on a query-cache hit, by what the tests read (the row, the data context) and by whether the tree is exposed on a hit (MIN001: searched `HasQuery(` and `CanBeEvaluatedOnClient(` in `ExposeExpressionVisitor.cs`; `VisitConditional` is the only place that walks a subtree per level). No decision, SQL or row changes.
+
+  re-derives: P7 (none), P8 (none, see below), P9 (G-01, G-05), P12 round 7
+
+  P7: none - searched `CanBeEvaluatedOnClient|allowDataContext` across `Source/LinqToDB/Internal`: the overload with `allowDataContext: true` has this one caller
+
+  mutations: run again on A-4, SQLite.MS, 38 tests each: the client check of the test dropped, red (TO-15); `HasQuery` always true, red (TO-23); a scalar always a client value, red (TO-24); a scalar never a client value, red (TO-26); no client value after the expansion, red (TO-25); `IsCompilable(clientTest)` dropped, survived as before (P10). The mutations of TO-9 (`Query{T}.cs`) and TO-10 (`TableBuilder.cs`) are not reached: A-4 changes neither file nor who passes `isCacheKey`
+
+Merge commit `7d8c0645e` (master 926409b7f): no conflict. It raises .NET Framework to 4.7 (#6755); the one shared file, `UpdateTests.cs`, changed there only in the text of another test's gate.
+
+**Why.** igor-tkachev's review of `2755923b9` (MIN001): `HasQuery` walked both branches at every level, before the test was looked at, so a chain cost time quadratic in its depth.
+
+- E-1, E-7 `ExposeExpressionVisitor.cs` — `VisitConditional` checks once that the visited test can be decided on the client, and searches the branches only then; `GetClientTest` no longer repeats the check. This reverses the order that critic round 7 asked for: the check stops at the first row it meets, the search walks everything. The expansion of the test still runs after the search.
+
+Measured, minimum of 400 runs in ms, Release, SQLite.MS, a chain in `Select` with a captured query in `Where`:
+
+| tests read | depth | merge base b1f8ff5b4 | 2755923b9 | A-4 |
+|---|---|---|---|---|
+| the row | 60 | 0.82 | 1.82 | 0.77 |
+| the row | 120 | 1.35 | 4.64 | 1.36 |
+| the context | 20 | 1.08 | 1.33 | 1.13 |
+| the context | 120 | 1.53 | 3.37 | 4.03 |
+
+**Left as it is:** a chain in which every test reads the data context still searches the rest of the chain at each level. Master doesn't. It costs nothing measurable at depth 20, and such a chain has one flag per level.
+
+No test of its own: only time changes, and a timing test doesn't belong in CI.
+
 ## P12 Critic verdict (M/L)
 
-**Current verdict: weak, objections acted on** (round 8)
+**Current verdict: weak, objections acted on** (round 9)
+
+**Round 9 (2026-12-31, delta A-4 on `2755923b9`, committed as `76432defc`, `fable`) — weak**
+
+- A chain of tests that read the context stays quadratic, so "fixed" was too wide a claim. Measured. Changed: the source comment, A-4.
+- Round 7's order was reversed without an amendment. Changed: A-4.
+- Not decided: whether a reducible extension node in a test can now throw in the check. No such shape is known.
+- Sound: the reorder swaps checks without side effects over an unchanged test, so no decision, node or SQL changes.
 
 **Round 1 (2026-12-22, whole plan, `fable`) — refuted**
 
