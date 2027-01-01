@@ -45,6 +45,8 @@ Invoked directly, or by `/fix-issue` after the branch exists and existing test c
 
 **Embargoed work never puts its plan in the corpus.** The corpus is a public repository, so a plan for an undisclosed security fix would publish it. Keep that plan in a gitignored folder (`.build/.agents/<key>/plan.md` in the worktree), pass `-PlansRoot <that folder's parent>` to every `work-plan.ps1` call, skip step 9's commit, and keep the critic's output out of the corpus too.
 
+**A master defect that a public plan would record, and the branch does not fix, is checked against the open advisories first.** That covers a `P10` line, a probe result, a critic objection with its outcome, and a `gaps.md` entry. List the advisories (`gh api repos/linq2db/linq2db/security-advisories --paginate --jq '.[] | {ghsa_id, state, summary}'`) and compare by effect, not only by title. When one is close, the plan gets a neutral line ("other values read on the client keep master's answer, outside P1, measured") and the shapes, values and provider results go to the user and to auto-memory. Search the finished diff for "on master" and "master too" before the commit. (#6277 A-16: four `P10` lines spelled out unfixed shapes next to two unpublished advisories, noticed only before the push.)
+
 **In a worktree, the plan lands in that worktree's own `.claude/` checkout**, which the `post-checkout` hook bootstraps on `master`. Before committing a plan from a worktree, confirm with `git -C <worktree>/.claude status -sb` (a primary clone predating #5821 leaves it detached — `switch master` first, otherwise the commit is stranded). See [`worktree.md`](../../docs/worktree.md).
 
 ### 2. Classify the tier
