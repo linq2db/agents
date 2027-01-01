@@ -14,8 +14,9 @@ Invoke directly via the PowerShell tool, with run_in_background:
 
     .claude/scripts/advisory-search.ps1 -Pattern '<function>|<file name>|<kind of fault>'
 
-Search for the function, its file and the kind of fault, not for your title. A match is a lead: read that advisory's comments
-before deciding whether the root cause is the same.
+Search for the function, its file and the kind of fault, not for your title. Leave out common API and SQL names (string.Join,
+Coalesce): the sample programs of the advisories use them, and about 70 of 222 advisories matched that way (#6450). A match is a
+lead: read that advisory's comments before deciding whether the root cause is the same.
 
 The output is undisclosed. Don't copy it into the corpus, a public issue or a pull request. The script writes nothing to disk.
 

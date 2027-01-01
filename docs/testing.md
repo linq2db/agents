@@ -29,7 +29,7 @@ dotnet test --project Tests/Linq/Tests.csproj --filter "FullyQualifiedName~Class
 dotnet test --solution linq2db.playground.slnf --settings .runsettings --test-progress
 ```
 
-**`No test projects were found`, exit 1, can mean the configuration was never built.** `dotnet test --project <csproj> -c <configuration> -f <tfm>` printed only that line for a multi-targeted test project with no output for that pair. Run `dotnet build` with the same `-c` and `-f` first, then `dotnet test … --no-build`. (#6587: `Tests/Linq/Tests.csproj`, `-c Debug -f net10.0`, on a tree that only had a `Testing` build.) On net462 it also came with a finished build, twice, the second time with `--no-build`; the cause is not known. Run the built exe instead: *Reproduce on net47 directly* below. (#6185, 2026-12-29)
+**`No test projects were found`, exit 1, can mean the configuration was never built.** `dotnet test --project <csproj> -c <configuration> -f <tfm>` printed only that line for a multi-targeted test project with no output for that pair. Run `dotnet build` with the same `-c` and `-f` first, then `dotnet test … --no-build`. (#6587: `Tests/Linq/Tests.csproj`, `-c Debug -f net10.0`, on a tree that only had a `Testing` build.) On net462 it also came with a finished build, twice, the second time with `--no-build`; the cause is not known. Run the built exe instead: *Reproduce on net47 directly* below. (#6185, 2026-12-29) `worktree-test.ps1` does that by itself and names the exe in `ranTestExe`. (#5772, 2027-01-01)
 
 **`--filter` takes `FullyQualifiedName~<substring>` — the MTP *graph-query* form silently matches nothing.** A pattern like `/*/*/RemoteContextTests/*` (asm/namespace/class/method, valid in some MTP surfaces) returns **`Zero tests ran` (exit 5)** through `dotnet test` rather than being rejected as a bad pattern, so it is indistinguishable from a filter that legitimately matched nothing — and from the unbuilt-binary case above, which reports identically. Substring matching against the fully-qualified name is what works, and it matches a whole fixture (`FullyQualifiedName~RemoteContextTests`) as readily as one method. **A sibling *option* name fails the same way:** `--filter-method '*Foo*'` is accepted by `dotnet test` and returns `Zero tests ran` (exit 5) rather than an unknown-option error, so a plausible-looking flag you half-remember costs a full run to disprove. On a small DB-free project, running the whole suite unfiltered is cheaper than one wrong guess. Note the multi-filter `|` form under *Targeted repro in a worktree* below is documented for the **test executable**; it is untested through `dotnet test`.
 
@@ -241,7 +241,7 @@ The `linq2db.Analyzers` package tests are a **standalone** project — DB-free, 
 dotnet test Tests/Tests.Analyzers/Tests.Analyzers.csproj -c Release
 ```
 
-Use **Release** — the Meziantou / Roslyn analyzer rules that gate the code-fix project (e.g. MA0154 "use `<see langword>`") run Release-only, so a Debug/Testing run compiles green while CI's Release leg fails. The target framework's runtime must be installed locally: a newer SDK still *builds* the target, but the test *host* needs the runtime.
+Use **Release** — the Meziantou / Roslyn analyzer rules that gate the code-fix project (e.g. MA0154 "use `<see langword>`") run Release-only, so a Debug run compiles green while CI's Release leg fails. `-c Testing` does not build this project at all: it stops with `NU1201` ("Project linq2db is not compatible with net10.0"), because `Testing` builds linq2db for the latest framework only and this project targets the lowest. For a quick local run use `-c Debug`. (#6810, 2027-01-01) The target framework's runtime must be installed locally: a newer SDK still *builds* the target, but the test *host* needs the runtime.
 
 **Release also enforces the IDE style rules on test code, including a scratch probe.** `EnforceCodeStyleInBuild` is on in Release, so a throwaway review probe written in an un-repo style fails the build (IDE0042 "can be deconstructed" on a tuple-returning local), and with it the whole run. Write probes in the repo's style, and after the first build iterate on the built executable (below), not `dotnet test`: a filtered three-test `dotnet test` run took about 9 minutes, most of it an NUnit "Unload timeout". (#6430 verify round.)
 
@@ -1267,6 +1267,10 @@ the test compared a bare column.)
 The blanket safety net is a full `Tests.Linq` run with the option forced on globally — the only thing covering the
 registrations no batch names. Treat its failures as correctness findings; SQL-baseline diffs from such a run are
 expected noise and must not be committed.
+
+### A test of an eager-loaded collection runs every loading strategy
+
+A change to how a projected collection is built or read reaches `Default`, `KeyedQuery` and `CteUnion` alike. A new test that asserts the rows of such a collection takes `[Values] EagerLoadingStrategy strategy`, or says why one strategy is enough, backed by a run of the others. An arm that fails gets its own method, gated on its issue (*A narrowed provider set is a claim*). (#6738 MIN004: a test of a missing outer row ran only `Default`, and one of its members threw under `CteUnion`.)
 
 ### A keyed eager-load test needs a key the keyed strategy accepts
 

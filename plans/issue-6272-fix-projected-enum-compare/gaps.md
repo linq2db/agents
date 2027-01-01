@@ -257,3 +257,15 @@ The common cause of PROC803 and PROC804: a rule was written for the shape at han
 - **CI901** (`RegisteredEnumEqualsInSelect`, `DistinctNullObject`, red on the four native Access legs) — GAP-05 — TO-106 names `[DataSources]`, but its measured set has no native Access configuration, although Access.Ace runs locally and earlier amendments used it. The shape's constants give `SELECT DISTINCT 0, False`, which Jet and ACE cannot run (#6955). The product code was right — — — preventable: yes
 
 One finding, no aggregate. A round that adds `[DataSources]` tests with constants in the select list should run them once on Access.Ace.Odbc or Access.Ace.OleDb before the push.
+
+## Round 10 — reviewed HEAD 55af6c823
+
+- **MAJ007** (a number read deeper in a compared operand, `(long)((E)x & e) == 2L`, ran on the stored value, `ExpressionBuildVisitor.cs` `VisitUnary`) — GAP-05 — E-40, the rule that prevents it, was withdrawn under A-14 because its mutation changed no test and none of 20 probed shapes. All of them had an `int` outer conversion, which `RestoreCompare` strips before the flag is set, so none could have shown a difference — — — preventable: yes
+- **MAJ008** (a selected ordering over a column with integer `MapValue`s compared the mapped number) — GAP-05 — TO-110 pins the selected ordering on a text column only, and P10 stated "the client answers a selected one" for every storage — — — preventable: yes
+- **SUG200** (no test for a sort or group key over stored numbers, which the description states) — GAP-05 — E-38's exemption had its control in filters and projections, not in key position — — — preventable: yes
+- **NIT200** (two `SelectMany` calls in method syntax) — GAP-10 — no sweep category lists it — — — preventable: no
+- **NIT007** (parameter alignment) — GAP-10 — the columns exist only once the longer type is written — — — preventable: no
+- **PROC1001** (the first version of E-43 asked another conversion than the reader, the second refused nullable casts) — GAP-03 — The check was written from the observed symptom, not from `ToReadExpression`. Critic round 45 found the first by reading, the probe over nullable casts the second — — — preventable: yes
+- **PROC1002** (TO-112, TO-116 and TO-117 had no red run) — GAP-08 — The validator asked for it under A-14; the run was left for later — — — preventable: yes
+
+The common cause of MAJ007 and MAJ008: the probe set varied the shape of the expression, not the storage of the column and the type of the number. A rule about stored values needs one probe column per storage (text, E's numbers, other numbers by `MapValue`, other numbers by a converter) and one outer conversion besides `int`.

@@ -763,6 +763,34 @@ if (-not $NoBuild -and $exitCode -ne 0 -and (Select-String -LiteralPath $LogPath
     }
 }
 
+# On .NET Framework `dotnet test` can answer "No test projects were found" after a finished build, with --no-build too
+# (#6185, #5772). Run the built test program itself. Build first: the same message also comes with no build at all, and
+# an old program would test old code.
+$ranTestExe = $null
+if ($Tfm -match '^net4\d' -and $exitCode -ne 0 -and (Select-String -LiteralPath $LogPath -Pattern '^No test projects were found' -Quiet)) {
+    Push-Location -LiteralPath $repoFull
+    try {
+        $exeBuildExit = 0
+        if (-not $NoBuild) {
+            if (-not $buildLogPath) { $buildLogPath = $LogPath -replace '\.log$', '-build.log' }
+            & dotnet build $projectFull -c $Configuration -f $Tfm -nologo *> $buildLogPath
+            $exeBuildExit = $LASTEXITCODE
+        }
+        $testExe = & dotnet msbuild $projectFull '-getProperty:TargetPath' "-p:Configuration=$Configuration" "-p:TargetFramework=$Tfm" 2>$null | Select-Object -Last 1
+        if ($exeBuildExit -eq 0 -and $testExe -and (Test-Path -LiteralPath $testExe.Trim())) {
+            $ranTestExe = $testExe.Trim()
+            # the arguments of `dotnet test` without its own: test --project <p> -c <c> -f <tfm> ... --no-build
+            $exeArgs = @($dotnetArgs | Select-Object -Skip 7 | Where-Object { $_ -ne '--no-build' })
+            Copy-Item -LiteralPath $LogPath -Destination ($LogPath -replace '\.log$', '-attempt1.log') -Force
+            & $ranTestExe @exeArgs *> $LogPath
+            $exitCode = $LASTEXITCODE
+        }
+    }
+    finally {
+        Pop-Location
+    }
+}
+
 $summary     = $null
 $failedTests = @()
 $failures    = @()
@@ -895,6 +923,7 @@ $result = [ordered]@{
     logPath      = $LogPath
     buildLogPath = $buildLogPath
     testProgress = $useTestProgress
+    ranTestExe   = $ranTestExe
     createDatabaseAdded = $createDatabaseAdded
     summary      = $summary
     failedTests  = @($failedTests | Select-Object -Unique)

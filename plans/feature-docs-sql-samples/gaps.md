@@ -28,8 +28,18 @@
 
 GAP-05 dominates (7 of 21), then GAP-01 ×5, GAP-10 ×4, GAP-03 ×3, GAP-02 ×2. Two clusters: checks that were not checked themselves (MIN001-003, SUG001-003), and hand-written text that nobody compared with the code (MIN006, SUG005-007, NIT001-003 and the README half of SUG002).
 
-### Recommended durable fixes (status: proposed)
+### Recommended durable fixes (status: applied 2027-01-01, rules only)
+
+The validate warning of fix 1 was left out: it would fire on 26 of the 31 plans that edit documentation. It was added later the same day at the maintainer's request, with a start date that keeps older plans silent (see `plans/feature-docs-cli-reference/gaps.md`, fix 1). Fix 2 has no validate check either.
 
 1. Documentation edit-points (MIN006, SUG002, SUG005-007, NIT001-003) → `docs/work-plan.md` and `work-plan.ps1` validate: name contributor readmes and site articles in the rule on checking statements, add "follow the documented steps once, the example included; a file they create is ignored by git", and warn when `P6` edits such a file and no `TO-n` covers its statements.
 2. Tools that check other things (MIN001-003, SUG001-003) → `docs/work-plan.md` and `work-plan.ps1` validate: ask for the branch census of any repository tool that parses, compares or validates, not only under `Source/CodeGenerators/`; every comparison gets an arm with empty input. "Resolved by design" is not a resolution for a claim about what a check accepts.
 3. Impact map (MIN005, MIN007, NIT004) → `skills/work-plan/SKILL.md` step 5: for a path filter, list everything the job runs, sourced scripts included; for a deleted page, tool or markup, say where each section of its readme and each rule that loses its last user goes.
+
+## Round 2 (Copilot's second review, head `ebd69eeb0`, 2027-01-01)
+
+- **The cut `VALUES` list is not checked** — GAP-02 — round 6 of the critic saw it, and P10 accepted it without asking what else the cut can hit — G-01 — preventable: yes
+- **A `--` comment is not one token** — GAP-05 — A-4 gave the layout check cases for strings only; no list of the lexical forms of SQL — G-01 — preventable: yes
+- **Temp Table compares the unchanged shop** — GAP-05 — D-7 knew samples that return a query and samples that change data, and Temp Table does neither; SC-6 was marked as met by counts of samples — G-01 — preventable: yes
+
+Aggregate: GAP-05 ×2, GAP-02 ×1, the same cluster as in round 1: checks that were not checked themselves. Fix 2 above covers it (a branch census of every tool that compares); A-4 was written before that rule. No new rule.
