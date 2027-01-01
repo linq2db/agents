@@ -32,6 +32,8 @@ Usage (via the PowerShell tool, from the linq2db checkout):
             THROWS with the server's error, and goes on. End every table name with `id` and drop the tables in a
             `finally`: `id` is random, so parallel runs don't collide, and it reads ID in the output. Include a case
             that must pass on every build and, when there is one, a case that is known to differ.
+            A case name can't contain ` = `: the run stops there. The table splits each line at the first one, so such cases
+            would overwrite each other. (#6749)
             In a CompiledQuery, write `db.GetTable<T>().TableName(_name)` inside the lambda, with the name in a static
             field. A helper method that returns the table fails there on every build with "The LINQ expression could not
             be converted to SQL", which reads like a library error.
@@ -484,6 +486,7 @@ public static class ProbeCase
 {
 	public static void Run(string name, System.Func<object> value)
 	{
+		if (name.Contains(" = ")) throw new System.ArgumentException("The case name '" + name + "' contains ' = ', which separates a name from its value. Rename the case.");
 		string text;
 		try
 		{
