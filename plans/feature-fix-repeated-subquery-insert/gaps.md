@@ -62,3 +62,17 @@ All three were agreed on 2026-12-30 and written.
 - **Round 1 MAJ001 recurs as igor-MAJ001:** a P10 sentence that calls two forms equal by argument, with probe data that can't tell them apart. Then it was "any row is a right answer" with no secondary index; now it is "the same result" with no second matching row. The fix of round 1 landed (`docs/work-plan.md`, "What counts as disposing of an objection"). It missed for two reasons: it covers only P10 entries that answer a wrong-value objection, and it was not applied to the P10 entries that already existed.
 - **Round 1 SUG002 recurs as igor-MIN001:** the reach of D-4's refusal was again found by a reviewer, one shape further. A-3 added the new row that SUG002 named, and critic round 6 the repeated own-row form; neither round listed all shapes that reach the refusal.
 - The other two fixes of round 1 landed as well (`anyExceptionAssertions` and `longIdentityTables` in `test-diff-sweep.ps1`; equal values listed by `ci-lib-probe.ps1`). They have no bearing on these findings.
+
+## Round 3 — reviewed HEAD cd232a828b929d1312712a41757aaf39cf55c8f5
+
+Review of 2026-12-31 (`code-reviewer`, two passes over `1807a67cb` and `a0fd5d9a6`), fixed in A-8. CRIT002 is critic round 13.
+
+- **MIN010** (MySQL stores a wrong value when a folded sub-query reads a column set before it) — GAP-02 — critic round 12 named the left-to-right assignment, and P12 closed it as "also for a plain column and on master, not changed here". No probe had such a setter, and the previous head refused the statement, so A-7 turned a refusal into a wrong value — G-01 — preventable: yes
+- **SUG030** (a declared key of raw SQL counts as unique) — GAP-02 — A-1 states that raw SQL is excluded; the check was read, not run, and the public constructor of `SqlRawSqlTable` leaves the table type unset — G-01 — preventable: yes
+- **MIN030** (no test of the MySQL 5.7 refusal) — GAP-05 — A-7 took 5.7 out of three tests and put nothing in their place — G-01 — preventable: yes
+- **SUG031** (no test of an identity insert from several rows on Firebird 5) — GAP-05 — A-2 records the measurement, TO-14 has one row per insert — G-01 — preventable: yes
+- **MIN031, NIT030** (reasons above two provider lists name the wrong cause) — GAP-10 — wording — — — preventable: no
+- **SUG032** (two refusals of P10 missing in the PR text) — GAP-10 — P10 was extended by A-7, the "Not covered" list was not compared with it — — — preventable: yes
+- **CRIT002** (refusing the order can't be worked around in `Upsert`) — GAP-01 — the first version of A-8 assumed that the user controls the order of the setters — — — preventable: yes, by the critic round before the push, which found it
+
+GAP-02 and GAP-05 dominate. MIN010 is the third time in this ledger that an objection of a critic round was closed with a sentence instead of a measurement (MAJ001 and CI002 of round 1). The rule that a P10 or P12 line answering a wrong-value objection cites a measurement exists since round 1 and was not applied to "also on master": that comparison was never run for the new shape.

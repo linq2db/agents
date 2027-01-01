@@ -199,7 +199,8 @@ a `Sql.Ext` / `Sql.Window` / options builder. Chain-split leaves it on the call'
 Output: one JSON document — { base, path, uncommittedNotSwept: [file] (not a category), chains: [{file, line, text}], nestedChains: [...],
 narrowedSets: [{file, line, attribute, lineAbove, hasReason}], narrowedWithoutReason: [the narrowedSets entries whose
 lineAbove is not a comment; a single-provider translator test is exempt, so read them], issueCitedExclusions: [the narrowedSets
-entries whose reason cites an issue number: an excluded provider that returns a wrong result is gated with
+entries whose reason cites an issue number, and the [DataSources(...)] exclusions whose // reason describes a wrong result without
+one (lose, wrong, drop, ignore, incorrect; #6736 MIN001): an excluded provider that returns a wrong result is gated with
 [ActiveIssue(<n>, Configurations = ...)] instead (testing.md; #6615 SUG002, #6326 SUG001). A provider limitation tracked by an
 issue is a valid exclusion, so read each], issueCitedValues: [{file, line, text, comment}; check 28],
 shouldlySubjectGates: [{file, line, errorMessage}],
@@ -1057,6 +1058,9 @@ if (-not $Ref -and -not $IncludeWorkingTree) {
 	$notSwept = @(@(git -C $Repo diff --name-only HEAD -- $Path) + @(git -C $Repo ls-files --others --exclude-standard -- $Path) | Where-Object { $_ -match '\.(cs|vb|fs)$' } | Sort-Object -Unique)
 }
 
+# a reason that describes a wrong result: 5 of the 936 exclusions on master at 3244eb039, 3 of them real
+$wrongResultRx = '(?i)\b(?:los(?:es?|t|ing)|wrong(?:ly)?|drop(?:s|ped)?|ignor(?:es?|ed|ing)|incorrect(?:ly)?)\b'
+
 # work-plan.ps1 reads the category list by regex from the ordered hashtable below and the ConvertTo-Json that
 # closes it: keep that shape, and don't quote the shape in a comment above it.
 $json = [ordered]@{
@@ -1067,7 +1071,8 @@ $json = [ordered]@{
 	nestedChains         = @($nested)
 	narrowedSets         = @($sets)
 	narrowedWithoutReason = @($sets | Where-Object { -not $_.hasReason })
-	issueCitedExclusions = @($sets | Where-Object { $_.lineAbove -match '(?<![\w/])(?:linq2db)?#\d{3,}\b|/issues/\d+' })
+	issueCitedExclusions = @($sets | Where-Object { $_.lineAbove -match '(?<![\w/])(?:linq2db)?#\d{3,}\b|/issues/\d+' -or
+		($_.attribute -match '^\[DataSources' -and $_.lineAbove -match '^\s*//(?!/)' -and $_.lineAbove -match $wrongResultRx) })
 	issueCitedValues = @($citedValues)
 	shouldlySubjectGates = @($gates)
 	typeOnlyShouldlyGates = @($typeOnly)

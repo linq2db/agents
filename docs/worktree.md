@@ -150,6 +150,8 @@ The manual equivalent below remains valid (e.g. to regenerate a single project r
 
 **When:** remove a worktree this session created as soon as its branch is pushed and the checks below come back clean — open PR or not, no confirmation needed. Ask only when a check finds uncommitted or unpushed work. Leave worktrees other sessions created alone. A later review fix or red CI leg gets a fresh `git worktree add <dir> origin/<branch>`, which is cheaper than the GBs of `.build/` output a kept worktree holds. (User, 2026-11-26: *"no need to keep what we can easily recreate instead of wasting drive space"*.)
 
+**In the worktree's `.claude`, `git log HEAD --not --remotes` can list the whole history as unpushed**, because that copy may have no remote refs. Ask the primary clone instead: `git -C <primary-clone>/.claude fetch origin master`, then `git -C <primary-clone>/.claude merge-base --is-ancestor <sha> origin/master`. A commit that the primary does not know, or that is not an ancestor, is unpushed work. (#6824: 125 commits were listed, all of them on `master`.)
+
 Plain `git worktree remove <path>` refuses on **every** linq2db worktree:
 
 ```
