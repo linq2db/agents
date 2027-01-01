@@ -24,6 +24,15 @@ Input (named parameters):
                             Default `^-- ` (statement headers name the configuration and provider)
   -Rewrite       <string[]> `regex=>replacement` items applied to every remaining line, in order,
                             e.g. `@\w+=>@P` (parameter names) or `\[Database\\TestData\]\.=>`
+  -JoinStatements           switch; lines between blank lines are joined into one line, with runs of
+                            whitespace collapsed, after -DropLine and -Rewrite. For dialects that
+                            lay the same expression out differently. Native Access against LibRed
+                            (`IIF` on one line, `CASE` over several), #6277:
+                            `-JoinStatements -DropLine '^-- ','^DECLARE ','^SET ' -Rewrite
+                            '@\w+=>?','\b(CASE|WHEN|THEN|ELSE|END|IIF)\b|[(),]=> '`. This rewrite drops the
+                            brackets, so read the grouping of a doubtful CASE in the files
+  -ChangedOnly              switch; compare only the files that -Ref changes against its merge base with
+                            `origin/master`, in either configuration of the pair
   -BaselinesRepo <path>     default: the sibling `linq2db.baselines` clone (`Resolve-BaselinesClone`)
   -WriteDir      <path>     optional; full residual written to `<WriteDir>/residual.json`
   -MaxLines      <int>      residual lines per file in stdout; default 8
@@ -49,6 +58,8 @@ param(
 	[int]$Pr,
 	[string[]]$DropLine = @('^-- '),
 	[string[]]$Rewrite = @(),
+	[switch]$JoinStatements,
+	[switch]$ChangedOnly,
 	[string]$BaselinesRepo,
 	[string]$WriteDir,
 	[int]$MaxLines = 8
@@ -109,8 +120,15 @@ try {
 			foreach ($d in $DropLine) { if ($s -match $d) { $drop = $true; break } }
 			if ($drop) { continue }
 			foreach ($rw in $rewrites) { $s = $s -replace $rw.Pattern, $rw.Replacement }
+			# only a line that was blank in the file ends a statement, not one that a rewrite emptied
+			if ($JoinStatements -and $line.Trim() -and -not $s.Trim()) { continue }
 			$s
 		}
+	}
+
+	function Join-Statement([string[]]$lines) {
+		(($lines | ForEach-Object { if ($_.Trim()) { $_ } else { "`n" } }) -join " ") -split "`n" |
+			ForEach-Object { ($_ -replace '\s+', ' ').Trim() } | Where-Object { $_ }
 	}
 
 	function Get-Index([string]$root, [string]$config) {
@@ -126,12 +144,23 @@ try {
 		$left  = Get-Index (Join-Path $scratch $p.L) $p.L
 		$right = Get-Index (Join-Path $scratch $p.R) $p.R
 
+		if ($ChangedOnly) {
+			$changed = [System.Collections.Generic.HashSet[string]]::new()
+			foreach ($cfg in $p.L, $p.R) {
+				$names = & git -C $repo -c core.quotePath=false diff --name-only --no-renames "origin/master...$Ref" -- $cfg
+				if ($LASTEXITCODE -ne 0) { Fail "git diff failed for $Ref" }
+				foreach ($n in $names) { [void]$changed.Add($n.Trim('"').Substring($cfg.Length).Replace($cfg, '<CFG>')) }
+			}
+		}
+
 		$paired = 0; $identical = 0; $residual = @()
 		foreach ($key in ($left.Keys | Sort-Object)) {
 			if (-not $right.ContainsKey($key)) { continue }
+			if ($ChangedOnly -and -not $changed.Contains($key.Replace('\', '/'))) { continue }
 			$paired++
 			$a = @(Get-Normalized $right[$key] $p.R)
 			$b = @(Get-Normalized $left[$key] $p.L)
+			if ($JoinStatements) { $a = @(Join-Statement $a); $b = @(Join-Statement $b) }
 			if (($a -join "`n") -ceq ($b -join "`n")) { $identical++; continue }
 			$diff = @(Compare-Object $a $b -SyncWindow ([Math]::Max($a.Count, $b.Count)) -CaseSensitive |
 				ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })

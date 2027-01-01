@@ -28,7 +28,9 @@
 
 GAP-05 dominates (7 of 21), then GAP-01 ×5, GAP-10 ×4, GAP-03 ×3, GAP-02 ×2. Two clusters: checks that were not checked themselves (MIN001-003, SUG001-003), and hand-written text that nobody compared with the code (MIN006, SUG005-007, NIT001-003 and the README half of SUG002).
 
-### Recommended durable fixes (status: proposed)
+### Recommended durable fixes (status: applied 2027-01-01, rules only)
+
+The validate warning of fix 1 was left out: it would fire on 26 of the 31 plans that edit documentation. Fix 2 has no validate check either.
 
 1. Documentation edit-points (MIN006, SUG002, SUG005-007, NIT001-003) → `docs/work-plan.md` and `work-plan.ps1` validate: name contributor readmes and site articles in the rule on checking statements, add "follow the documented steps once, the example included; a file they create is ignored by git", and warn when `P6` edits such a file and no `TO-n` covers its statements.
 2. Tools that check other things (MIN001-003, SUG001-003) → `docs/work-plan.md` and `work-plan.ps1` validate: ask for the branch census of any repository tool that parses, compares or validates, not only under `Source/CodeGenerators/`; every comparison gets an arm with empty input. "Resolved by design" is not a resolution for a claim about what a check accepts.

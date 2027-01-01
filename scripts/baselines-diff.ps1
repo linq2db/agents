@@ -193,7 +193,8 @@ status == "branch_missing", only the header fields plus an all-zero
     checkout the script runs from (any language, any file), so a changed
     signature under the same name is not caught. `orphanCheck` = { headRef, ok,
     methodsChecked, error }; when the head ref does not resolve, `ok` is false
-    and `orphans` is empty.
+    and `orphans` is empty. The -OutFile summary line and the digest header then print
+    `not checked: <error>` in place of the count, because 0 would read as "none". (#6277)
 
 Exit codes
 ----------
@@ -288,7 +289,7 @@ if ($From) {
         $c = $doc.counts
         $s = $doc.summary
         "# files: added=$($c.added) modified=$($c.modified) deleted=$($c.deleted) renamed=$($c.renamed) other=$($c.other) | sql=$($s.sqlCount) metrics=$($s.metricsCount) unknown=$($s.unknownCount)"
-        "# testGroups=$($s.testGroupCount) patterns=$(@($doc.changePatterns).Count) regressionCandidates=$(@($doc.regressionCandidates).Count) sizeOutliers=$(@($doc.sizeOutliers).Count) orphans=$($s.orphanCount)"
+        "# testGroups=$($s.testGroupCount) patterns=$(@($doc.changePatterns).Count) regressionCandidates=$(@($doc.regressionCandidates).Count) sizeOutliers=$(@($doc.sizeOutliers).Count) orphans=$(if ($doc.orphanCheck -and -not $doc.orphanCheck.ok) { "not checked: $($doc.orphanCheck.error)" } else { $s.orphanCount })"
         if ($doc.baselineReview) { "# review: $($doc.baselineRepo)#$($doc.baselineReview.number) $($doc.baselineReview.state) $($doc.baselineReview.url)" }
         "# compare: $($doc.baselineCompareUrl)"
         "# written: $(Format-When $s.branchWriteWindow.first) .. $(Format-When $s.branchWriteWindow.last)"
@@ -1278,6 +1279,6 @@ Write-JsonOutput ([pscustomobject]@{
     counts            = [pscustomobject]$counts
     testGroups        = $testGroups.Keys.Count
     patterns          = $changePatterns.Count
-    orphans           = $orphans.Count
+    orphans           = if ($orphanCheck.ok) { $orphans.Count } else { "not checked: $($orphanCheck.error)" }
     branchWriteWindow = $summary.branchWriteWindow
 })
