@@ -29,7 +29,7 @@ central package management apply to that generated directory and break the resto
   plus `MemoryDiagnoser`, which reviewers ask for (#6158). Keep the manual runner for shapes where one
   operation costs seconds.
 - **`--inProcess` does not replace the configured jobs, it adds one.** `Config.cs` registers four
-  explicit jobs (net462 / net8 / net9 / net10), so `--inProcess` yields *five* — the in-process one
+  explicit jobs (net47 / net8 / net9 / net10), so `--inProcess` yields *five* — the in-process one
   measures fine while the other four fail to build, and the process exits non-zero (`0xE0434352`)
   with no summary table even though real iterations ran. You cannot drop those four from the CLI;
   only editing the shared `Config.cs` would, which isn't worth it for a one-off measurement.
@@ -71,7 +71,7 @@ demanding `System.Threading.Lock` over `lock (object)`). **Counts are not config
 of contorting throwaway code:
 `dotnet build <project> -c Release -f net10.0 -p:RunAnalyzers=false -p:TreatWarningsAsErrors=false`.
 Conversely
-`-c Testing` is latest-TFM-only and hides API gaps on `net462`/`netstandard2.0` (`Environment.ProcessId`
+`-c Testing` is latest-TFM-only and hides API gaps on `net47`/`netstandard2.0` (`Environment.ProcessId`
 is the classic — use `Process.GetCurrentProcess().Id`); see [`../AGENTS.md`](../AGENTS.md) → *Build
 gotchas that fast-iteration hides*.
 

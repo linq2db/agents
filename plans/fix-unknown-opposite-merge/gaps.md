@@ -77,3 +77,25 @@ Three of five are the class of rounds 2 and 3: SQL or a value that differs from 
 
 - GAP-01 × 2 → `plan-critic.md`: when a review reopens one `P10` entry, attack every other entry of the same kind in that round.
 - GAP-03 × 1 → `plan-critic.md`: for a class search by type, name the base types and interfaces of that type and search those too.
+
+## Round 5 — own code read for G-09, on a2af776c2a791fd4533f8fa123f8e493b1181cb6
+
+## Attribution
+
+- **MIN201** (the query with a pair that is complete only with a parameter checked for `1 = 0` only, and passed without the fold too) — GAP-05 — TO-17 named the pair below an OR and its dropped constant, but no form of the SQL that shows the pair itself is gone — — — preventable: yes
+- **MIN202** (no test reached the arm for a condition whose members are all folded) — GAP-05 — A-7 made the fold drop its own constants. TO-17 got arms for one folded member beside others, none for a condition that ends up empty. A mutant of that arm returns every row — — — preventable: yes
+- **MIN203** (`P10` and the PR description said that a selected AND pair can be rendered as a condition) — GAP-01 — true until A-9, which folds the condition of a `CASE` branch and with it every selected AND pair. A-9 changed `P7`, D-2 and SC-8, and didn't read this entry again — — — preventable: yes
+
+## Aggregate
+
+Two missing test obligations and one outdated statement; no defect in the code.
+
+## Continuity
+
+- MIN203 is the third round in which a `P10` entry outlived its reason (MAJ001 in round 3, MAJ002 in round 4). This time it described SQL that had become better, so no reviewer noticed it.
+- `code-reviewer` had not read A-5 and A-9. Critic rounds read them, and a critic doesn't check which arm each test reaches.
+
+## Recommended durable fixes
+
+- GAP-05 × 2 → `work-plan/SKILL.md`, `P8`: an amendment that adds a `switch` or a multi-way result names one test per arm, the empty one included, and one mutation per arm.
+- GAP-01 × 1 → same fix as in round 3: after an amendment that changes SQL, compare every `P10` entry and the *Behaviour change* list of the PR description with the new baselines.

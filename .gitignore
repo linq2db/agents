@@ -18,3 +18,6 @@ skills/goal-check/config.json
 # Build output of the corpus's small .NET tools.
 tools/*/bin/
 tools/*/obj/
+
+# Scratch and test logs, when a script runs with the corpus as its current folder.
+/.build/

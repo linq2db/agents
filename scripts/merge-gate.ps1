@@ -37,13 +37,15 @@ Output: one JSON object on stdout.
     "shipped": true, "shippedFiles": [...], "enginePaths": true, "engineFiles": [...],
     "required": [ "maintainer approval", "sdanyliv approval" ],
     "approvals": [ { "login": "sdanyliv", "maintainer": true, "commit": "<sha>", "dismissed": true, "valid": true } ],
-    "changesRequestedBy": [], "ci": { "state": "green", "failed": [], "pending": [] },
+    "changesRequestedBy": [], "ci": { "state": "green", "failed": [], "pending": [], "held": [] },
     "baselines": [ { "number": 2350, "state": "OPEN", "mergeable": "MERGEABLE" } ],
     "missing": [ { "code": "milestone", "message": "..." } ],
     "recommendations": [ "..." ] }
 
 `missing[].code`: draft | milestone | closing-keyword | ci | changes-requested | approval | approval-engine | baselines |
 not-merged.
+`ci.held`: workflow runs of a fork PR that wait for a maintainer's *Approve and run* and never ran on the head. GitHub can
+leave them out of the PR's checks, so they are read from the head's check suites. (#6576: the gate passed with `build` held.)
 `closing-keyword`: a squash merge copies the branch's commit messages to master, so a `Fixes #<n>` left in one closes
 the issue although the PR body doesn't. Only open issues count. (#5901 closed #5787 this way.)
 An approval counts when it was made on a commit whose own shipped-code patch (measured from its
@@ -336,7 +338,7 @@ if ($shippedFiles.Count) {
 
 #region ci
 
-$ci = [ordered]@{ state = 'skipped'; failed = @(); pending = @() }
+$ci = [ordered]@{ state = 'skipped'; failed = @(); pending = @(); held = @() }
 if (-not $NoCi) {
     $rollup = Read-Gh -Json @('pr', 'view', "$Pr", '--repo', $MainRepo, '--json', 'statusCheckRollup')
     $rows = foreach ($c in @($rollup.statusCheckRollup)) {
@@ -353,13 +355,37 @@ if (-not $NoCi) {
     })
     $pending = @($rows | Where-Object result -in 'PENDING', 'EXPECTED', 'QUEUED' | ForEach-Object name)
     $failed  = @($rows | Where-Object result -notin 'PENDING', 'EXPECTED', 'QUEUED', 'SUCCESS', 'NEUTRAL', 'SKIPPED' | ForEach-Object name)
-    $ci.state   = if ($failed.Count) { 'red' } elseif ($pending.Count) { 'pending' } elseif ('build' -notin @($rows | ForEach-Object name)) { 'missing' } else { 'green' }
+
+    $suiteQuery = @'
+query($owner: String!, $name: String!, $oid: GitObjectID!) {
+  repository(owner: $owner, name: $name) {
+    object(oid: $oid) { ... on Commit { checkSuites(first: 100) {
+      pageInfo { hasNextPage }
+      nodes { conclusion workflowRun { databaseId workflow { name } } }
+    } } }
+  }
+}
+'@
+    $suites = (Read-Gh -Json @('api', 'graphql', '-f', "query=$suiteQuery", '-f', "owner=$Owner", '-f', "name=$Name", '-f', "oid=$head")).data.repository.object.checkSuites
+    if ($suites.pageInfo.hasNextPage) { Exit-WithError "head $head has more than 100 check suites; this check reads only the first 100" -Code 2 }
+    # A held run doesn't count when another run of the same workflow was let through on this head.
+    $held = @($suites.nodes | Where-Object { $_.workflowRun } | Group-Object { $_.workflowRun.workflow.name } |
+        Where-Object { -not @($_.Group | Where-Object conclusion -ne 'ACTION_REQUIRED').Count } |
+        ForEach-Object { [ordered]@{ workflow = $_.Name; runs = @($_.Group | ForEach-Object { [long]$_.workflowRun.databaseId }) } })
+
+    $ci.state   = if ($failed.Count) { 'red' } elseif ($pending.Count) { 'pending' } elseif ('build' -notin @($rows | ForEach-Object name)) { 'missing' } elseif ($held.Count) { 'held' } else { 'green' }
     $ci.failed  = $failed
     $ci.pending = $pending
+    $ci.held    = $held
     switch ($ci.state) {
         'red'     { Add-Missing 'ci' "CI failed on the head: $($failed -join ', ')" }
         'pending' { Add-Missing 'ci' "CI still running on the head: $($pending.Count) check(s)" }
         'missing' { Add-Missing 'ci' "the required Azure 'build' check has no result on the head" }
+    }
+    # Reported next to any other CI problem.
+    if ($held.Count) {
+        $list = @($held | ForEach-Object { "$($_.workflow) (run $($_.runs -join ', '))" }) -join ', '
+        Add-Missing 'ci' "workflow runs wait for a maintainer's approval on the head: $list; see docs/ci-tests.md, ACTION_REQUIRED"
     }
 }
 

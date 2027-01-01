@@ -709,7 +709,7 @@ function Invoke-Validate {
     }
     # A category added to the sweep is owed only by records dated from its arrival; keylessLocalTables, added
     # without a date, failed #5708's A-24 written the same day.
-    $sweepCatSince = @{ throwsGates = '2026-11-30'; limitationGates = '2026-12-15'; anyExceptionAssertions = '2026-12-29'; longIdentityTables = '2026-12-29'; longColumnsOnAccess = '2026-12-30' }
+    $sweepCatSince = @{ throwsGates = '2026-11-30'; limitationGates = '2026-12-15'; anyExceptionAssertions = '2026-12-29'; longIdentityTables = '2026-12-29'; longColumnsOnAccess = '2026-12-30'; issueCitedValues = '2027-01-02' }
     $sweepCatsAt = { param([string]$date) @($sweepCats | Where-Object { -not $sweepCatSince.ContainsKey($_) -or ($date -and $date -ge $sweepCatSince[$_]) }) }
     if ($g01Rows.Count -gt 0 -and $sweepCats.Count -gt 0) {
         $sweepRecs = @()
@@ -1436,6 +1436,9 @@ function Get-RowPaths {
 
     # a `{a,b}` brace list names several paths; -Reconcile matches literal paths only (#5956: 98 false "unplanned")
     $tokens = @([regex]::Matches($Row, '`([^`]+)`') | ForEach-Object { Expand-BraceList $_.Groups[1].Value })
+    # a quoted command is not a path, though `git diff origin/master` has a slash (#6723: false "vanished"). Don't
+    # filter on spaces instead: `Data/Create Scripts/x.sql` is a real path.
+    $tokens = @($tokens | Where-Object { $_ -notmatch '^(git|gh|dotnet|pwsh|node)\s' })
     $paths  = @($tokens | Where-Object { $_ -match '/' -or $_ -match '^[\w.\-]+\.(cs|csproj|fsproj|vbproj|props|targets|json|md|slnx|slnf|txt|yml|yaml|ps1|xml|cmd)(:.*)?$' -or $_ -match '^\.(editorconfig|gitattributes|gitignore|gitmodules|runsettings)$' })
     if ($paths.Count -gt 0) { return $paths }
     if ($tokens.Count -gt 0) { return @($tokens[0]) }

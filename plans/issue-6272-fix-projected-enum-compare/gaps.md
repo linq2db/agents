@@ -251,3 +251,9 @@ No new rule is proposed for the other two. CRITIC801 is covered word for word by
 - **PROC807** (three new rules without effect, and one, `1.4 == (double)(E)x`, without a test) — GAP-05 — The new conditions got no mutation until the plan validator asked for the line. The mutations found all four in one run; three rules were removed, the fourth got two arms — — — preventable: yes
 
 The common cause of PROC803 and PROC804: a rule was written for the shape at hand, and the critic supplied the census of the others. Listing the consumers first (the per-consumer census of round 4) would have saved about five critic rounds.
+
+## Round 9 — CI on HEAD 4a38fa563
+
+- **CI901** (`RegisteredEnumEqualsInSelect`, `DistinctNullObject`, red on the four native Access legs) — GAP-05 — TO-106 names `[DataSources]`, but its measured set has no native Access configuration, although Access.Ace runs locally and earlier amendments used it. The shape's constants give `SELECT DISTINCT 0, False`, which Jet and ACE cannot run (#6955). The product code was right — — — preventable: yes
+
+One finding, no aggregate. A round that adds `[DataSources]` tests with constants in the select list should run them once on Access.Ace.Odbc or Access.Ace.OleDb before the push.

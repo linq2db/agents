@@ -510,7 +510,7 @@ When **matching** a method-call node's identity (rather than constructing a call
 
 `new HashSet<Expression>()` / `new Dictionary<Expression, …>()` does **not** give you reference identity. `EqualityComparer<Expression>.Default` defers to the node's own `Equals`, and thirteen types under `Source/LinqToDB/Internal/Expressions/` override it — `ChangeTypeExpression`, `ConstantPlaceholderExpression`, `ContextRefExpression`, `DefaultValueExpression`, `SqlAdjustTypeExpression`, `SqlAggregateLifterExpression`, `SqlEagerLoadExpression`, `SqlGenericConstructorExpression`, `SqlGenericParamAccessExpression`, `SqlPathExpression`, `SqlPlaceholderExpression`, `SqlQueryRootExpression`, `SqlReaderIsNullExpression`. For those, membership is **structural**, and some are aggressively so: `ConstantPlaceholderExpression.Equals` compares only `ConstantType`, so any two placeholders of the same type are equal.
 
-When the question you're asking is "is this the same node object", pass the in-repo comparer: `new HashSet<Expression>(Utils.ObjectReferenceEqualityComparer<Expression>.Default)` (`LinqToDB.Internal.Common`, `Internal/Common/Utils.cs`). Used verbatim that way in `Internal/Expressions/InternalExtensions.cs` and `Internal/Linq/Builder/DistinctBuilder.cs`. `System.Runtime.CompilerServices.ReferenceEqualityComparer` is .NET 5+, so it is not available on the `net462` / `netstandard2.0` legs.
+When the question you're asking is "is this the same node object", pass the in-repo comparer: `new HashSet<Expression>(Utils.ObjectReferenceEqualityComparer<Expression>.Default)` (`LinqToDB.Internal.Common`, `Internal/Common/Utils.cs`). Used verbatim that way in `Internal/Expressions/InternalExtensions.cs` and `Internal/Linq/Builder/DistinctBuilder.cs`. `System.Runtime.CompilerServices.ReferenceEqualityComparer` is .NET 5+, so it is not available on the `net47` / `netstandard2.0` legs.
 
 Structural membership where identity was meant is silent — the set behaves correctly for the ordinary nodes and diverges only for those thirteen — so it won't show up in tests aimed at anything else. (Surfaced on #5841, where the extension-argument tracking set was created without the comparer.)
 
@@ -588,6 +588,8 @@ Formatting is only worth flagging when it is clearly broken — three or more co
 Comments of the form `// TODO: ... v<N>` or `// FIXME: ... in next major` are an intentional project convention for flagging code that's known to need cleanup or removal in a specific future major release. They're tracked manually rather than via an issue tracker because they only need to be acted on at a major-version boundary.
 
 Don't flag these as scope-creep, stray comments, or "uncommitted thinking-aloud edits" — even when the wording is informal (`// ??? TODO: remove Flags in v7` is a real example). When a PR introduces a new TODO marker that follows this shape, treat it as part of the deferred-cleanup ledger.
+
+**A new `TODO` that defers real work, with no major version in it, names its tracking issue:** `// TODO: use logger (#6954)`. When no issue exists, offer to file one before adding the comment. The `v<N>` markers above need none, and older markers without a number aren't findings. (#6518)
 
 The narrower case — `// TODO: v7 - move to internal namespace` markers on legacy SQL AST types — is covered above under **SQL AST types live in `LinqToDB.Internal.SqlQuery`**.
 

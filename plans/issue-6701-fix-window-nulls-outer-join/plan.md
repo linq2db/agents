@@ -98,6 +98,7 @@ A second, related symptom (issue body): a GROUPS frame with a value offset over 
 - E-9 `Tests/Linq/Linq/WindowFunctionsTests.ConstantOrderBy.cs` — TO-12 (A-1, widened in A-2), TO-14 (A-2).
 - E-10 `Tests/Linq/Linq/DistinctByMethodTests.cs` — TO-13 (A-1).
 - E-11 `Source/LinqToDB/Internal/SqlProvider/SqlExpressionConvertVisitor.cs:NormalizeWindowOrderBy` — the stand-in for a dropped constant key carries `Sql.NullsPosition.None`; the #5806 remark is reworded (D-4, A-2).
+- E-12 `docs/source/documentation/sql/window-functions-(analytic-functions).md` — the refusal under a RANGE value offset, one bullet and one table row (A-8).
 
 ## P7 Impact map (M/L)
 
@@ -297,6 +298,15 @@ Planned gate commands: G-03/G-04 expected n/a (the new overload is private, no p
 - **class:** other tests of this branch that read a NULL key's frame under an explicit RANGE frame on Informix. TO-2, TO-8 and TO-10 throw there instead (E-3, `[ThrowsForProvider]` with `AllInformix`). TO-3 has no NULL key (INNER). TO-12 and TO-15 order by a constant. TO-4 is GROUPS, which Informix refuses. TO-1, TO-7 and TO-13 have no RANGE frame. The test-all leg ran every other new test green on Informix.
 - **conventions:** `testing.md` → *A narrowed provider set is a claim* (no provider removed; one comment at each per-provider value states the engine's rule), *Gating an assertion failure* (Informix's values are the engine's rule, asserted rather than gated; the sweep's 21 `throwsGates` are the branch's, unchanged since A-5, and TO-9 / TO-11's FrameRange gates match the Informix and SQLite runs in G-01) and *A new test in an existing fixture copies its sibling's capability idioms* (the `IsAnyOf` expected-value idiom). No gate changes. `test-diff-sweep.ps1 -Base 3e689662a8 -Path Tests/Linq -IncludeWorkingTree` on the A-7 tree: chains 0, nestedChains 0, narrowedSets 0, narrowedWithoutReason 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 4, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 21, continuationChains 0, oneLineQueries 0, dbLessFixtures 0 (the A-6 counts). `style-sweep.ps1 -Base 3e689662a8`: 0 findings.
 - **re-derives:** P8 TO-9 / TO-11, P9 (G-01 Informix half and the re-run, G-02), P10 (the Informix line).
+
+### A-8 — 2026-12-31: sync with `origin/master` 3244eb0390 and a docs note from the first PR review
+
+- **trigger:** the first review of PR #6733 (reviewer MaceWindu). The branch was synced first (`gh pr update-branch`, no conflicts, empty `--remerge-diff`), merge commit `0f3efaba0`.
+- **docs:** `docs/source/documentation/sql/window-functions-(analytic-functions).md` said a NULLS position is emulated on every database without `NULLS FIRST` / `NULLS LAST`. That text reached the branch with the sync (#6488). It now says that the position may be refused under a RANGE frame with a value offset. Commit `d9e48f64c`.
+- **edit-points:** E-12 (new, documentation only).
+- **open:** the review's MIN001. E-3 also refuses a key that is never NULL because it checks the joined row itself, such as `j == null ? 0 : j.Val` (measured on MySQL 8.0, MariaDB 11 and Access LibRed; right sums on master). P10 covers keys made non-NULL by a filter only. The author decides between teaching `SqlConditionExpression.CanBeNullable` and accepting the refusal with a pin beside TO-8.
+- **gates:** no `[ActiveIssue]` brought by the merge concerns this fix. `test-all` was started on `0f3efaba0` (GHA run 53001598992, Azure build 28254) and had not finished when this was written; the new baselines are not reviewed yet.
+- **re-derives:** nothing; no product code or test changed.
 
 ## P12 Critic verdict (M/L)
 

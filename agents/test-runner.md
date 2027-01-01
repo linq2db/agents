@@ -37,7 +37,7 @@ Container availability is **not** checked here (that's `/test-providers`' job): 
 1. **`testPattern`** — full or partial `dotnet test --filter` value. Typically `FullyQualifiedName~<fragment>`; `|` for OR is fine, escape as needed for the shell.
 2. **`targets`** — list of one or more run targets. Two accepted shapes:
    - **Explicit**: `[{project: "Tests/.../Tests.EntityFrameworkCore.EF10.csproj", tfm: "net10.0", providers: ["SqlServer.2016.MS"]}, ...]`
-   - **Shorthand**: `{efMatrix: true, providers: [...]}` — expands to all four EFCore projects (EF3/EF8/EF9/EF10) with the matching TFMs (net462 / net8.0 / net9.0 / net10.0). Or `{mainTests: true, providers: [...]}` — defaults to `Tests/Tests.Playground/Tests.Playground.csproj` at `net10.0`. Add `tfm: "<...>"` and/or `project: "Tests/Linq/Tests.csproj"` explicitly to override the fast-path default. In every shape, `providers` is passed to the run as `--provider` (see *Running tests*) — for main tests it **replaces** the file's provider list, so a provider need not be enabled there, only have a connection string.
+   - **Shorthand**: `{efMatrix: true, providers: [...]}` — expands to all four EFCore projects (EF3/EF8/EF9/EF10) with the matching TFMs (net47 / net8.0 / net9.0 / net10.0). Or `{mainTests: true, providers: [...]}` — defaults to `Tests/Tests.Playground/Tests.Playground.csproj` at `net10.0`. Add `tfm: "<...>"` and/or `project: "Tests/Linq/Tests.csproj"` explicitly to override the fast-path default. In every shape, `providers` is passed to the run as `--provider` (see *Running tests*) — for main tests it **replaces** the file's provider list, so a provider need not be enabled there, only have a connection string.
 3. **`config`** — default `"Debug"`. Testing guidance in `testing.md` warns against `Release` (slow, analyzers); don't override without a specific reason.
 4. **`verbosity`** — default `"normal"`. Set `"detailed"` when the caller needs SQL-dump diagnostics from `TestContext.Out.WriteLine`. Tests run on Microsoft.Testing.Platform (MTP), which captures the test app's console output by default; surface it with `-p:TestingPlatformCaptureOutput=false` (the VSTest `--logger "console;verbosity=detailed"` no longer applies).
 5. **`repoRoot`** — optional absolute path to the repo root the run targets. Default: the current working directory (primary clone). Set it when the change under test lives in a **git worktree** — then `UserDataProviders.json` resolution (pre-condition step 1), the `dotnet test` project path, and the **working directory you run from** all use `<repoRoot>` instead of cwd, so the worktree's code is what gets built and run. **Run `dotnet test` from `<repoRoot>`** (see *Running tests* → the `cd` note): `dotnet` resolves `global.json` — the SDK pin **and** the MTP-vs-VSTest `test.runner` selection — from the current directory, *not* from `--project`, so an inherited cwd whose `global.json` differs from the worktree's (e.g. the primary clone on a branch that hasn't merged a master `global.json` change) makes the run fall back to VSTest and fail on .NET 10 with `Testing with VSTest target is no longer supported by Microsoft.Testing.Platform`.
@@ -47,8 +47,8 @@ Container availability is **not** checked here (that's `/test-providers`' job): 
 | Scenario | Project | TFM buckets in `UserDataProviders.json` |
 |---|---|---|
 | Main linq2db tests (default) | `Tests/Tests.Playground/Tests.Playground.csproj` | `NET100` (net10.0) |
-| Main linq2db tests (full) | `Tests/Linq/Tests.csproj` | `NETFX` (net462) · `NET100` (net10.0) · `NET110` (net11.0) |
-| EFCore EF3 tests | `Tests/EntityFrameworkCore/Tests.EntityFrameworkCore.EF3.csproj` | `NETFX` (net462) |
+| Main linq2db tests (full) | `Tests/Linq/Tests.csproj` | `NETFX` (net47) · `NET100` (net10.0) · `NET110` (net11.0) |
+| EFCore EF3 tests | `Tests/EntityFrameworkCore/Tests.EntityFrameworkCore.EF3.csproj` | `NETFX` (net47) |
 | EFCore EF10 tests | `Tests/EntityFrameworkCore/Tests.EntityFrameworkCore.EF10.csproj` | `NET100` (net10.0) |
 | EFCore EF11 tests | `Tests/EntityFrameworkCore/Tests.EntityFrameworkCore.EF11.csproj` | `NET110` (net11.0) |
 
@@ -103,7 +103,7 @@ Return a single fenced JSON block — nothing else before or after it.
     },
     {
       "project": "Tests/EntityFrameworkCore/Tests.EntityFrameworkCore.EF3.csproj",
-      "tfm": "net462",
+      "tfm": "net47",
       "providers": ["SqlServer.2016.MS"],
       "status": "none_matched",
       "counts": { "passed": 0, "failed": 0, "skipped": 0, "total": 0 },

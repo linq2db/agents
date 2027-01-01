@@ -4,33 +4,33 @@ What to actually click in LINQPad 5 / 7+ when testing a release. Filled as the s
 
 ## T4 build prerequisite
 
-Before any T4 / NuGet-T4 / CLI track in `/release-test-matrix`, the solution must be built in Debug targeting net462 to populate the T4 binaries under `.build`. Exact command:
+Before any T4 / NuGet-T4 / CLI track in `/release-test-matrix`, the solution must be built in Debug targeting net47 to populate the T4 binaries under `.build`. Exact command:
 
 ```
 dotnet build linq2db.slnx -c Debug
 ```
 
-Solution-level Debug build emits net462 outputs alongside other TFMs (the slnx rejects single-TFM `-f net462`). Recorded on 6.3.0.
+Solution-level Debug build emits net47 outputs alongside other TFMs (the slnx rejects single-TFM `-f net47`). Recorded on 6.3.0.
 
 **This output must survive until tracks 4.5, 4.6 and 4.7 are all finished — do not clear `.build/bin` between them.** The dependency is not generic "T4 needs a build"; it is a hard-coded path:
 
-- `Tests/Tests.T4.Nugets/Directory.Build.props` defines `<TestBinaries>…\.build\bin\Tests\Debug\net462\</TestBinaries>`,
+- `Tests/Tests.T4.Nugets/Directory.Build.props` defines `<TestBinaries>…\.build\bin\Tests\Debug\net47\</TestBinaries>`,
 - and `Tests/Tests.T4.Nugets/Templates/ConnectionStrings.ttinclude` opens with `<#@ assembly name="$(TestBinaries)linq2db.Tests.Base.dll" #>`.
 
-So **track 4.5 loads a Debug/net462 assembly out of the *main* test tree** — even though it is otherwise a nuget-only validation — purely to reuse the harness's config-driven `GetConnectionString(<name>)` resolver instead of hard-coding connection strings. Deleting that output (e.g. to reclaim disk between tracks) makes every 4.5 template fail in Visual Studio with a T4 compile error rather than anything that names the real cause:
+So **track 4.5 loads a Debug/net47 assembly out of the *main* test tree** — even though it is otherwise a nuget-only validation — purely to reuse the harness's config-driven `GetConnectionString(<name>)` resolver instead of hard-coding connection strings. Deleting that output (e.g. to reclaim disk between tracks) makes every 4.5 template fail in Visual Studio with a T4 compile error rather than anything that names the real cause:
 
 ```
 System.IO.FileNotFoundException: Could not find a part of the path
-'…\.build\bin\Tests\Debug\net462\linq2db.Tests.Base.dll'
+'…\.build\bin\Tests\Debug\net47\linq2db.Tests.Base.dll'
 ```
 
 Recovery without redoing the whole solution build:
 
 ```
-dotnet build Tests\Linq\Tests.csproj -c Debug -f net462
+dotnet build Tests\Linq\Tests.csproj -c Debug -f net47
 ```
 
-**Build `Tests/Linq/Tests.csproj`, not `Tests/Base/Tests.Base.csproj`** — even though the latter is what *produces* `linq2db.Tests.Base.dll`. Under the repo's artifacts layout each project writes to `.build/bin/<ProjectName>/<config>/<tfm>/`, so `Tests.Base` builds to `.build/bin/Tests.Base/Debug/net462/`, while `$(TestBinaries)` points at `.build/bin/Tests/Debug/net462/` — the output folder of `Tests/Linq/Tests.csproj`, where the assembly only appears as a *copied dependency*. Building the producing project alone exits 0 and still leaves the T4 templates broken.
+**Build `Tests/Linq/Tests.csproj`, not `Tests/Base/Tests.Base.csproj`** — even though the latter is what *produces* `linq2db.Tests.Base.dll`. Under the repo's artifacts layout each project writes to `.build/bin/<ProjectName>/<config>/<tfm>/`, so `Tests.Base` builds to `.build/bin/Tests.Base/Debug/net47/`, while `$(TestBinaries)` points at `.build/bin/Tests/Debug/net47/` — the output folder of `Tests/Linq/Tests.csproj`, where the assembly only appears as a *copied dependency*. Building the producing project alone exits 0 and still leaves the T4 templates broken.
 
 (Hit on 6.4.0: `.build/bin` was cleared for disk space after 4.7 on the assumption 4.5 was nuget-only.)
 
