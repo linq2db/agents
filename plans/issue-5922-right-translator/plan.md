@@ -213,6 +213,9 @@ Runs on this branch's tree are the three probe runs recorded under G-01, in thes
 - G-01 (A-6, tests): pass (2026-12-31, pnq job 3486, `C:/Worktrees/linq2db/5922-right/.build/.agents/nas-arms-pr6724-igor-a2`, copied to `.build/.agents/pr6724-igor/` of the primary clone) — TO-11 `StuffTailIsNotClamped` and the `Right*`, `Stuff*`, `Insert*`, `Remove*` tests on SQLite.MS, SQLite.Classic and Oracle.11.Managed, direct and remote, net11.0. Fix (committed as `3a950d6fb`): 102 passed, 0 failed, 7 skipped. `682b05f72`: only `StuffTailIsNotClamped` red, on all six contexts, on `MAX(` / `GREATEST(`. `origin/master`: red on `RightConstantArgumentIsServerSide` with the option on, `RightLongerThanString` and, on Oracle, `RightUntranslatableArgumentIsClientSide`
 - G-02 (A-6): pass (2026-12-31, head `b3bda2993`, baselines tip `4b4795f66e2` compared with `15c2b2b26cf`) — 52 files differ, 11 SQL shapes, each read: `Stuff1`, `Insert`, `Remove2` and `InsertConstantArgumentsWithPreferClientCalculation` on Oracle (6) and SQLite (4), `RemoveOfLongVarChar` on SQLite.MS and SQLite.Classic, and the new `StuffTailIsNotClamped` on both. Every tail is `Substr(s, start + length, Length(s))`, with no `MAX` or `GREATEST`; nothing else moved. The read below is of the clamp
 - G-08 (A-6): pass (2026-12-31, head `b3bda2993`) — `test-all`: Azure build 28204 and GitHub run 52876740788 green
+- G-02 (A-7): pass (2027-01-01, head `29ad0d27d`) — baselines tip `18f8ab354ca` against `4b4795f66e2`, the tip read for A-6: no difference in the PR's own files (`baselines-diff.ps1 -CompareTips`)
+- G-08 (A-7): pass (2027-01-01, head `29ad0d27d`) — `test-all`: Azure build 28273 and GitHub run 53042505173 green
+- G-10: pass (2027-01-01, head `29ad0d27d`) — the PR description read against the diff and this plan: the overrides, the removed map entries, the behaviour list, the tests and the #6833 marker match
 - G-09 (A-6): pass (2026-12-31) — adversarial read (plan-critic, model fable) of the diff `682b05f72`..`175d568c7`: no wrong value in the defined range. covers: A-1..A-6. The literal values and the client-side arm of `StuffTailIsNotClamped` answer its objections 1 and 5 and were written after it
 - G-02: pass (2026-12-30, head `682b05f72`, baselines tip `15c2b2b26cf`, all legs written) — 673 files, 107 SQL shapes, each read. 57 modified: `Right`, `RightInSelect`, `Stuff1`, `Insert`, `Remove2` on Oracle (6), SQLite (4) and Informix, and `RemoveOfLongVarChar` on SQLite.MS and SQLite.Classic; nothing else moved, as TO-3 says. A script undid the clamp in each of the 52 Oracle and SQLite files and got master's SQL; the 5 Informix files only replace the `Substr` formula with `RIGHT`. 616 added, all from the new tests. Before A-5 it was read once (tip `195aa8c733a`, one sample per shape). Scope: baselines of the branch's CI run diffed against baselines master per TO-3; SQLite, Oracle and (A-5) Informix `Right` / `Stuff1` / `Insert` / `Remove2` expected to move (Oracle `Remove1` measured unmoved in the probe logs), everything else zero
 - G-03 (A-5): pass (2026-12-26, snapshot `1a2fa8b58`, pnq job 2269) — eight rows, all `LinqToDB.Internal.*`; the Release build of `Source/LinqToDB` with `-p:RunApiAnalyzersDuringBuild=true` ended with 0 warnings and 0 errors on every TFM (`.build/.agents/pr6724-verify/library-all-tfms-api.log`)
@@ -310,9 +313,20 @@ Runs on this branch's tree are the three probe runs recorded under G-01, in thes
   - re-derives: P3 (constraint on the nine entries, delta list), P5 (D-7), P6 (E-2, E-12), P7 (the `AltStuff` row), P8 (TO-3, TO-4, TO-11), P9 (G-01, G-02, G-08, G-09), P10 (L-4, L-7, L-8, L-9, L-13)
   - conventions: `ci-layout-annotations.ps1`: no hits. `test-diff-sweep.ps1` on `3a950d6fb`: narrowedSets 2 (narrowedWithoutReason 0), narrowedContinuations 1 (`RightLongerThanString`), localModels 3, chains 0, nestedChains 0, issueCitedExclusions 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 0, continuationChains 0, oneLineQueries 0, dbLessFixtures 0, anyExceptionAssertions 0, longIdentityTables 0, longColumnsOnAccess 0
 
+- A-7 (2027-01-01, merge only; `29ad0d27d` merges master `b7eaed325`: #6722 and #6729; no `E-n`, no mechanism change)
+  - **Merge:** one conflict, `PublicAPI.Unshipped.txt`, where both sides only add rows; both are kept. In the other files `P7` names, master changed rounding members only: the `Sql.Round` / `Sql.RoundToEven` map entries in `Expressions.cs` and the math translators of ClickHouse and PostgreSQL. None of it is on the path of `Sql.Right` or `AltStuff`.
+  - **Gates:** the one issue this branch gates on, #6833, is open. The merge adds `[ActiveIssue]` gates for #6100, #6056 and #6263, all on rounding tests; this branch fixes none of them, so none is dropped. `gates-fixed-on-base.ps1`: nothing stale.
+  - re-derives: P9 (G-02, G-08, G-10)
+  - conventions: no test of this branch changed, so the sweep counts of A-6 stand
+
 ## P12 Critic verdict (M/L)
 
 **Current verdict: weak**
+
+**Round 6 (2027-01-01, `plan-critic` on fable, delta round on A-7, the merge `29ad0d27d`) — holds for the delta**
+- No objection. The PR's diff without `PublicAPI.Unshipped.txt` has the same patch id before and after the merge, and that file keeps both sides' rows without duplicates.
+- Lead, the GitHub run of G-08 (A-7) is a comment run, so its `headSha` is master's: the run's result is the `tests [all]` status on `29ad0d27d`.
+- Not checked by the round: the baselines tips, the `gates-fixed-on-base.ps1` output and the Azure build. The author ran or read those (P9, A-7).
 
 **Round 5 (2026-12-31, `plan-critic` on fable, delta round on A-6, snapshot `175d568c7` on `682b05f72`) — weak**
 - Nothing refuted: no value in the defined range differs from master, by reading.
