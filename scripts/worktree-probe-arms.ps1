@@ -84,6 +84,14 @@ Usage
               To measure time or memory pass -Configuration Release: `Testing` defines BUGCHECK, which renders
               every statement as debug text. (2026-12-18: 25 heap failures of a growth test were only that.)
               After a Release build of the same tree, -Configuration Release -Tfm net10.0 reuses its output. (#6695)
+  -PackTo     optional; run nothing here, but write a folder of this name into the worktree root, with which the same run
+              works on a machine that gets a copy of the worktree without its `.git`: the scripts, Source/ of every arm and the
+              arguments. There, `pwsh -NoProfile -File <name>/worktree-probe-arms-packed.ps1`; what it leaves behind is in that
+              script's header. Everything is checked here first (refs, mutations, -ExpectHead). Source/ comes from the pack,
+              Tests/ and the config files from the copy, so change neither before the copy is made. The folder is not ignored
+              by git: delete it afterwards. -ProbeLog must then be relative to the worktree root; the tests read the
+              full path from the environment variable PROBE_LOG. -OutDir and -OutFile are not used.
+  -PackMap    set by worktree-probe-arms-packed.ps1 only.
 
 Prints one JSON object: { ok, summary: [ … ], arms: [ { name, commit, headMoved, ok, buildFailed, tests, failed, succeeded,
 skipped, total, failedTests, missingTests, failures, failedAt, runLog, probeLog, probe } ] }. `summary` compares every arm with the
@@ -121,7 +129,9 @@ param(
 	[string]$OutFile,
 	[string]$Project       = 'Tests/Linq/Tests.csproj',
 	[string]$Tfm           = '',
-	[string]$Configuration = 'Testing'
+	[string]$Configuration = 'Testing',
+	[string]$PackTo,
+	[string]$PackMap
 )
 
 $ErrorActionPreference = 'Stop'
@@ -142,8 +152,21 @@ if ($ExpectHead)
 	}
 }
 
+# In a packed run git has only the commits made from the pack: the map has the local ref of each arm and the commit it stands for.
+$packed       = if ($PackMap) { Get-Content -LiteralPath $PackMap -Raw | ConvertFrom-Json -AsHashtable }
+$reportedHead = if ($packed) { $packed.head } else { $startHead }
+
+if ($PackTo)
+{
+	if ($PackTo -notmatch '^[\w-][\w.-]*$')                     { Exit-WithError "-PackTo is a folder name, not a path: $PackTo" -NextAction 'pass a plain name; the folder is created in the worktree root' }
+	if ($ProbeLog -and [IO.Path]::IsPathRooted($ProbeLog)) { Exit-WithError '-ProbeLog is a full path of this machine' -NextAction 'with -PackTo pass it relative to the worktree root, and let the tests read PROBE_LOG' }
+
+	$pack = Join-Path $Worktree $PackTo
+	if (Test-Path -LiteralPath $pack) { Exit-WithError "$pack exists" -NextAction 'pass another name, or delete the old pack' }
+}
+
 if (-not $OutDir) { $OutDir = Join-Path $Worktree '.build/.agents/probe-arms' }
-New-Item -ItemType Directory -Force $OutDir | Out-Null
+if (-not $PackTo) { New-Item -ItemType Directory -Force $OutDir | Out-Null }
 
 $armList = @($Arms.Split(',', [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim() })
 
@@ -221,7 +244,7 @@ function Get-ProbeComparison([string] $path)
 	}
 }
 
-function Invoke-Arm([string] $name, [string] $commit = $startHead)
+function Invoke-Arm([string] $name, [string] $commit = $reportedHead)
 {
 	if ($ProbeLog -and (Test-Path $ProbeLog)) { Remove-Item $ProbeLog }
 
@@ -349,12 +372,52 @@ if ($MutateFile)
 $armCommit = @{}
 foreach ($arm in $armList | Where-Object { $_ -notin 'head', 'worktree' })
 {
-	$armCommit[$arm] = git -C $Worktree rev-parse --verify --quiet "$arm^{commit}"
+	$ref = if ($packed) { $packed.arms[$arm].ref } else { $arm }
+	$armCommit[$arm] = git -C $Worktree rev-parse --verify --quiet "$ref^{commit}"
 	if ($LASTEXITCODE -ne 0)
 	{
 		# origin/pr/<n> refs can vanish mid-session when another session's fetch prunes them (#6438).
 		Exit-WithError "arm ref '$arm' does not resolve in $Worktree" -NextAction 'pass the commit SHA, or re-fetch it: git fetch origin refs/pull/<n>/head:refs/remotes/origin/pr/<n> --force'
 	}
+}
+
+if ($PackTo)
+{
+	New-Item -ItemType Directory $pack | Out-Null
+
+	# `git archive` converts line endings as a checkout does, so an arm's files are those a checkout here would write.
+	$map = [ordered]@{ head = $startHead; arms = [ordered]@{} }
+	git -C $Worktree archive --format=zip -o "$pack/source-head.zip" $startHead Source
+	if ($LASTEXITCODE -ne 0) { Exit-WithError 'cannot pack Source/ of HEAD' -NextAction 'read the git error above' }
+	foreach ($arm in @($armCommit.Keys))
+	{
+		$index = $map.arms.Count
+		git -C $Worktree archive --format=zip -o "$pack/source-$index.zip" $armCommit[$arm] Source
+		if ($LASTEXITCODE -ne 0) { Exit-WithError "cannot pack Source/ of $arm" -NextAction 'pass a ref that has a Source/ folder' }
+		$map.arms[$arm] = [ordered]@{ ref = "refs/packed/$index"; commit = $armCommit[$arm]; source = "source-$index.zip" }
+	}
+
+	foreach ($file in $fixFiles)
+	{
+		$saved = Join-Path $pack "fix/$file"
+		New-Item -ItemType Directory -Force (Split-Path -Parent $saved) | Out-Null
+		[IO.File]::WriteAllBytes($saved, [IO.File]::ReadAllBytes((Join-Path $Worktree $file)))
+	}
+
+	foreach ($script in 'worktree-probe-arms-packed.ps1', 'worktree-probe-arms.ps1', 'worktree-test.ps1', '_shared.ps1') { Copy-Item "$PSScriptRoot/$script" $pack }
+	if ($MutateFile) { Copy-Item -LiteralPath $MutateFile "$pack/mutations.json" }
+
+	$arguments = [ordered]@{ Filter = $Filter; Provider = $Provider; Arms = $Arms; Project = $Project; Tfm = $Tfm; Configuration = $Configuration }
+	if ($Mutate)      { $arguments.Mutate      = $Mutate }
+	if ($ExpectTests) { $arguments.ExpectTests = $ExpectTests }
+	if ($ProbeLog)    { $arguments.ProbeLog    = $ProbeLog }
+
+	$utf8 = [Text.UTF8Encoding]::new($false)
+	[IO.File]::WriteAllText("$pack/map.json",       ($map       | ConvertTo-Json -Depth 5), $utf8)
+	[IO.File]::WriteAllText("$pack/arguments.json", ($arguments | ConvertTo-Json),          $utf8)
+
+	Write-JsonOutput -InputObject ([ordered]@{ ok = $true; pack = $pack; run = "pwsh -NoProfile -File $PackTo/worktree-probe-arms-packed.ps1"; results = ".build/.agents/$PackTo"; map = $map; fixFiles = $fixFiles; mutations = @($mutations | ForEach-Object name) })
+	exit 0
 }
 
 $results = [System.Collections.Generic.List[object]]::new()
@@ -389,7 +452,8 @@ try
 			}
 		}
 
-		try { $results.Add($(if ($armCommit[$arm]) { Invoke-Arm $arm $armCommit[$arm] } else { Invoke-Arm $arm })) }
+		$commit = if (-not $armCommit[$arm]) { $reportedHead } elseif ($packed) { $packed.arms[$arm].commit } else { $armCommit[$arm] }
+		try { $results.Add((Invoke-Arm $arm $commit)) }
 		finally
 		{
 			if ($arm -ne 'head') { Reset-Source }

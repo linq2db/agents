@@ -57,8 +57,8 @@ Input (named parameters):
                            empty log: on a loaded box the implicit parallel build
                            dies repeatedly where the serial one does not, and
                            splitting the steps makes the next kill diagnosable -
-                           which log is empty says which step died. Slower, so
-                           it is opt-in.
+                           which log is empty says which step died. The tests run
+                           on that build with `--no-build`. Slower, so it is opt-in.
   -SharedCompilation       optional; with -SerialBuild, builds with
                            -p:UseSharedCompilation=true instead of the default
                            false. Reach for it when the build is killed for LOW
@@ -215,10 +215,12 @@ Output (stdout, single JSON object):
     "touched": [ "Tests/Tests.Playground/TestTemplate.cs" ],
                                      // Tests.Playground without -NoBuild: modified / untracked sources whose timestamp was
                                      // set to now before the build, so a probe copied in with an old timestamp compiles
+    "retriedBuild": true,            // only when the build failed without a compiler error (a dead build node, MSB4242), and
+                                     // was run again; the first log is kept beside logPath as *-attempt1.log
     "buildErrors": [ "...: error CS0246: ..." ],
                                      // only when the inline build failed (not with -NoBuild): `dotnet test` drops the
                                      // compiler output, so the script re-runs `dotnet build` into buildLogPath and lists
-                                     // the first 10 errors; empty means the re-run built clean (a transient failure)
+                                     // the first 10 errors; empty means the reruns failed without a compiler error too
     "failureGroups": [ { "test": "TrimLeft", "count": 2, "message": "LinqToDB.LinqToDBException : ..." } ],
                                      // only with -GroupFailures; one entry per failed method
     "hint":      "..."               // only for a recognised environment failure (NuGet cache lock), or
@@ -533,6 +535,14 @@ if (-not $NoBuild -and $Project -match 'Tests\.Playground') {
     }
 }
 
+# A build that failed before it compiled anything: no error line at all, or only MSB4242 (the SDK resolver lost its
+# worker node). One rerun clears it, and without it a queued job loses its place (#4436, #6735).
+function Test-FailedBeforeCompiling([string]$BuildLog) {
+    return -not (Select-String -LiteralPath $BuildLog -Pattern ': error ' | Where-Object { $_.Line -notmatch ': error MSB4242:' })
+}
+
+$retriedBuild = $false
+
 if ($SerialBuild -or $BuildProperty.Count) {
     $buildLogPath = $LogPath -replace '\.log$', '-build.log'
     $buildArgs    = @('build', $projectFull, '-c', $Configuration) + $propArgs
@@ -549,6 +559,12 @@ if ($SerialBuild -or $BuildProperty.Count) {
     try {
         & dotnet @buildArgs *> $buildLogPath
         $buildExit = $LASTEXITCODE
+        if ($buildExit -ne 0 -and (Test-FailedBeforeCompiling $buildLogPath)) {
+            $retriedBuild = $true
+            Copy-Item -LiteralPath $buildLogPath -Destination ($buildLogPath -replace '\.log$', '-attempt1.log') -Force
+            & dotnet @buildArgs *> $buildLogPath
+            $buildExit = $LASTEXITCODE
+        }
     }
     finally {
         Pop-Location
@@ -572,8 +588,9 @@ if ($SerialBuild -or $BuildProperty.Count) {
         exit 1
     }
 
-    # dotnet test would build again without the properties
-    if ($BuildProperty.Count) { $NoBuild = $true }
+    # dotnet test would build again, without the properties and in parallel: a passed -SerialBuild was followed by a
+    # parallel build that died with MSB4242, and no test ran (#6277)
+    $NoBuild = $true
 }
 
 function Get-MSBuildProperty([string]$ProjectPath, [string]$Property, [string]$TargetFramework) {
@@ -719,6 +736,62 @@ finally {
     }
 }
 
+# dotnet test (MTP) reports a failed inline build as one line, "Build failed with exit code: 1", and drops the
+# compiler output (#6330). Build once more to capture it. When that build passes, the failure was transient, and the
+# tests run on its output.
+if (-not $NoBuild -and $exitCode -ne 0 -and (Select-String -LiteralPath $LogPath -Pattern '^Build failed' -Quiet)) {
+    if (-not $buildLogPath) { $buildLogPath = $LogPath -replace '\.log$', '-build.log' }
+    $diagArgs = @('build', $projectFull, '-c', $Configuration, '-nologo')
+    if ($Tfm) { $diagArgs += @('-f', $Tfm) }
+
+    Push-Location -LiteralPath $repoFull
+    try {
+        & dotnet @diagArgs *> $buildLogPath
+        $diagExit = $LASTEXITCODE
+        if ($diagExit -ne 0 -and (Test-FailedBeforeCompiling $buildLogPath)) {
+            & dotnet @diagArgs '-m:2' *> $buildLogPath
+            $diagExit = $LASTEXITCODE
+        }
+        if ($diagExit -eq 0) {
+            $retriedBuild = $true
+            Copy-Item -LiteralPath $LogPath -Destination ($LogPath -replace '\.log$', '-attempt1.log') -Force
+            & dotnet @dotnetArgs '--no-build' *> $LogPath
+            $exitCode = $LASTEXITCODE
+        }
+    }
+    finally {
+        Pop-Location
+    }
+}
+
+# On .NET Framework `dotnet test` can answer "No test projects were found" after a finished build, with --no-build too
+# (#6185, #5772). Run the built test program itself. Build first: the same message also comes with no build at all, and
+# an old program would test old code.
+$ranTestExe = $null
+if ($Tfm -match '^net4\d' -and $exitCode -ne 0 -and (Select-String -LiteralPath $LogPath -Pattern '^No test projects were found' -Quiet)) {
+    Push-Location -LiteralPath $repoFull
+    try {
+        $exeBuildExit = 0
+        if (-not $NoBuild) {
+            if (-not $buildLogPath) { $buildLogPath = $LogPath -replace '\.log$', '-build.log' }
+            & dotnet build $projectFull -c $Configuration -f $Tfm -nologo *> $buildLogPath
+            $exeBuildExit = $LASTEXITCODE
+        }
+        $testExe = & dotnet msbuild $projectFull '-getProperty:TargetPath' "-p:Configuration=$Configuration" "-p:TargetFramework=$Tfm" 2>$null | Select-Object -Last 1
+        if ($exeBuildExit -eq 0 -and $testExe -and (Test-Path -LiteralPath $testExe.Trim())) {
+            $ranTestExe = $testExe.Trim()
+            # the arguments of `dotnet test` without its own: test --project <p> -c <c> -f <tfm> ... --no-build
+            $exeArgs = @($dotnetArgs | Select-Object -Skip 7 | Where-Object { $_ -ne '--no-build' })
+            Copy-Item -LiteralPath $LogPath -Destination ($LogPath -replace '\.log$', '-attempt1.log') -Force
+            & $ranTestExe @exeArgs *> $LogPath
+            $exitCode = $LASTEXITCODE
+        }
+    }
+    finally {
+        Pop-Location
+    }
+}
+
 $summary     = $null
 $failedTests = @()
 $failures    = @()
@@ -828,20 +901,12 @@ if (-not $hint -and $NoBuild -and -not $summary) {
     $hint = '-NoBuild found no runnable build output for this project/TFM/configuration; run once without -NoBuild.'
 }
 
-# dotnet test (MTP) reports a failed inline build as one line, "Build failed with exit code: 1", and drops the
-# compiler output (#6330). Re-run the build once to capture it, and say when the re-run found nothing.
 $buildErrors = @()
 if ($buildFailed -and -not $NoBuild) {
-    if (-not $buildLogPath) { $buildLogPath = $LogPath -replace '\.log$', '-build.log' }
-    $diagArgs = @('build', $projectFull, '-c', $Configuration, '-nologo')
-    if ($Tfm) { $diagArgs += @('-f', $Tfm) }
-    Push-Location -LiteralPath $repoFull
-    try     { & dotnet @diagArgs *> $buildLogPath }
-    finally { Pop-Location }
     $buildErrors = @(Select-String -LiteralPath $buildLogPath -Pattern ': error [A-Z]+\d+:' | ForEach-Object { $_.Line.Trim() } | Select-Object -Unique -First 10)
     if (-not $hint) {
         $hint = if ($buildErrors.Count) { "Build failed; the first compiler errors are in buildErrors, full output in $buildLogPath." }
-                else { "Build failed, but a re-run of dotnet build reported no compiler error: likely transient (build node, file lock). See $buildLogPath and retry." }
+                else { "Build failed, and the automatic reruns of the build gave no compiler error either: likely the machine (build node, file lock, memory). See $buildLogPath and retry." }
     }
 }
 
@@ -859,6 +924,7 @@ $result = [ordered]@{
     logPath      = $LogPath
     buildLogPath = $buildLogPath
     testProgress = $useTestProgress
+    ranTestExe   = $ranTestExe
     createDatabaseAdded = $createDatabaseAdded
     summary      = $summary
     failedTests  = @($failedTests | Select-Object -Unique)
@@ -871,6 +937,7 @@ if ($GroupFailures) { $result['failureGroups'] = @($failureGroups.Values) }
 if ($LinqToDBAsset) { $result['linqToDBAsset'] = $LinqToDBAsset }
 if ($touched.Count) { $result['touched'] = $touched }
 if ($waitedSeconds -ge 2) { $result['waitedForRunSeconds'] = $waitedSeconds }
+if ($retriedBuild) { $result['retriedBuild'] = $true }
 if ($staleBuild)  { $result['staleBuild']   = $staleBuild; if (-not $hint) { $hint = "-NoBuild ran an assembly older than $staleBuild; rebuild (or check the last build log) before trusting this result." } }
 if ($hint)        { $result['hint']         = $hint }
 

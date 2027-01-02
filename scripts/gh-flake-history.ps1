@@ -77,7 +77,7 @@ $runs   = [System.Collections.Generic.List[object]]::new()
 $status = if ($IncludeGreenRuns) { 'completed' } else { 'failure' }
 
 foreach ($wf in $Workflow) {
-    $res = Invoke-GhJson -ArgumentList @(
+    $res = Invoke-GhRead -Json -ArgumentList @(
         'api', "repos/$Repo/actions/workflows/$wf/runs?status=$status&per_page=$Count",
         '--jq', '[.workflow_runs[] | {id, created_at, display_title}]'
     )
@@ -92,7 +92,7 @@ $errors  = [System.Collections.Generic.List[string]]::new()
 $scanned = 0
 
 foreach ($run in $runs) {
-    $jobs = Invoke-GhJson -ArgumentList @(
+    $jobs = Invoke-GhRead -Json -ArgumentList @(
         'api', "repos/$Repo/actions/runs/$($run.id)/jobs?filter=all&per_page=100", '--paginate',
         '--jq', '[.jobs[] | select(.conclusion == "failure") | {id, name, run_attempt}]'
     )
@@ -103,7 +103,7 @@ foreach ($run in $runs) {
     foreach ($job in @($jobs.data) | Where-Object { $_.name -match $JobRegex }) {
         $scanned++
 
-        $ann = Invoke-GhJson -ArgumentList @(
+        $ann = Invoke-GhRead -Json -ArgumentList @(
             'api', "repos/$Repo/check-runs/$($job.id)/annotations?per_page=100",
             '--jq', '[.[] | select(.annotation_level == "failure" and .title != "") | {title, message}]'
         )

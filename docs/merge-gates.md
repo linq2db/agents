@@ -13,7 +13,8 @@ skips it. Nothing server-side stops a bad merge, so the gate is checked by whoev
 ## The merge gate
 
 Run `.claude/scripts/merge-gate.ps1 -Pr <n>` on the head you are about to merge. Merge only when it passes (exit 0).
-Every rule must hold:
+Exit 1 without a JSON object is not a verdict: the check itself broke. Run it again with `*>&1` before reporting a gap.
+(#6712, 2026-12-28) Every rule must hold:
 
 1. **Milestone: the next release.** The milestone titled `<Version>` of `Directory.Build.props` on `origin/master`.
    A PR with none, or with another one, gets that milestone first (a visible metadata change: propose, then confirm),
@@ -30,6 +31,9 @@ Every rule must hold:
 5. **An approval covers the shipped code it saw.** It counts while the PR's own shipped-code patch (measured from its
    merge base with master, blank and comment-only lines ignored) is the same as on the approved commit. A sync from
    master, a test or a docs change keeps it, also after GitHub dismissed it on the push; a shipped-code change voids it.
+   A sync also voids it when master already has some of the PR's own lines, for example after a sibling PR merged: the
+   PR's patch shrinks. Run `merge-gate.ps1 -Pr <n> -NoCi` after such a sync, before saying that the approval holds.
+   (#6723, 2026-12-31: #6722 had added three class declarations that this PR also had.)
 6. **Baselines merge with the PR.** An open `linq2db.baselines` PR on `baselines/pr_<n>` must be mergeable before the
    merge (a conflicting one is rebased with `rebase-baselines-branch.ps1 -Pr <n>`, `-DryRun` first), and is merged
    right after it.
@@ -53,6 +57,11 @@ and an up-front batch authorization (`merge-milestone`) does not either.
    First read its diff against baselines master. When every change only undoes a baseline from a linq2db commit that the
    tested head lacks, don't merge it: run `close-stale-baselines.ps1 -Pr <n> -Comment <reason>` after the merge. (#6709 /
    baselines #2467, 2026-12-27: it would have removed the `ORDER BY` lines from #6708)
+   To prove it, in the baselines clone after a fetch: take the PR's files
+   (`git diff --name-only origin/master...origin/baselines/pr_<n>`), find the master commit `<c>` that last changed them
+   (`git log -1 --format=%H origin/master -- <file>`), then run
+   `git diff --name-only <c>^ origin/baselines/pr_<n> -- <files>`. No output: the PR only undoes `<c>`. When the files
+   have different last commits, check each group against its own. (#6430 / baselines #2396, 2026-12-28)
 4. `merge-gate.ps1 -Pr <n> -Post` passes: merged, milestone set, no baselines PR left open. The merge is not done
    until it does.
 

@@ -228,6 +228,8 @@ Action:
      - `PKV006 Target framework <tfm> is no longer supported` — a TFM dropped since the baseline. Keep the first-release baseline and list the dropped TFMs in `<PackageValidationBaselineFrameworkToIgnore Include="<tfm>;…" />`.
      - `CP0007` / `CP0002` between two TFMs of the **current** package (`Left`/`Right` both `lib/…` of the new build) — a per-TFM API difference the disabled validation was hiding. Not a baseline problem; ask the user whether it is intentional, and if so generate the suppressions with `/api-baselines` scoped to that project.
 
+     When `BaselineVersion` or `EF3BaselineVersion` is raised, drop the `PackageValidationBaselineFrameworkToIgnore` items (`Source/**/*.csproj`) for frameworks the new baseline no longer ships. A leftover item gives no warning.
+
      (6.6.0 shipped EF11 `11.0.0` and the monorepo `linq2db.Identity` first, and `linq2db.Remote.HttpClient.Server` had been off since 6.2.0; bump PR #6351 missed all three. Identity hit the `CP0007` case, HttpClient.Server the `PKV006` one.)
 5. **User-driven commit + push + PR.** Per `/version-bump`'s contract, the skill does not commit / push / open PR automatically. Surface the full diff for confirmation. **Push only once `linq2db.t4models <ver>` is listed on nuget.org** (step 1's verifier) — the re-pin otherwise fails restore with NU1102 and the PR's first CI run is wasted; committing locally earlier is fine. On user `go`:
    - `git add Directory.Build.props Directory.Packages.props` (plus any `.csproj` the validation sub-step touched)

@@ -73,11 +73,15 @@ For the most common case — posting an `/azp run …` CI trigger — use `.clau
 
 Reads such as `gh pr view`, `gh pr checks`, `gh run view` and `gh api …/pulls/<n>` can add about eight lines that start with `hint: if you need to wait for …` and advertise `gh event listen`. They are not part of the result. Add `2>$null` in a loop or where the output is parsed, and check `$LASTEXITCODE` there, because the redirect hides real errors too. With `2>&1` the hint lands in the parsed output. (#6430, 2026-12-20)
 
+Never add `2>$null` to a write (`gh pr edit`, `gh api -X PATCH`): a failed edit then looks like a success. Read the stored text back after it. (#6185, 2027-01-01: a description edit failed unseen)
+
 ## Multi-line `git commit` messages: write to a file + `-F`
 
 The Bash tool is Git Bash (POSIX sh), **not** PowerShell — a PowerShell here-string `git commit -m @'…'@` is not a heredoc there, so the `@'` / `'@` markers leak into the message (mangled subject line `@`, trailing `@` footer), forcing an amend. Bash double-quoted `-m "…"` also command-substitutes backticks (`` `word` `` vanishes). Robust on Windows regardless of shell or content: `Write` the message to `.build/.agents/commit-msg.txt`, then `git commit -F <path>` (and `git commit --amend -F <path>` to fix a botched one). Same trap/fix the `gh … --body-file` rules above address for issue/PR bodies.
 
 Repeated `-m "para"` flags are the simplest Bash-safe multi-paragraph form, but **any body containing `;`, `&&`, `||`, or the name of a hook-banned command must go through `-F <file>`**: a PreToolUse hook sees one opaque command string and cannot tell prose from shell syntax, so a paragraph quoting `CAST(@name AS Decimal(18, 10)); …` fails with `';' chaining`, and a commit message *explaining* a build-server change is blocked by `ban-build-server-shutdown.js`. The same blind spot applies to any tool call whose command string carries prose. (#5723)
+
+**`gh pr create --title` and `gh pr edit --title` have no file option: put a title with backticks in single quotes.** In Bash double quotes the word is run as a command and disappears from the title, and the command still succeeds. Read the title back with `gh pr view <n> --json title`. (#6987: the title lost `Informix` until it was corrected.)
 
 ## Fetch a PR head via `refs/pull/<n>/head` into `origin/pr/<n>`
 
@@ -392,6 +396,20 @@ Get-ChildItem -Path $src -Filter 'pkg.*.nupkg' |
 
 Bit `NuGet/TestToolLocal.ps1` on PR #5539 round-4: the bracket-class filter would have made every `dotnet tool install` from the local source fail with "Cannot find linq2db.cli pointer nuget". Caught by Copilot before merge, but the failure was silent — no exception, just an empty match. Use the broad-filter + regex pattern when you need character-class precision.
 
+### `Get-ChildItem "dir/name*" -Recurse -Filter x` finds nothing
+
+With `-Recurse`, a wildcard in the last path segment is not expanded to folders first. Together with `-Filter` the call returns no files and no error, although `x` exists under a matching folder. Without `-Filter` it can walk the whole tree under `dir`. Resolve the folders first:
+
+```powershell
+# WRONG — 0 results
+Get-ChildItem 'dir/pr6145*' -Recurse -Filter linq2db.dll
+
+# RIGHT — 3 results on the same tree
+Get-Item 'dir/pr6145*' | Get-ChildItem -Recurse -Filter linq2db.dll
+```
+
+A literal folder and `dir/folder/*` both work. (#6145: the empty result was read as "no copy yet", and a download overwrote the library an earlier round had left there.)
+
 ### `%USERPROFILE%` is cmd-only — PowerShell passes it literally
 
 cmd.exe expands `%USERPROFILE%` to the actual profile path; PowerShell does NOT — `--tool-path %USERPROFILE%\tools\x86` invoked from a pwsh prompt passes the literal text `%USERPROFILE%\tools\x86`, and the tool / file system tries to use a directory named `%USERPROFILE%`.
@@ -487,15 +505,15 @@ Don't try to outwait a transient disk-space failure or ignore it as "the build m
 
 **A docfx build-only pass is not reliably "minutes" on a loaded box, and can die with `InvalidPreprocessorException: Error running GetOptions function inside template preprocessor: The operation has timed out`.** At `BelowNormal` alongside other builds one mutation-plus-restore pair of passes outran the 10-minute foreground limit, and the second pass hit that timeout with exit `-1`, leaving the previous pass's `_site` in place. Run it in the background and read the exit code before reading the site; a rerun cleared it, and it says nothing about the content. After a full `docs/build.ps1` dies this way, rerun only the build-only pass, at Normal priority: the API metadata is already generated. (Surfaced on #6265; #6488: a BelowNormal full build ran 5 hours before the timeout, the Normal build-only pass took 4.5 minutes.)
 
-## TFM API availability (net462 / netstandard2.0)
+## TFM API availability (net47 / netstandard2.0)
 
-The `Testing` configuration builds **only the latest TFM** (`$(LatestTargetFramework)`, net11.0 at the time of writing), so a local `dotnet build -c Testing` (and any single-TFM fast iteration) will **not** catch APIs missing on the older TFMs in `<TargetFrameworks>` (`net462`, `netstandard2.0`). Before pushing source that calls a BCL API / extension method newer than .NET Standard 2.0 (e.g. `Enumerable.ToHashSet`, span overloads, `string.Contains(char)`), build one portable TFM locally first:
+The `Testing` configuration builds **only the latest TFM** (`$(LatestTargetFramework)`, net11.0 at the time of writing), so a local `dotnet build -c Testing` (and any single-TFM fast iteration) will **not** catch APIs missing on the older TFMs in `<TargetFrameworks>` (`net47`, `netstandard2.0`). Before pushing source that calls a BCL API / extension method newer than .NET Standard 2.0 (e.g. `Enumerable.ToHashSet`, span overloads, `string.Contains(char)`), build one portable TFM locally first:
 
 ```
 dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f netstandard2.0
 ```
 
-CI's `build` check builds every TFM and otherwise fails with `CS1061 … are you missing a using directive` on the `net462`/`netstandard2.0` leg (`Build Examples (verify)`), costing a full red CI cycle.
+CI's `build` check builds every TFM and otherwise fails with `CS1061 … are you missing a using directive` on the `net47`/`netstandard2.0` leg (`Build Examples (verify)`), costing a full red CI cycle.
 
 **Reading what a polyfill actually compiles to, without a build.** `Meziantou.Polyfill` is a source generator and the repo sets neither `EmitCompilerGeneratedFiles` nor `CompilerGeneratedFilesOutputPath`, so the emitted `.cs` is nowhere on disk. The templates are not manifest resources either — they are static `string` properties on a generated `…__PolyfillContents` type inside `~/.nuget/packages/meziantou.polyfill/<ver>/analyzers/dotnet/cs/Meziantou.Polyfill.dll`, so reflection over that assembly (`Assembly.LoadFrom` → find the type → read `Source_T_System_Threading_Lock` etc.) returns the verbatim source. Use this when a semantic question about a polyfilled type must be settled rather than assumed.
 
@@ -508,11 +526,11 @@ $asm.GetType('Microsoft.CodeAnalysis.Operations.ICollectionExpressionOperation')
 
 Note `Assembly.GetType(string)` returns non-public types too, so check `.IsPublic` when the question is whether *consumers* can use it. And the general form of the lesson: **when the compiler has already answered, believe it over a reflection probe.** (Surfaced on #5873: a `LoadFrom` probe reported `ICollectionExpressionOperation` present in Roslyn 4.8 — it arrives in 4.12 — and that wrong answer was used to contradict a reviewer's correct objection, one turn after a real build had already said `CS0246`. The byte-load reproduces the truth in one call: absent at 4.8.0, public at 4.12.0, and `OperationKind` maxes at 126 vs `CollectionExpression = 127`.)
 
-One settled answer worth not re-deriving: **the `T:System.Threading.Lock` polyfill is `Monitor`-backed and therefore re-entrant**, like the real .NET 9+ type — `private readonly object _lockObject = new();` with `Enter() => Monitor.Enter(_lockObject)`. So recursive acquisition on `net462`/`netstandard2.0` is safe. Caveat: `lock (x)` and `x.EnterScope()` take *different* monitors in the polyfill (the instance vs the inner field), so they are not mutually exclusive — don't mix the two forms on one `Lock` instance.
+One settled answer worth not re-deriving: **the `T:System.Threading.Lock` polyfill is `Monitor`-backed and therefore re-entrant**, like the real .NET 9+ type — `private readonly object _lockObject = new();` with `Enter() => Monitor.Enter(_lockObject)`. So recursive acquisition on `net47`/`netstandard2.0` is safe. Caveat: `lock (x)` and `x.EnterScope()` take *different* monitors in the polyfill (the instance vs the inner field), so they are not mutually exclusive — don't mix the two forms on one `Lock` instance.
 
 When the API is genuinely missing on an older TFM, **prefer enabling the matching `Meziantou.Polyfill` entry** in the `<Polyfill>` opt-in list in `Directory.Build.props` over reworking the call — keep the idiomatic BCL form. The polyfill is TFM-conditional (newer TFMs use the real method), and the supported-polyfill ID list is linked in the props header. Reworking the call (`new HashSet<T>(seq, cmp)` instead of `seq.ToHashSet(cmp)`, etc.) is the fallback when no polyfill exists.
 
-**A polyfilled overload escapes `BannedSymbols.txt` on the old TFMs.** On `net462`/`netstandard2.0` the call binds to the generated `PolyfillExtensions` extension, not to the `M:System.<Type>.<Member>` the ban names, and RS0030 does not report inside the generated polyfill bodies either. The ban is therefore enforced only by the net8+ legs of the Release build: multi-targeted code is still caught there, a project that targets only old TFMs (`Remote.Wcf`, EF3) is not. A polyfill can also differ semantically from the API it stands in for — the `GetMethod(string, int, BindingFlags, …)` polyfill matches parameter types exactly, the native net8+ method goes through the coercing default binder. (#4314: banning the `Type[]` reflection-lookup overloads gave 58 RS0030 sites on net10.0 and 51 on net462 — the gap is exactly the polyfill-bound and `#if NET8_0_OR_GREATER` calls.)
+**A polyfilled overload escapes `BannedSymbols.txt` on the old TFMs.** On `net47`/`netstandard2.0` the call binds to the generated `PolyfillExtensions` extension, not to the `M:System.<Type>.<Member>` the ban names, and RS0030 does not report inside the generated polyfill bodies either. The ban is therefore enforced only by the net8+ legs of the Release build: multi-targeted code is still caught there, a project that targets only old TFMs (`Remote.Wcf`, EF3) is not. A polyfill can also differ semantically from the API it stands in for — the `GetMethod(string, int, BindingFlags, …)` polyfill matches parameter types exactly, the native net8+ method goes through the coercing default binder. (#4314: banning the `Type[]` reflection-lookup overloads gave 58 RS0030 sites on net10.0 and 51 on net462 — the gap is exactly the polyfill-bound and `#if NET8_0_OR_GREATER` calls.)
 
 **Check that a construct is actually unavailable before you downgrade it for an older TFM.** `System.Index` / `Range` (`[^1]`, `[1..]`) compile on every `Source/` TFM. `Source/LinqToDB` uses `[^1]` throughout. The "avoid `[^1]`" line in [`authoring-analyzers.md`](authoring-analyzers.md) is scoped to the analyzer projects, which have a minimal polyfill list. So before replacing idiomatic syntax "for netstandard2.0", grep the target project for an existing use. One hit settles it. (#5978: `results[^1]` was rewritten to an explicit index on an unchecked assumption and had to be reverted.)
 
@@ -524,7 +542,7 @@ Roslyn analyzers, banned-API checks, and Meziantou (`MA*`) rules run **only in R
 dotnet build Source/LinqToDB/LinqToDB.csproj -c Release -f net10.0
 ```
 
-(net10.0 alone surfaces most diagnostics, but not all — `NUnit4001` fired only on net462 in 6.5.1, where `MidpointRounding` has two members.) A test-only change needs the same check against `Tests/Linq/Tests.csproj`. Pick the `-f` that compiles the edit: code under `#if NET11_0_OR_GREATER` (or another TFM gate) needs that TFM's Release build — a net10.0 build skips it and passes vacuously. (#6316)
+(net10.0 alone surfaces most diagnostics, but not all — `NUnit4001` fired only on net462 in 6.5.1, where `MidpointRounding` has two members.) A test-only change needs the same check against `Tests/Linq/Tests.csproj`. Pick the `-f` that compiles the edit: code under `#if NET11_0_OR_GREATER` (or another TFM gate) needs that TFM's Release build — a net10.0 build skips it and passes vacuously. (#6316) Build the other side of the gate too: a field or helper outside the `#if` whose only user is inside it is unused there. (#6185: a field used only by a test under `#if !NETFRAMEWORK` passed the net10.0 build and failed CI with CA1823 on .NET Framework.)
 
 **`LINQ2DB0011` counts every read of a guarded property, `.Count` included.** `Source/CodeGenerators/CutEdgeFollowerAnalyzer.cs` compares the reads of a cut edge (e.g. `SelectQuery.SetOperators`) in a member with its `[CutEdgeFollower(ExpectedReads = …)]`, Release only. A line added beside such a list — a budget charge `ChargeColumnScan(q.SetOperators.Count …)`, a guard — raises the count: update `ExpectedReads` in the same edit, or the Release build fails while Debug passes.
 

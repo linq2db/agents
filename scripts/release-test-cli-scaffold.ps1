@@ -38,7 +38,7 @@ Default behaviour:
   3. Connection strings for docker-backed providers are merged from
      `<RepoRoot>/DataProviders.json` -> `LocalConnectionStrings.Connections`.
      File-based providers (Access, DuckDB, SQLite, SqlCe) compose their CN
-     in-script from `<RepoRoot>/.build/bin/NuGet/Debug/net462/Database/`.
+     in-script from `<RepoRoot>/.build/bin/NuGet/Debug/net47/Database/`.
   4. Azure + Azure.MI providers are skipped by default (they need an
      externally-hosted Azure SQL DB). Their committed baselines under
      `Tests/Tests.T4/Cli/All/{Azure,AzureMI}` still exist: when a change moves
@@ -124,7 +124,7 @@ if (-not (Test-Path $dpJsonPath)) {
 }
 
 # --- Path resolution (mirrors CLI.ttinclude's MSBuild property expansion) -----------------------
-$databasesPath = Join-Path $RepoRoot '.build\bin\NuGet\Debug\net462\Database'
+$databasesPath = Join-Path $RepoRoot '.build\bin\NuGet\Debug\net47\Database'
 $artifactsPath = Join-Path $RepoRoot '.build'
 $cliOutRoot    = Join-Path $RepoRoot 'Tests\Tests.T4\Cli'
 

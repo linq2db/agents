@@ -4,7 +4,7 @@
 #   -Action init       scaffold .claude/plans/<key>/plan.md from the template
 #   -Action validate   schema completeness; ok=false with per-block errors (-Done: the exit check —
 #                      a still-pending gate and a TO-n with no test named in G-01 become errors;
-#                      -Summary: counts and errors only)
+#                      -Summary: counts and errors only; with reconcile, counts instead of the authorized / covered lists)
 #   -Action gates      derive the applicable definition-of-done gate subset from P6
 #   -Action reconcile  report changed files that no P6 edit-point authorizes
 #   -Action gap-report render .claude/plans/<key>/gaps.md as counts + dominant class
@@ -376,6 +376,17 @@ function Invoke-Validate {
     }
     if ($editPoints.Count -eq 0) { $errors += 'P6 : no edit-point row found (a row must lead with `- E-<n>`)' }
 
+    # Tier S is for three files at most. Every path of a row counts: one row can hold two. (#6830: four files at Tier S,
+    # and the three review findings all sat in what P7 and P8 would have asked.)
+    if ($planTier -eq 'S') {
+        $tierFiles = @(Get-BlockRows -Block $p6 | Where-Object { $_ -match '^-\s*[*_]{0,2}E-\d+' } |
+            ForEach-Object { [regex]::Matches($_, '`((?:[^`:/\s]+/)+[^`:/\s]+\.\w+)(?=[`:])') } |
+            ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        if ($tierFiles.Count -gt 3) {
+            $warnings += "P6 : a Tier S plan names $($tierFiles.Count) files, and the tier is for three at most -- take Tier M (work-plan.md, the tier table)"
+        }
+    }
+
     # P7 rows each carry exactly one verdict.
     $p7 = Get-Block -Blocks $blocks -Id 'P7'
     foreach ($row in (Get-BlockRows -Block $p7)) {
@@ -446,6 +457,33 @@ function Invoke-Validate {
         }
     }
 
+    # work-plan.md -> P8: a plan that edits user-facing text checks its statements against the code. #6810: none of six
+    # new guides had such an obligation, and 17 of the 31 review findings were in them. The dates keep older plans silent:
+    # without them it fires on most plans that edit documentation. Tier S has no P8, so there a P2 or P9 row says it.
+    $textCutoff = '2027-01-02'
+    $approvedAt = [regex]::Match(($lines -join "`n"), '\*\*Approved-at:\*\*\s*(\d{4}-\d{2}-\d{2})')
+    $textByAmendment = $false
+    $textPaths  = @(foreach ($row in (Get-BlockRows -Block $p6)) {
+        if ($row -notmatch '^-\s*[*_]{0,2}E-\d+') { continue }
+        $byAmendment = [regex]::Matches($row, '\bA-\d+\b') | Where-Object { $amendDates[$_.Value] -ge $textCutoff }
+        if ($approvedAt.Success -and $approvedAt.Groups[1].Value -lt $textCutoff -and -not $byAmendment) { continue }
+        $rowText = @(Get-RowPaths -Row $row | ForEach-Object { $_ -replace ':\d.*$', '' } |
+            Where-Object { $_ -match '^(docs/source/.*(\.md|/|\*)|Source/Skills/.*|Source/.*/(readme|SKILL)\.md|NuGet/.*\.md)$' })
+        if ($rowText.Count -gt 0 -and $byAmendment) { $textByAmendment = $true }
+        $rowText
+    })
+    if ($textPaths.Count -gt 0) {
+        $proofRows = if ($planTier -eq 'S') { @(Get-BlockRows -Block $p2) + @(Get-BlockRows -Block (Get-Block -Blocks $blocks -Id 'P9')) }
+                     else { @(Get-BlockRows -Block $p8 | Where-Object { $_ -match '^-\s*[*_]{0,2}TO-\d+' }) }
+        if (-not ($proofRows -match 'against the code')) {
+            $where = if ($planTier -eq 'S') { 'P2 or P9 row' } else { 'TO-n' }
+            $msg   = "P8 : P6 edits user-facing text ($(@($textPaths | Select-Object -Unique -First 3) -join ', ')) but no $where checks its statements 'against the code' -- add one, in those words (work-plan.md -> P8)"
+            # a plan with no approval date may be an old one, so it only gets the warning
+            $dated = ($approvedAt.Success -and $approvedAt.Groups[1].Value -ge $textCutoff) -or $textByAmendment
+            if ($Done -and $dated) { $errors += $msg } else { $warnings += $msg }
+        }
+    }
+
     # P9 gate results.
     $p9 = Get-Block -Blocks $blocks -Id 'P9'
     foreach ($row in (Get-BlockRows -Block $p9)) {
@@ -475,6 +513,30 @@ function Invoke-Validate {
             if ($tail.Length -lt 10) {
                 $errors += "P9 : a $($Matches[1]) gate must name what is therefore unverified -- $row"
             }
+        }
+    }
+
+    # An applicable gate with no row at all was never looked at, and nothing above sees it. #6827: no G-02, G-04 or
+    # G-10 row, and the unread baselines held a finding. An error for plans approved from 2027-01-01.
+    if ($Done) {
+        $recorded = @(Get-BlockRows -Block $p9 | Where-Object { $_ -match '^-\s+[`*_]*G-\d+' } |
+            ForEach-Object { [regex]::Matches(($_ -split ':', 2)[0], 'G-\d+') } | ForEach-Object { $_.Value })
+        $missing  = @((Get-PlanGates -Lines $lines -Blocks $blocks).gates | Where-Object { $_.applies -and $recorded -notcontains $_.id })
+        $approved = [regex]::Match(($lines -join "`n"), '\*\*Approved-at:\*\*\s*(\d{4}-\d{2}-\d{2})')
+        foreach ($g in $missing) {
+            $msg = "P9 : $($g.id) applies ($($g.why)) but has no row -- $($g.name): record its result"
+            if ($approved.Success -and $approved.Groups[1].Value -ge '2027-01-01') { $errors += $msg } else { $warnings += $msg }
+        }
+    }
+
+    # work-plan.md -> P3: the PR body's behaviour section is built from this list. #6827: without it, a flipped public
+    # property and JSON option files were missing from the PR text.
+    if ($planTier -ne 'S') {
+        $editsSource = @(Get-BlockRows -Block (Get-Block -Blocks $blocks -Id 'P6') | ForEach-Object { Get-RowPaths -Row $_ } |
+            Where-Object { $_ -match '^Source/' -and $_ -notmatch '\.md$' }).Count -gt 0
+        $p3Text      = @(Get-BlockRows -Block (Get-Block -Blocks $blocks -Id 'P3')) -join "`n"
+        if ($editsSource -and $p3Text -notmatch '(?i)user-visible (delta|change)') {
+            $warnings += "P3 : P6 edits Source/ but there is no 'User-visible deltas vs master' list -- add one line per change a user can see, or 'none' with the reason (work-plan.md -> P3)"
         }
     }
 
@@ -709,7 +771,7 @@ function Invoke-Validate {
     }
     # A category added to the sweep is owed only by records dated from its arrival; keylessLocalTables, added
     # without a date, failed #5708's A-24 written the same day.
-    $sweepCatSince = @{ throwsGates = '2026-11-30'; limitationGates = '2026-12-15' }
+    $sweepCatSince = @{ throwsGates = '2026-11-30'; limitationGates = '2026-12-15'; anyExceptionAssertions = '2026-12-29'; longIdentityTables = '2026-12-29'; longColumnsOnAccess = '2026-12-30'; issueCitedValues = '2027-01-02' }
     $sweepCatsAt = { param([string]$date) @($sweepCats | Where-Object { -not $sweepCatSince.ContainsKey($_) -or ($date -and $date -ge $sweepCatSince[$_]) }) }
     if ($g01Rows.Count -gt 0 -and $sweepCats.Count -gt 0) {
         $sweepRecs = @()
@@ -741,6 +803,26 @@ function Invoke-Validate {
         if ($row.Length -lt 40 -and $row -notmatch '—|--|because|measured') {
             $warnings += "P10 : entry looks reasonless, and a reasonless entry suppresses nothing -- $row"
         }
+    }
+
+    # work-plan.md -> P10: accepting a change against released behaviour needs a probe. One warning for the block (#6723).
+    $unprobed = @(Get-BlockRows -Block $p10 | Where-Object {
+        $_ -match '^-\s' -and
+        $_ -match '(?i)\b(unprobed|not (been )?(probed|measured)|unmeasured|reasoned|inherent)\b' -and
+        $_ -match '(?i)\b(master|regress\w*|shipped|released)\b' })
+    if ($unprobed.Count -gt 0) {
+        $first = $unprobed[0].Substring(0, [Math]::Min(120, $unprobed[0].Length))
+        $warnings += "P10 : $($unprobed.Count) entry(ies) that compare with master call something unprobed, not measured, reasoned or inherent -- check that an input on which the old and the new form can differ was run, or move that part to P4 -- e.g. '$first'"
+    }
+
+    # The same claim without any run named: "on master too", "the same SQL as before". (#6830: two such entries were wrong.)
+    $uncited = @(Get-BlockRows -Block $p10 | Where-Object {
+        $_ -match '^-\s' -and
+        $_ -match '(?i)\b(on master (too|as well)|as on master|same as (on )?master|same\b[^.;]{0,60}\bas before)\b' -and
+        ($_ -replace '(?i)\b(unprobed|unmeasured|not (been )?(probed|measured|run))\b') -notmatch '(?i)\b(probed?|probes|measured|ran|reran|run|runs|tests?|tested|baselines?|reproduced|verified|checked|bisect\w*)\b|`[0-9a-f]{7,40}`' })
+    if ($uncited.Count -gt 0) {
+        $first = $uncited[0].Substring(0, [Math]::Min(120, $uncited[0].Length))
+        $warnings += "P10 : $($uncited.Count) entry(ies) say the same as master or as before and name no run -- run that exact shape on master and say so, or move the claim to P4 -- e.g. '$first'"
     }
 
     # P10 ids: a cited `L-n` must be defined by a P10 entry. A promised P10 line that an edit never wrote reads
@@ -908,12 +990,16 @@ function Invoke-Validate {
         # An amendment can change a planned mechanism without P6 citing it: it carries a `re-derives:` line, names an
         # E-n in its own text, or names a P6 file by bare file name. #6157 A-9 did all three, no critic round named it,
         # and both of review round 2's majors sat in what it changed. Errors from 2026-11-03; older entries warn.
+        # A line that says `none` and names no planned item is no change (#6726 A-3, the record of a conflict-free merge).
         foreach ($e in $entries) {
             if (& $addsEditPoints $e) { continue }
             if ($p12Text -match "\b$([regex]::Escape($e.id))\b") { continue }
 
             $reasons = @()
-            if ($e.text -match '(?i)re-derives:') { $reasons += 'a re-derives: line' }
+            $changing = @([regex]::Matches($e.text, '(?i)re-derives:([^\n]*)') |
+                ForEach-Object { $_.Groups[1].Value } |
+                Where-Object { $_ -notmatch '(?i)^\s*none\s*([-–—.,;(]|$)' -or $_ -match '\b(SC|U|D|E|TO|R|L)-\d+' })
+            if ($changing.Count -gt 0) { $reasons += 'a re-derives: line' }
             if ($e.text -match '\bE-\d+\b') { $reasons += 'an E-n named in its text' }
             $bareFiles = @([regex]::Matches($e.text, '`([A-Za-z0-9_.{}]+\.(?:cs|fs|vb|ps1|props|targets|csproj))(?::[\d-]+)?`') |
                 ForEach-Object { $_.Groups[1].Value } |
@@ -939,6 +1025,41 @@ function Invoke-Validate {
                 $msg   = "P11 : $($e.id) cites $($unknown -join ', ') but P6 has no such row -- add the E-n row to P6; until then -Action reconcile reports its files as unplanned"
                 $dated = [regex]::Match($e.text, '\((\d{4}-\d{2}-\d{2})[,)]')
                 if ($dated.Success -and $dated.Groups[1].Value -ge '2026-12-01') { $errors += $msg } else { $warnings += $msg }
+            }
+        }
+
+        # An amendment that changes a condition in product code can empty the controls recorded before it. work-plan.md
+        # has the rule, and #6824's A-9 changed an exception without it: three of the round's findings (MIN004, MIN005,
+        # SUG001) were tests that no recorded mutation turned red any more. The entry carries a `mutations:` line.
+        # Errors from 2026-12-31. A line that says "pending" passes until -Done.
+        $p9Text      = Get-Block -Blocks $blocks -Id 'P9'
+        $p9Text      = if ($null -ne $p9Text) { $p9Text.lines -join "`n" } else { '' }
+        $sourceIds   = @($p6Lines | Where-Object { $_ -match '^-\s+(?:\*\*)?E-\d+' -and $_ -match '\bSource/' } |
+            ForEach-Object { [regex]::Match($_, 'E-\d+').Value })
+        if ($sourceIds.Count -gt 0 -and $p9Text -match '(?i)\bmutations?\b|\bmutants?\b') {
+            foreach ($e in $entries) {
+                $cited = @([regex]::Matches($e.text, '\bE-\d+\b') | ForEach-Object { $_.Value } | Where-Object { $sourceIds -contains $_ })
+                if ($cited.Count -eq 0) { continue }
+                # the record lines quote test-layout terms, not the change
+                $prose = [regex]::Replace($e.text, '(?im)^\s*(?:-\s+)?(?:conventions|class|re-derives|mutations):[^\n]*', '')
+                if ($prose -notmatch '(?i)\b(?:conditions?|predicates?|guards?|early returns?|short-circuits?|refus(?:es|ed|al)|admits?|admitted)\b') { continue }
+
+                $record = [regex]::Match($e.text, '(?im)^\s*(?:-\s+)?mutations:[^\n]*').Value
+                $msg    = $null
+                if (-not $record) {
+                    $msg = "P11 : $($e.id) changes a condition in product code ($(($cited | Select-Object -Unique) -join ', ')) and G-01 records mutations, but it has no mutations: line -- run each recorded mutation again on the amended tree and give its result, or say why the change doesn't reach it"
+                }
+                elseif ($record -match '(?i)\bpending\b') {
+                    if ($Done) { $errors += "P11 : $($e.id)'s mutations: line is still pending at the exit check" }
+                    else { $warnings += "P11 : $($e.id)'s mutations: line is pending" }
+                    continue
+                }
+                elseif ($record -notmatch '(?i)\bred\b|\bsurviv|\bgreen\b|\bnot reached\b') {
+                    $msg = "P11 : $($e.id)'s mutations: line gives no result -- write red / survived for each mutation run again, and 'not reached' with the reason for the others"
+                }
+                if (-not $msg) { continue }
+                $dated = [regex]::Match($e.text, '\((\d{4}-\d{2}-\d{2})[,)]')
+                if ($dated.Success -and $dated.Groups[1].Value -ge '2026-12-31') { $errors += $msg } else { $warnings += $msg }
             }
         }
 
@@ -1387,6 +1508,9 @@ function Get-RowPaths {
 
     # a `{a,b}` brace list names several paths; -Reconcile matches literal paths only (#5956: 98 false "unplanned")
     $tokens = @([regex]::Matches($Row, '`([^`]+)`') | ForEach-Object { Expand-BraceList $_.Groups[1].Value })
+    # a quoted command is not a path, though `git diff origin/master` has a slash (#6723: false "vanished"). Don't
+    # filter on spaces instead: `Data/Create Scripts/x.sql` is a real path.
+    $tokens = @($tokens | Where-Object { $_ -notmatch '^(git|gh|dotnet|pwsh|node)\s' })
     $paths  = @($tokens | Where-Object { $_ -match '/' -or $_ -match '^[\w.\-]+\.(cs|csproj|fsproj|vbproj|props|targets|json|md|slnx|slnf|txt|yml|yaml|ps1|xml|cmd)(:.*)?$' -or $_ -match '^\.(editorconfig|gitattributes|gitignore|gitmodules|runsettings)$' })
     if ($paths.Count -gt 0) { return $paths }
     if ($tokens.Count -gt 0) { return @($tokens[0]) }
@@ -1395,13 +1519,11 @@ function Get-RowPaths {
 
 # ---------------------------------------------------------------- gates
 
-function Invoke-Gates {
-    param([string] $PlanKey)
+# The gates of definition-of-done.md with whether P6 makes each applicable; shared by -Action gates and validate -Done.
+function Get-PlanGates {
+    param([string[]] $Lines, [object[]] $Blocks)
 
-    $planPath = Get-PlanPath -PlanKey $PlanKey
-    $lines    = Read-PlanLines -Path $planPath
-    $blocks   = Split-PlanBlocks -Lines $lines
-    $p6       = Get-Block -Blocks $blocks -Id 'P6'
+    $p6 = Get-Block -Blocks $Blocks -Id 'P6'
 
     $paths = @()
     foreach ($row in (Get-BlockRows -Block $p6)) {
@@ -1438,7 +1560,7 @@ function Invoke-Gates {
     # confirming what the diff already shows. An absent or unparseable tier leaves this at M and the gate
     # applies - the failure direction that costs one call rather than a maintainer's review round.
     $planTier = 'M'
-    foreach ($l in $lines) { if ($l -match '\*\*Tier:\*\*\s*([SML])\b') { $planTier = $Matches[1]; break } }
+    foreach ($l in $Lines) { if ($l -match '\*\*Tier:\*\*\s*([SML])\b') { $planTier = $Matches[1]; break } }
     $needsReview   = $planTier -ne 'S'
 
     $gates = @()
@@ -1453,11 +1575,21 @@ function Invoke-Gates {
     $gates += [ordered]@{ id = 'G-09'; name = 'Diff got an adversarial read before the PR opened';  applies = $needsReview;     why = "plan is Tier $planTier" }
     $gates += [ordered]@{ id = 'G-10'; name = 'PR body matches the code and the plan';               applies = $true;            why = 'always; blocked until the PR exists' }
 
+    return [pscustomobject]@{ paths = @($paths); gates = @($gates) }
+}
+
+function Invoke-Gates {
+    param([string] $PlanKey)
+
+    $lines    = Read-PlanLines -Path (Get-PlanPath -PlanKey $PlanKey)
+    $planned  = Get-PlanGates -Lines $lines -Blocks (Split-PlanBlocks -Lines $lines)
+    $gates    = $planned.gates
+
     Write-JsonOutput ([ordered]@{
         ok          = $true
         action      = 'gates'
         key         = $PlanKey
-        editPoints  = @($paths)
+        editPoints  = @($planned.paths)
         applicable  = @($gates | Where-Object { $_.applies } | ForEach-Object { $_.id })
         gates       = @($gates)
         definedIn   = '.claude/docs/definition-of-done.md'
@@ -1589,7 +1721,7 @@ function Invoke-Reconcile {
     }
 
     $ok = ($unplanned.Count -eq 0 -and $vanished.Count -eq 0 -and $unamended.Count -eq 0 -and $planErrors.Count -eq 0)
-    Write-JsonOutput ([ordered]@{
+    $report = [ordered]@{
         ok         = $ok
         action     = 'reconcile'
         key        = $PlanKey
@@ -1606,7 +1738,12 @@ function Invoke-Reconcile {
                      elseif ($vanished.Count -gt 0) { 'each vanished edit-point names a file this diff no longer changes: find the commit that moved it (often a master or stacked-base merge), then re-derive the decisions that rest on it and withdraw the row in a P11 amendment. On a stacked branch pass -Base <parent branch>, or the parent''s files read as present' }
                      elseif ($planErrors.Count -gt 0) { 'resolve the P9/P11 validate errors before pushing: they mark an amendment whose obligations were skipped' }
                      else { $null }
-    })
+    }
+    if ($Summary) {
+        $report.authorized = $authorized.Count
+        $report.covered    = @($matched).Count
+    }
+    Write-JsonOutput $report
     if (-not $ok) { exit 1 }
 }
 

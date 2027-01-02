@@ -16,6 +16,18 @@ Re-run it after touching `Get-RawStringLines` or the sweep's per-line checks.
 A second head file, `testdata/test-diff-sweep.lambda-chains.fixture.cs`, checks `Test-LambdaRootChain`: a chain rooted
 at a lambda's own parameter (lines 7-8) goes to `chains`, while a nested chain that is not (lines 9-11) stays in
 `nestedChains`.
+
+A third, `testdata/test-diff-sweep.any-exception.fixture.cs`, checks `anyExceptionAssertions` (bare `Throws.Exception` on lines 36
+and 42, none of the constrained ones) and `longIdentityTables` (lines 8 and 20, not the short table name or the class without identity).
+
+A fourth, `testdata/test-diff-sweep.long-columns.fixture.cs`, checks `longColumnsOnAccess`: the 64-bit columns of tests
+that reach Access (lines 11, 40 and 47, the last with its rows inline below the call), not those of a test excluding it (also in a wrapped list) or stored as another type.
+
+A fifth, `testdata/test-diff-sweep.cited-values.fixture.cs`, checks `issueCitedValues` (lines 9 and 15, not a list whose comment names no
+issue, one with the issue only in the test's description or opening the comment with its URL, a plain `[Values]` or values that are not an enum's).
+
+A sixth, `testdata/test-diff-sweep.wrong-result-exclusions.fixture.cs`, checks `issueCitedExclusions`: an exclusion that cites an issue
+(line 7) or describes a wrong result without one (lines 12 and 17), not one for a refusal, a wrong result only in the XML doc, or a whitelist.
 #>
 
 [CmdletBinding()]
@@ -26,6 +38,10 @@ $ErrorActionPreference = 'Stop'
 $sweep   = Join-Path $PSScriptRoot 'test-diff-sweep.ps1'
 $fixture = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.raw-strings.fixture.cs'
 $lambdas = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.lambda-chains.fixture.cs'
+$anyExc  = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.any-exception.fixture.cs'
+$longs   = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.long-columns.fixture.cs'
+$cited   = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.cited-values.fixture.cs'
+$wrong   = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.wrong-result-exclusions.fixture.cs'
 $dir     = Join-Path ([IO.Path]::GetTempPath()) ("sweep-selftest-" + [guid]::NewGuid().ToString('N'))
 $failed  = $false
 
@@ -47,6 +63,10 @@ try {
 	git -C $dir update-ref refs/remotes/origin/master HEAD
 	Copy-Item -LiteralPath $fixture -Destination "$dir/Tests/RawStringFixture.cs"
 	Copy-Item -LiteralPath $lambdas -Destination "$dir/Tests/LambdaChainFixture.cs"
+	Copy-Item -LiteralPath $anyExc -Destination "$dir/Tests/AnyExceptionFixture.cs"
+	Copy-Item -LiteralPath $longs -Destination "$dir/Tests/LongColumnFixture.cs"
+	Copy-Item -LiteralPath $cited -Destination "$dir/Tests/CitedValuesFixture.cs"
+	Copy-Item -LiteralPath $wrong -Destination "$dir/Tests/WrongResultFixture.cs"
 	git -C $dir add -A
 	git -C $dir commit -q -m head
 
@@ -59,6 +79,11 @@ try {
 	Assert-Lines 'continuationChains' (& $raw $r.continuationChains) @()
 	Assert-Lines 'lambda-rooted chains' (& $lam $r.chains) @(7, 8)
 	Assert-Lines 'other nested chains' (& $lam $r.nestedChains) @(9, 10, 11)
+	Assert-Lines 'bare Throws.Exception' @($r.anyExceptionAssertions | Where-Object { $_.file -like '*AnyExceptionFixture.cs' } | ForEach-Object { $_.line }) @(36, 42)
+	Assert-Lines 'long identity table names' @($r.longIdentityTables | ForEach-Object { $_.line }) @(8, 20)
+	Assert-Lines '64-bit columns on Access' @($r.longColumnsOnAccess | ForEach-Object { $_.line }) @(11, 40, 47)
+	Assert-Lines 'enum values left out for an issue' @($r.issueCitedValues | ForEach-Object { $_.line }) @(9, 15)
+	Assert-Lines 'exclusions for a wrong result' @($r.issueCitedExclusions | Where-Object { $_.file -like '*WrongResultFixture.cs' } | ForEach-Object { $_.line }) @(7, 12, 17)
 	Assert-Lines 'clean tree: files not swept' @($r.uncommittedNotSwept.Count) @(0)
 
 	Add-Content -LiteralPath "$dir/Tests/LambdaChainFixture.cs" -Value '// changed'

@@ -121,6 +121,27 @@ letting through:
      *A provider-specific SQL test goes in that provider's `TestBase` fixture*. (#6448 MIN001.) Measured:
      `origin/pr/6448` 1 hit, `OracleForUpdateTests`; `origin/master~300...origin/master` 1, a false positive
      (`IdentityStoreVariantTests` derives `TestBase` through `IdentityTestData`), so read each.
+ 25. `anyExceptionAssertions`: an added bare `Throws.Exception`, with nothing after it on the same or the next line that
+     pins the message or the type. It also passes on an unrelated failure - testing.md -> *Any exception accepted*.
+     (#6863: an insert refused by Oracle for another reason than the test's.) Measured: `7c05cc79d` 1 hit, that one;
+     `origin/master~300...origin/master` 16, all of them bare.
+ 26. `longIdentityTables`: an added class with `[Identity]` / `[SequenceName]` whose table name (`[Table("x")]` /
+     `Name = "x"`, else the class name) is longer than 20 characters - testing.md -> *Naming a test entity's table*. It
+     fails only where the test reaches Oracle 11 or Firebird < 4, so read each hit. A fluent `.IsIdentity()`, a constant
+     as the name and a name passed to `CreateLocalTable` are not seen. (#6863: `RepeatingSubqueryIdentity`.) Measured: `7c05cc79d` 1 hit, that one;
+     `origin/master~300...origin/master` 4.
+ 27. `longColumnsOnAccess`: an added mapped class with a `long` / `ulong` column, passed to an added `CreateLocalTable` in a
+     test whose `[DataSources]` doesn't exclude Access (or whose `[IncludeDataSources]` names it) - Access has no 64-bit
+     integer type, so `CREATE TABLE` fails on every Access leg - testing.md -> *Access has no 64-bit integer column*. A
+     column with another `DataType` / `DbType` is skipped. Not seen: a value converter to `long` (#6189), a `long` added to
+     an existing class. (#5943, #6189, #6268: each found by the Access legs.) Measured: #6268 at `a8da644d2` 1 hit, the
+     column; at `ba93ae97a`, fixed, 0; #5943 at `45e56fa0d` 2; `origin/master~300...origin/master` 0.
+ 28. `issueCitedValues`: an added `[Values(X.A, X.B)]` on a parameter of enum `X`, in a test whose `//` comment cites an
+     issue - an arm left out because it fails is gated instead ([ThrowsWhen], or its own method under [ActiveIssue]) -
+     testing.md -> *When the arm throws on every provider*. A comment that opens with the issue's URL names the issue the
+     test covers and is skipped. A list kept for another reason is a false positive, so read each hit. (#6766 SUG002;
+     fix-6541 MIN001 is the same miss through an array, which is not seen.) Measured: `origin/pr/6766` 1 hit, SUG002;
+     `origin/master~300...origin/master` 1, and 8 without the URL rule.
 
 Raw strings
 -----------
@@ -178,9 +199,11 @@ a `Sql.Ext` / `Sql.Window` / options builder. Chain-split leaves it on the call'
 Output: one JSON document — { base, path, uncommittedNotSwept: [file] (not a category), chains: [{file, line, text}], nestedChains: [...],
 narrowedSets: [{file, line, attribute, lineAbove, hasReason}], narrowedWithoutReason: [the narrowedSets entries whose
 lineAbove is not a comment; a single-provider translator test is exempt, so read them], issueCitedExclusions: [the narrowedSets
-entries whose reason cites an issue number: an excluded provider that returns a wrong result is gated with
+entries whose reason cites an issue number, and the [DataSources(...)] exclusions whose // reason describes a wrong result without
+one (lose, wrong, drop, ignore, incorrect; #6736 MIN001): an excluded provider that returns a wrong result is gated with
 [ActiveIssue(<n>, Configurations = ...)] instead (testing.md; #6615 SUG002, #6326 SUG001). A provider limitation tracked by an
-issue is a valid exclusion, so read each], shouldlySubjectGates: [{file, line, errorMessage}],
+issue is a valid exclusion, so read each], issueCitedValues: [{file, line, text, comment}; check 28],
+shouldlySubjectGates: [{file, line, errorMessage}],
 typeOnlyShouldlyGates: [{file, line, text}], continuationIndents: [{file, line, text, expectedTabs, actualTabs}],
 unanchoredAssertionGates: [{file, line, errorMessage}], limitationGates: [{file, line, details}; a gate whose
 Details names a missing feature or another defect, which its issue's fix may not remove: read each],
@@ -188,12 +211,12 @@ narrowedContinuations: [{file, line, attribute, text}],
 cacheMissOutsideQueryCacheTest: [{file, line, test, text}], handDuplicatedAreEqual: [{file, line, text}],
 invisibleChars: [{file, line, codepoint}], issueNamedMembers: [{file, line, name}], localModels: [{file, line, name, columns}],
 attributePadding: [{file, line, text, column, neighbourColumn}], issueFixtureFiles: [{file}],
-shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}], trailingWhitespace: [{file, line, text}], keylessLocalTables: [{file, line, name}], throwsGates: [{file, line, attribute, text}], continuationChains: [{file, line, text}], oneLineQueries: [{file, line, text}], dbLessFixtures: [{file, line, name}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
+shouldlyThrowAssertions: [{file, line, text}], regionBlocks: [{file, line, text}], memberSpacing: [{file, line, text}], tracingWithoutDefault: [{file, line, text}], trailingWhitespace: [{file, line, text}], keylessLocalTables: [{file, line, name}], throwsGates: [{file, line, attribute, text}], continuationChains: [{file, line, text}], oneLineQueries: [{file, line, text}], dbLessFixtures: [{file, line, name}], anyExceptionAssertions: [{file, line, text}], longIdentityTables: [{file, line, name, length}], longColumnsOnAccess: [{file, line, name, text}] }. `invisibleChars` is not test-specific: run with `-Path Source/` to
 sweep product code for a raw U+FEFF / U+FFFD / control character a diff renders as nothing (#5991 NIT008).
 #>
 
 param(
-	[Parameter(Mandatory)][string]$Repo,
+	[Parameter(Mandatory)][Alias('RepoRoot')][string]$Repo,
 	[string]$Base = 'origin/master',
 	[string]$Ref,
 	[string]$Path = 'Tests/',
@@ -264,6 +287,7 @@ $typeOnly    = @()
 $indents     = @()
 $unanchored  = @()
 $limitations = @()
+$citedValues = @()
 $continued   = @()
 $cacheCalls  = @()
 $areEquals   = @()
@@ -298,6 +322,13 @@ $pendingLocal = $null
 # check 20: added mapped classes without a key, the one still being read, and each file's added lines
 $keylessModels = @()
 $pendingKeyless = $null
+# check 25: an added line ending in a bare `Throws.Exception`, whose next line may still constrain it
+$anyException = @()
+$pendingAny   = $null
+# check 26: added identity classes with a long table name, read together with check 20
+$longIdentity = @()
+# check 27: added mapped classes with a 64-bit integer column, read together with check 20
+$longModels   = @()
 $addedByFile   = @{}
 $pendingGate = $null
 # the opening text of a provider attribute whose closing `)]` has not been seen yet, added or context line
@@ -484,6 +515,10 @@ function Get-RawLinesOf([string] $path) {
 }
 
 foreach ($l in $diff) {
+	if ($pendingAny) {
+		if ($l -notmatch '^[+ ]\s*\.') { $anyException += $pendingAny }
+		$pendingAny = $null
+	}
 	if ($pendingTrace -and ($l -match '^\+\+\+ ' -or $l -match '^@@ ')) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
 	if ($l -match '^\+\+\+ b/(.*?)\t?$') { $file = $Matches[1]; $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; $locals = @{}; $pendingLocal = $null; $pendingKeyless = $null; continue }
 	if ($l -match '^\+\+\+ ')          { continue }
@@ -528,11 +563,22 @@ foreach ($l in $diff) {
 		$body20 = if ($l.Length -gt 0) { $l.Substring(1) } else { '' }
 		if ($body20 -match "^\t{$($pendingKeyless.tabs)}\}") {
 			if ($pendingKeyless.mapped -and -not $pendingKeyless.keyed) { $keylessModels += $pendingKeyless }
+			if ($pendingKeyless.mapped -and $pendingKeyless.longLine) { $longModels += $pendingKeyless }
+			if ($pendingKeyless.identity -and $pendingKeyless.table.Length -gt 20) {
+				$longIdentity += [pscustomobject]@{ file = $pendingKeyless.file; line = $pendingKeyless.line; name = $pendingKeyless.table; length = $pendingKeyless.table.Length }
+			}
 			$pendingKeyless = $null
 		}
 		else {
 			if ($body20 -match '\[[^\]]*\b(PrimaryKey|Identity)\b|\bIsPrimaryKey\s*=\s*true') { $pendingKeyless.keyed = $true }
 			if ($body20 -match '\[[^\]]*\bColumn\b')               { $pendingKeyless.mapped = $true }
+			if ($body20 -match '^\s*\[[^\]]*\b(Identity|SequenceName)\b') { $pendingKeyless.identity = $true }
+			# check 27: a 64-bit integer column; one that names another type for the database is not one there
+			if (-not $pendingKeyless.longLine -and $body20 -match '^\s*(?:\[.*\]\s*)?public\s+(?:long|ulong)\??\s+\w+\s*(?:\{|;|=(?!>))' -and
+				$body20 -notmatch '\bNotColumn\b|\bIsColumn\s*=\s*false|\bDbType\s*=|\bDataType\s*=\s*(?:LinqToDB\.)?DataType\.(?!U?Int64\b)') {
+				$pendingKeyless.longLine = $line
+				$pendingKeyless.longText = $body20.Trim()
+			}
 		}
 	}
 
@@ -584,6 +630,12 @@ foreach ($l in $diff) {
 		# test needs the exception object (#5708 round 4: 28 `ShouldThrow` sites, converted after review)
 		if ($file -match '\.cs$' -and $text -notmatch '^\s*//' -and $text -match '\.\s*ShouldThrow(?:Async)?\s*<|\bShould\s*\.\s*Throw(?:Async)?\s*<') {
 			$shouldlyThrows += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+		}
+
+		# check 25: `Throws.Exception` with no constraint after it; one at the end of the line is judged with the next line
+		if ($file -match '\.cs$' -and $text -notmatch '^\s*//' -and [regex]::Replace($text, '"(?:[^"\\]|\\.)*"', '""') -match '\bThrows\s*\.\s*Exception\b(?!\s*\.)') {
+			$hit25 = [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+			if ($text -match '\bException\s*$') { $pendingAny = $hit25 } else { $anyException += $hit25 }
 		}
 
 		# check 21: an added Throws* gate attribute, listed so G-01 can match its provider set against the providers run
@@ -696,12 +748,16 @@ foreach ($l in $diff) {
 				$name20   = $Matches['name']
 				# `[Table]` only in the attribute block directly above the declaration, not on an earlier class
 				$tableAttr = $false
+				$table26   = $name20
 				for ($i = $recent.Count - 1; $i -ge 0; $i--) {
 					$t = ($recent[$i] -replace '^[+ ]', '').Trim()
 					if ($t -notmatch '^\[') { break }
 					if ($t -match '^\[\s*Table\b') { $tableAttr = $true }
+					if ($t -match '^\[\s*Table\s*\((?:\s*|.*\bName\s*=\s*)"([^"]+)"') { $table26 = $Matches[1] }
+					# a name given as a constant is not resolved, so the class is not judged
+					elseif ($t -match '^\[\s*Table\s*\((?:\s*|.*\bName\s*=\s*)[A-Za-z_][\w.]*\s*[,)]') { $table26 = '' }
 				}
-				$pendingKeyless = [pscustomobject]@{ file = $file; line = $line; name = $name20; tabs = (Get-Tabs $text); mapped = $tableAttr; keyed = $hasBase }
+				$pendingKeyless = [pscustomobject]@{ file = $file; line = $line; name = $name20; tabs = (Get-Tabs $text); mapped = $tableAttr; keyed = $hasBase; table = $table26; identity = $false; longLine = 0; longText = $null }
 			}
 
 			# check 9: collect `var <name> = ...;` initialisers, read across lines to the statement's `;`
@@ -816,6 +872,21 @@ foreach ($l in $diff) {
 			}
 		}
 
+		# check 28: every argument is a member of the parameter's own enum, so a plain `[Values]` would run them all
+		if ($text -match '\[Values\s*\((?<args>[^\])]+)\)\]\s*(?:[\w.]+\.)?(?<type>\w+)\??\s+\w+') {
+			$valuesText = $Matches[0]
+			$member     = '^(?:\w+\.)*' + $Matches['type'] + '\.\w+$'
+
+			if (@($Matches['args'] -split ',' | Where-Object { $_.Trim() -notmatch $member }).Count -eq 0) {
+				$block = (Get-CommentAboveSignature | Where-Object { $_ -notmatch '^///' }) -join ' '
+
+				# a comment that opens with the issue's URL names the issue the test covers, not a reason for a missing value
+				if ($block -match '(?<![\w/])(?:linq2db)?#\d{3,}\b|/issues/\d+' -and $block -notmatch '^//\s*https?://') {
+					$citedValues += [pscustomobject]@{ file = $file; line = $line; text = $valuesText; comment = $block }
+				}
+			}
+		}
+
 		# a member-access chain starting lower-case (`records[2].FirstName`, `t.Single().Value`) is an expression,
 		# not an expected value - values such as `CONVERT(varchar(4), 123)` do not fit the shape
 		if ($text -match '\[(ActiveIssue|ThrowsForProvider)\b' -and $text -match 'Shouldly' -and $text -match 'ErrorMessage\s*=\s*"(?<msg>(?:[^"\\]|\\.)*)"') {
@@ -860,13 +931,14 @@ foreach ($l in $diff) {
 	if ($recent.Count -gt 40) { $recent.RemoveAt(0) }
 }
 if ($pendingTrace) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
+if ($pendingAny) { $anyException += $pendingAny }
 
-# check 20: a keyless model counts once the same file's added lines create a local table and name the type
-$keylessTables = @()
-$sweptFiles    = @{}
-foreach ($m in $keylessModels) {
+# checks 20 and 27: whether an added `CreateLocalTable` creates a table for the class $m in a test whose provider attribute
+# passes $reaches, a filter over the attribute's kind ('include' / 'exclude' / 'feature') and its text
+$sweptFiles = @{}
+function Test-LocalTableReach($m, [scriptblock] $reaches) {
 	$added = @($addedByFile[$m.file])
-	if (-not ($added.text -match '\bCreateLocalTable\b')) { continue }
+	if (-not ($added.text -match '\bCreateLocalTable\b')) { return $false }
 	if (-not $sweptFiles.ContainsKey($m.file)) {
 		$sweptFiles[$m.file] = if ($IncludeWorkingTree) { @(Get-Content -LiteralPath (Join-Path $Repo $m.file)) }
 			else { @(git -C $Repo show "$(if ($Ref) { $Ref } else { 'HEAD' }):$($m.file)") }
@@ -874,28 +946,47 @@ foreach ($m in $keylessModels) {
 	$src = $sweptFiles[$m.file]
 	# the type named on an added `CreateLocalTable` line, or as the element of the rows it is given (`X[] rows`, `new X`,
 	# `List<X>`) with a `CreateLocalTable` within the next lines - not the model's own `X[] Data` - in a test whose provider
-	# attribute, read from the swept file, can reach YDB: an `[IncludeDataSources]` naming it, or a `[DataSources]` /
-	# feature source not excluding it. Most keyless local tables sit in tests narrowed to other providers.
-	$n   = [regex]::Escape($m.name)
-	$hit = $false
+	# attribute is read from the swept file. Most such local tables sit in tests narrowed to other providers.
+	$n = [regex]::Escape($m.name)
 	foreach ($u in $added) {
-		if ($hit) { break }
 		$create = -1
 		if ($u.text -match '\bCreateLocalTable\b' -and $u.text -match "\b$n\b") { $create = $u.line - 1 }
 		elseif ($u.text -match "\b$n\s*\[\]|\bnew\s+$n\b|\b(?:List|IEnumerable|IList)<$n>") {
 			for ($k = $u.line - 1; $k -le [Math]::Min($src.Count - 1, $u.line + 9); $k++) { if ($src[$k] -match '\bCreateLocalTable\b') { $create = $k; break } }
+			# rows written inline, below the call: `db.CreateLocalTable(` / `[` / `new X { … },` (#6268)
+			for ($k = $u.line - 2; $create -lt 0 -and $k -ge [Math]::Max(0, $u.line - 5); $k--) { if ($src[$k] -match '\bCreateLocalTable\s*\(\s*(?:\w+,\s*)?(?:\[|new\s*\[\]\s*\{?)?\s*$') { $create = $k } }
 		}
 		if ($create -lt 0) { continue }
 		# the provider attribute of the test holding the `CreateLocalTable` call
 		for ($j = $create; $j -ge [Math]::Max(0, $create - 60); $j--) {
-			$a = $src[$j]
-			if ($a -match '\[\s*IncludeDataSources\s*\(') { $hit = $a -match 'Ydb'; break }
-			if ($a -match '\[\s*(?:DataSources|\w+(?:ContextSource|DataSources))\s*[\(\]]') { $hit = $a -notmatch 'Ydb'; break }
+			$a    = $src[$j]
+			$kind = if ($a -match '\[\s*IncludeDataSources\s*\(') { 'include' }
+				elseif ($a -match '\[\s*DataSources\s*[\(\]]') { 'exclude' }
+				elseif ($a -match '\[\s*\w+(?:ContextSource|DataSources)\s*[\(\]]') { 'feature' }
+			if (-not $kind) { continue }
+			# a provider list wrapped over several lines, read to its closing `)]`
+			if ($kind -ne 'feature') {
+				$a = $a.Substring([regex]::Match($a, '\[\s*(?:Include)?DataSources\b').Index)
+				for ($k = $j + 1; $a -match '^\[\s*\w+\s*\(' -and $a -notmatch '\)\s*\]' -and $k -lt [Math]::Min($src.Count, $j + 12); $k++) { $a += ' ' + $src[$k].Trim() }
+			}
+			if (& $reaches $kind $a) { return $true }
+			break
 		}
 	}
-	if ($hit) { $keylessTables += [pscustomobject]@{ file = $m.file; line = $m.line; name = $m.name } }
+	return $false
 }
 
+# check 20: a keyless model whose table a test reaching YDB creates: an `[IncludeDataSources]` naming it, or a
+# `[DataSources]` / feature source not excluding it
+$keylessTables = @($keylessModels | Where-Object {
+	Test-LocalTableReach $_ { param($kind, $a) if ($kind -eq 'include') { $a -match 'Ydb' } else { $a -notmatch 'Ydb' } }
+} | ForEach-Object { [pscustomobject]@{ file = $_.file; line = $_.line; name = $_.name } })
+
+# check 27: a 64-bit integer column in a table that a test reaching Access creates. The feature sources (CTE, merge, ...)
+# leave Access out, so only `[DataSources]` not excluding it and `[IncludeDataSources]` naming it count
+$longColumns = @($longModels | Where-Object {
+	Test-LocalTableReach $_ { param($kind, $a) switch ($kind) { 'include' { $a -match 'Access' } 'exclude' { $a -notmatch '\bAll(?:Native)?Access\b' } default { $false } } }
+} | ForEach-Object { [pscustomobject]@{ file = $_.file; line = $_.longLine; name = $_.name; text = $_.longText } })
 # check 8: read each file once, at the swept state, and look for `[QueryCacheTest]` on the test and its fixture
 $signatureRx = '^\s*(?:(?:public|private|protected|internal|static|async|override|virtual|sealed|unsafe)\s+)*(?!(?:return|await|yield|throw|new|else|var)\b)[\w<>\[\],\?\.]+\s+(\w+)\s*(?:<[^()]*>)?\s*\('
 
@@ -967,6 +1058,9 @@ if (-not $Ref -and -not $IncludeWorkingTree) {
 	$notSwept = @(@(git -C $Repo diff --name-only HEAD -- $Path) + @(git -C $Repo ls-files --others --exclude-standard -- $Path) | Where-Object { $_ -match '\.(cs|vb|fs)$' } | Sort-Object -Unique)
 }
 
+# a reason that describes a wrong result: 5 of the 936 exclusions on master at 3244eb039, 3 of them real
+$wrongResultRx = '(?i)\b(?:los(?:es?|t|ing)|wrong(?:ly)?|drop(?:s|ped)?|ignor(?:es?|ed|ing)|incorrect(?:ly)?)\b'
+
 # work-plan.ps1 reads the category list by regex from the ordered hashtable below and the ConvertTo-Json that
 # closes it: keep that shape, and don't quote the shape in a comment above it.
 $json = [ordered]@{
@@ -977,7 +1071,9 @@ $json = [ordered]@{
 	nestedChains         = @($nested)
 	narrowedSets         = @($sets)
 	narrowedWithoutReason = @($sets | Where-Object { -not $_.hasReason })
-	issueCitedExclusions = @($sets | Where-Object { $_.lineAbove -match '(?<![\w/])(?:linq2db)?#\d{3,}\b|/issues/\d+' })
+	issueCitedExclusions = @($sets | Where-Object { $_.lineAbove -match '(?<![\w/])(?:linq2db)?#\d{3,}\b|/issues/\d+' -or
+		($_.attribute -match '^\[DataSources' -and $_.lineAbove -match '^\s*//(?!/)' -and $_.lineAbove -match $wrongResultRx) })
+	issueCitedValues = @($citedValues)
 	shouldlySubjectGates = @($gates)
 	typeOnlyShouldlyGates = @($typeOnly)
 	continuationIndents  = @($indents)
@@ -1001,6 +1097,9 @@ $json = [ordered]@{
 	continuationChains = @($contChains)
 	oneLineQueries = @($oneLineQueries)
 	dbLessFixtures = @($dbLessFixtures)
+	anyExceptionAssertions = @($anyException)
+	longIdentityTables = @($longIdentity)
+	longColumnsOnAccess = @($longColumns)
 } | ConvertTo-Json -Depth 4
 
 if ($Summary) {
