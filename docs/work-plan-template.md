@@ -47,7 +47,7 @@ Everything between the markers below is the template body.
 
 ## P6 Edit-points
 
-<!-- fill: the AUTHORIZED CHANGE SURFACE, not a prediction. `-Reconcile` reports a changed file with no E-n. Touching anything not listed here needs a P11 amendment. One row per planned edit: `E-n path:symbol — what changes`. The row itself always lives here, never only in an amendment. -->
+<!-- fill: the AUTHORIZED CHANGE SURFACE, not a prediction. `-Reconcile` reports a changed file with no E-n. Touching anything not listed here needs a P11 amendment. One row per planned edit: `E-n path:symbol — what changes`. The row itself always lives here, never only in an amendment. Each E-n is named by a TO-n in P8, or says `no TO: <reason>` here (M/L). -->
 
 - E-1 `Source/LinqToDB/…:Symbol` — …
 

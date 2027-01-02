@@ -462,6 +462,43 @@ function Invoke-Validate {
     # without them it fires on most plans that edit documentation. Tier S has no P8, so there a P2 or P9 row says it.
     $textCutoff = '2027-01-02'
     $approvedAt = [regex]::Match(($lines -join "`n"), '\*\*Approved-at:\*\*\s*(\d{4}-\d{2}-\d{2})')
+    # work-plan.md -> P8: an authorized edit that no obligation covers can be dropped with every check green (#6427: two
+    # of them were never made). One line for all rows: of 135 plans, 12 mapped every edit-point when this was added, so
+    # it is an error only under -Done and from the cutoff on. Tier S has no P8.
+    if ($planTier -ne 'S' -and $null -ne $p6 -and $null -ne $p8) {
+        $p8Text  = $p8.lines -join "`n"
+        $mapped  = [System.Collections.Generic.HashSet[int]]::new()
+        foreach ($m in [regex]::Matches($p8Text, '\bE-(\d+)(?:\s*(?:\u2026|\.{2,3}|\u2013|-)\s*E-(\d+))?')) {
+            $first = [int]$m.Groups[1].Value
+            $last  = if ($m.Groups[2].Success) { [int]$m.Groups[2].Value } else { $first }
+            for ($n = $first; $n -le $last; $n++) { $null = $mapped.Add($n) }
+        }
+        # a row with its continuation lines
+        $editRows = [System.Collections.Generic.List[string]]::new()
+        foreach ($l in $p6.lines) {
+            if ($l -match '^-\s*[*_]{0,2}E-\d+') { $editRows.Add($l) }
+            elseif ($l -match '^-\s' -or $l -match '^\s*<!--') { $editRows.Add('') }
+            elseif ($editRows.Count -gt 0) { $editRows[$editRows.Count - 1] += " $l" }
+        }
+        $bare     = @()
+        $late     = @()
+        $mustMap  = $approvedAt.Success -and $approvedAt.Groups[1].Value -ge '2027-01-03'
+        foreach ($row in $editRows) {
+            if ($row -notmatch '^-\s*[*_]{0,2}E-(\d+)') { continue }
+            $number = [int]$Matches[1]
+            if ($mapped.Contains($number) -or $row -match '\bTO-\d+' -or $row -match '(?i)\bno TO\s*:\s*\S') { continue }
+            if ($row -match '(?i)\bwithdrawn\b|revert(ed)? to master|equals (the stack and )?master|not edited') { continue }
+            $bare += "E-$number"
+            if ([regex]::Matches($row, '\bA-\d+\b') | Where-Object { $amendDates[$_.Value] -ge '2027-01-03' }) { $late += "E-$number" }
+        }
+        # an older plan owes only the rows a late amendment brought in
+        $owed = if (-not $Done) { @() } elseif ($mustMap) { $bare } else { $late }
+        foreach ($group in @(@{ rows = @($owed); error = $true }, @{ rows = @($bare | Where-Object { $owed -notcontains $_ }); error = $false })) {
+            if ($group.rows.Count -eq 0) { continue }
+            $msg = "P8 : no obligation covers $($group.rows -join ', ') -- name the E-n in a TO-n row, or write 'no TO: <reason>' in the E-n row (work-plan.md -> P8)"
+            if ($group.error) { $errors += $msg } else { $warnings += $msg }
+        }
+    }
     $textByAmendment = $false
     $textPaths  = @(foreach ($row in (Get-BlockRows -Block $p6)) {
         if ($row -notmatch '^-\s*[*_]{0,2}E-\d+') { continue }

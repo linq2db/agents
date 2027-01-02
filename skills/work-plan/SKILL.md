@@ -364,6 +364,8 @@ Never record a pre-critique approval on the header line. If the user approves at
 
 **Before the push, take out every defect on master that the plan describes and that has no public issue yet.** The agents repo is public, and probes and critic rounds put such defects into `P4`, `P10`, `P11` and `P12` of an ordinary plan too, where nobody has compared them with the open advisories. File them first (`/create-issue` step 2 has the advisory check) and cite the number, or leave them out and tell the user. The push publishes every unpushed commit, so read `git -C .claude log -p origin/master..HEAD -- plans/<key>`, not only the final text. When an earlier unpushed commit of your own has such text, squash your commits before pushing. (#6924: two unpushed plan commits described defects that had no issue yet.)
 
+**Never name an unpublished advisory, its branch or its private fork in a plan or a gap ledger.** Write "another branch" instead. Run `git -C .claude grep -n -i -E "ghsa-|security/" -- plans/<key>` before the commit; only an advisory that is already published may stay.
+
 The plan never lands on a linq2db branch and never bumps the `.claude` gitlink.
 
 ### 10. Hand off
