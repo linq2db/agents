@@ -68,10 +68,14 @@ the location and the text, the newest the checkbox, the later ones go to alsoAt.
 findings of three rounds, fixed and reported in the body without bold, were dropped.)
 An ID mentioned in prose still raises the floor.
 
+The context must be of the PR's current head: a file left by an earlier round lists old findings and lacks the newest
+ones, and nothing in the output showed it (#6581 round 28). The script reads the head from GitHub and stops when it
+differs. `contextAgeMinutes` in the summary line covers the other case, reviews posted on an unchanged head.
+
 Exit codes
 ----------
   0 = success
-  1 = hard failure (missing or too old context file)
+  1 = hard failure (missing or too old context file, context of another head, head not readable)
 #>
 
 param(
@@ -98,6 +102,15 @@ $comments = @($ctx.reviewComments)
 if ($comments.Count -gt 0 -and -not ($comments[0].PSObject.Properties.Name -contains 'in_reply_to_id')) {
     Exit-WithError "context file predates in_reply_to_id: $ContextFile" -NextAction "re-run pr-context.ps1 -Pr $Pr -OutFile $ContextFile"
 }
+
+$prRepo = if ([string]$ctx.pr.url -match 'github\.com/([^/]+/[^/]+)/pull/') { $Matches[1] } else { 'linq2db/linq2db' }
+$live = Invoke-GhRead @('api', "repos/$prRepo/pulls/$Pr", '--jq', '.head.sha')
+if (-not $live.ok) { Exit-WithError "cannot read the current head of #${Pr}: $($live.error)" -NextAction 'check gh auth status, then run this again' }
+$liveHead = [regex]::Match([string]$live.stdout, '[0-9a-f]{40}').Value
+if ($liveHead -ne [string]$ctx.headSha) {
+    Exit-WithError "context file is of head $($ctx.headSha), the PR is at ${liveHead}: $ContextFile" -NextAction "re-run pr-context.ps1 -Pr $Pr -OutFile $ContextFile"
+}
+$contextAge = [int]([datetime]::UtcNow - (Get-Item -LiteralPath $contextPath).LastWriteTimeUtc).TotalMinutes
 
 if (-not $User) { $User = [string]$ctx.currentUser }
 if (-not $User) { Exit-WithError 'no -User given and the context carries no currentUser' }
@@ -389,4 +402,5 @@ Write-JsonOutput ([ordered]@{
     authorComments   = $authorComments.Count
     idFloor          = ($severities | ForEach-Object { "$_$($idFloor[$_].ToString('000'))" }) -join ' '
     pendingOwnReview = if ($pending) { $pending.id } else { $null }
+    contextAgeMinutes = $contextAge
 })
