@@ -64,7 +64,7 @@ $files = [ordered]@{ comment = 'tests-comment.yml'; release = 'tests-release.yml
 $found = [System.Collections.Generic.List[object]]::new()
 
 foreach ($kind in $files.Keys | Where-Object { $Workflow -in 'all', $_ }) {
-    $runs = Invoke-GhJson -ArgumentList @(
+    $runs = Invoke-GhRead -Json -ArgumentList @(
         'api', "repos/$Repo/actions/workflows/$($files[$kind])/runs?per_page=$Count",
         '--jq', '[.workflow_runs[] | {id, created_at, display_title}]'
     )
@@ -78,7 +78,7 @@ $scanned   = @($found | Sort-Object { [datetime]$_.created_at } -Descending | Se
 $releasePr = @{}
 
 if (@($scanned | Where-Object kind -EQ 'release').Count -gt 0) {
-    $prs = Invoke-GhJson -ArgumentList @('api', "repos/$Repo/pulls?state=all&base=release&per_page=50", '--jq', '[.[] | {number, title}]')
+    $prs = Invoke-GhRead -Json -ArgumentList @('api', "repos/$Repo/pulls?state=all&base=release&per_page=50", '--jq', '[.[] | {number, title}]')
     if (-not $prs.ok) { Exit-WithError "gh api pulls into release failed: $($prs.error)" }
     foreach ($item in @($prs.data)) { if (-not $releasePr.ContainsKey($item.title)) { $releasePr[$item.title] = [int]$item.number } }
 }
@@ -86,7 +86,7 @@ if (@($scanned | Where-Object kind -EQ 'release').Count -gt 0) {
 $rows = [System.Collections.Generic.List[object]]::new()
 
 foreach ($run in $scanned) {
-    $jobs = Invoke-GhJson -ArgumentList @(
+    $jobs = Invoke-GhRead -Json -ArgumentList @(
         'api', "repos/$Repo/actions/runs/$($run.id)/jobs?filter=all&per_page=100", '--paginate',
         '--jq', '[.jobs[] | {id, name, conclusion, run_attempt}]'
     )
@@ -106,7 +106,7 @@ foreach ($run in $scanned) {
 
         if ($auth) {
             # Without --allow-escape-sequences gh refuses the whole log (the runner colours it).
-            $log = Invoke-Gh -ArgumentList @('api', "repos/$Repo/actions/jobs/$($auth.id)/logs", '--allow-escape-sequences')
+            $log = Invoke-GhRead -ArgumentList @('api', "repos/$Repo/actions/jobs/$($auth.id)/logs", '--allow-escape-sequences')
 
             if ($log.ok -and (($log.stdout -join "`n") -replace "`e\[[0-9;]*m", '') -match '(?m)^\S+\s+NUMBER:\s*(\d+)\s*$') {
                 $pr = [int]$Matches[1]

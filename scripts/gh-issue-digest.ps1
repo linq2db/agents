@@ -46,14 +46,14 @@ $items = @($list | ForEach-Object -ThrottleLimit 6 -Parallel {
 	$n    = $_
 	$repo = $using:Repo
 
-	$issue = Invoke-GhJson -ArgumentList @('api', "repos/$repo/issues/$n")
+	$issue = Invoke-GhRead -Json -ArgumentList @('api', "repos/$repo/issues/$n")
 	if (-not $issue.ok) { return [pscustomobject]@{ number = [int]$n; error = $issue.error } }
 	$d = $issue.data
 
 	$comments = @()
 	$commentError = $null
 	if ($d.comments -gt 0 -and $using:MaxComments -gt 0) {
-		$c = Invoke-GhJson -ArgumentList @('api', "repos/$repo/issues/$n/comments?per_page=100")
+		$c = Invoke-GhRead -Json -ArgumentList @('api', "repos/$repo/issues/$n/comments?per_page=100")
 		if ($c.ok) { $comments = @($c.data | Select-Object -First $using:MaxComments) }
 		else       { $commentError = $c.error }
 	}

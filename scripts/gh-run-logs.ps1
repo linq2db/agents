@@ -101,7 +101,7 @@ $WriteDir = (Resolve-Path $WriteDir).Path
 # --allow-escape-sequences keeps the runner's ANSI colouring, which ci-test-verdicts.ps1 strips
 # itself - stripping here instead would lose the failed/skipped markers it keys on.
 function Get-MatchedJobs([int] $n) {
-    $listed = Invoke-GhJson -ArgumentList @(
+    $listed = Invoke-GhRead -Json -ArgumentList @(
         'api', "repos/$Repo/actions/runs/$RunId/attempts/$n/jobs?per_page=100", '--paginate',
         '--jq', '[.jobs[] | {id, name, conclusion}]'
     )
@@ -121,7 +121,7 @@ function Get-MatchedJobs([int] $n) {
     return ,$matched
 }
 
-$run = Invoke-GhJson -ArgumentList @('api', "repos/$Repo/actions/runs/$RunId", '--jq', '{run_attempt,status,conclusion}')
+$run = Invoke-GhRead -Json -ArgumentList @('api', "repos/$Repo/actions/runs/$RunId", '--jq', '{run_attempt,status,conclusion}')
 if (-not $run.ok) { Exit-WithError "gh api run failed: $($run.error)" }
 
 if ($Attempt -gt 0) {
@@ -156,11 +156,11 @@ $results = @($jobs | ForEach-Object -ThrottleLimit 5 -Parallel {
 
         if (-not $reused) {
             $endpoint = "repos/$($using:Repo)/actions/jobs/$($job.id)/logs"
-            $log      = Invoke-Gh -ArgumentList @('api', $endpoint, '--allow-escape-sequences')
+            $log      = Invoke-GhRead -ArgumentList @('api', $endpoint, '--allow-escape-sequences')
 
             # A gh that predates the flag rejects it - and passes the escapes through without it (gh 2.89.0).
             if (-not $log.ok -and $log.error -match 'unknown flag: --allow-escape-sequences') {
-                $log = Invoke-Gh -ArgumentList @('api', $endpoint)
+                $log = Invoke-GhRead -ArgumentList @('api', $endpoint)
             }
 
             if (-not $log.ok) { throw $log.error }

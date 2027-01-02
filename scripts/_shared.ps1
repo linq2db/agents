@@ -115,12 +115,12 @@ function Invoke-GhJson {
 
 # GitHub sometimes answers a write with a 5xx or an empty body (gh: "unexpected end of JSON input") and applies
 # it anyway, or not. A writer that sees one of these re-reads whether the write landed before retrying it.
-# A dropped connection surfaces as Go's transport error `Put "<url>": unexpected EOF` (#6014), a connection that
-# never opened as `net/http: TLS handshake timeout` (#6282).
+# A dropped connection surfaces as Go's transport error `Put "<url>": unexpected EOF` or just `EOF` (#6014), a connection that
+# never opened as `net/http: TLS handshake timeout` (#6282), and a reset on Windows as `wsarecv: ... forcibly closed by the remote host` (#6847).
 function Test-GhTransientError {
     param([string]$Message)
     if (-not $Message) { return $false }
-    return $Message -match 'HTTP 5\d\d|unexpected end of JSON input|unexpected EOF|Something went wrong while executing your query|timed out|TLS handshake timeout|connection reset'
+    return $Message -match 'HTTP 5\d\d|unexpected end of JSON input|unexpected EOF|: EOF\b|Something went wrong while executing your query|timed out|TLS handshake timeout|connection reset|forcibly closed by the remote host'
 }
 
 # A gh call that only reads, tried up to three times while the error is transient. Never use it for a write.
