@@ -37,7 +37,12 @@ function Invoke-LocalGit
 
 function Set-Source([string] $zip)
 {
-	if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Recurse -Force -Confirm:$false }
+	# On a Windows server the delete failed with "The directory is not empty" on every run; one retry was enough. (#6831)
+	for ($attempt = 1; $attempt -le 15 -and (Test-Path -LiteralPath $source); $attempt++)
+	{
+		try   { Remove-Item -LiteralPath $source -Recurse -Force -Confirm:$false }
+		catch { if ($attempt -ge 15) { throw }; Start-Sleep -Seconds 1 }
+	}
 	[IO.Compression.ZipFile]::ExtractToDirectory("$PSScriptRoot/$zip", $root)
 	Invoke-LocalGit add --all --force Source
 }
