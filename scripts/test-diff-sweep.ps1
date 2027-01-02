@@ -57,6 +57,9 @@ letting through:
      `AreEqual(<local>, <local>)` is resolved through the two locals' added `var <name> = ...;` initialisers
      (#6342 NIT003: `AreEqual(expected, query)` with both built on earlier lines was invisible). Measured with it:
      `origin/pr/6342` 17 hits, NIT003's three among them; `origin/master~300...origin/master` 60.
+     `<query>.ToList().ShouldBe(<expected>)` counts too, on one line or split, when <expected> is a local built with a
+     LINQ call and no `db.`, and <query> reads `db.` or a `using var` table made from it (#6427 NIT202). Measured: `b82e6ca53...122ee2f28` 7 hits, `origin/master~25...origin/master` on Tests/Linq/Linq 1.
+     Not seen: an expected query written inside the `ShouldBe(` argument.
  11. an added `Issue<N>`-named type or test method (`void` / `Task` / `ValueTask`) in any test file — only the EF
      `IssueModel` and generated `Tests/Tests.T4/` scaffold output are skipped (#6463) — a test
      fixture names members for the behaviour they check and puts the issue in `[Test(Description = ...)]` —
@@ -326,6 +329,8 @@ $pendingAreEqual = $null
 # check 9: added `var <name> = ...;` initialisers of the current file, and the one still being read
 $locals       = @{}
 $pendingLocal = $null
+# check 9: `using var <name> = ...db...` tables of the current file, for the ShouldBe form
+$dbTables     = [System.Collections.Generic.HashSet[string]]::new()
 # check 20: added mapped classes without a key, the one still being read, and each file's added lines
 $keylessModels = @()
 $pendingKeyless = $null
@@ -532,7 +537,7 @@ foreach ($l in $diff) {
 		$pendingAny = $null
 	}
 	if ($pendingTrace -and ($l -match '^\+\+\+ ' -or $l -match '^@@ ')) { $tracing += $pendingTrace.hit; $pendingTrace = $null }
-	if ($l -match '^\+\+\+ b/(.*?)\t?$') { $file = $Matches[1]; $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; $locals = @{}; $pendingLocal = $null; $pendingKeyless = $null; continue }
+	if ($l -match '^\+\+\+ b/(.*?)\t?$') { $file = $Matches[1]; $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; $locals = @{}; $dbTables.Clear(); $pendingLocal = $null; $pendingKeyless = $null; continue }
 	if ($l -match '^\+\+\+ ')          { continue }
 	if ($l -match '^@@ .*\+(\d+)')    { $line = [int]$Matches[1] - 1; $recent.Clear(); $pendingGate = $null; $openAttr = $null; $pendingModel = $null; $pendingPad = $null; $pendingLocal = $null; $pendingKeyless = $null; continue }
 	if ($l.StartsWith('-'))            { continue }
@@ -794,6 +799,28 @@ foreach ($l in $diff) {
 		if ($text -match '^\s*AreEqual\s*\(\s*(?<a>\w+)\s*,\s*(?<b>\w+)\s*\)\s*;' -and $locals.ContainsKey($Matches['a']) -and $locals.ContainsKey($Matches['b'])) {
 			if ($locals[$Matches['a']] -notmatch '\b(db|await)\b' -and $locals[$Matches['b']] -match '\bdb\.\w') {
 				$areEquals += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() }
+			}
+		}
+
+		# check 9: `<query>.ToList().ShouldBe(<expected>)`; the query's name is on this line or on the chain's first line
+		if ($text -match '^\s*using\s+var\s+(?<name>\w+)\s*=.*\bdb\.\w') { $null = $dbTables.Add($Matches['name']) }
+
+		if ($text -match '\.ShouldBe\s*\(\s*(?<a>[A-Za-z_]\w*)\s*[,)]' -and $locals.ContainsKey($Matches['a'])) {
+			$expectedInit = $locals[$Matches['a']]
+			$head         = $text
+
+			for ($i = $recent.Count - 1; $i -ge 0 -and $head -match '^\s*(\.|$)'; $i--) { $head = $recent[$i] -replace '^[+ ]', '' }
+
+			if ($head -match '^\s*\(?\s*(?:await\s+)?(?<b>[A-Za-z_]\w*)') {
+				$actual     = $Matches['b']
+				$actualInit = if ($locals.ContainsKey($actual)) { $locals[$actual] } else { $actual }
+				$readsDb    = $head -match '\bdb\.\w' -or $actualInit -match '\bdb\.\w' -or
+					@([regex]::Matches($actualInit, '\b[A-Za-z_]\w*\b') | Where-Object { $dbTables.Contains($_.Value) }).Count -gt 0
+				$linqCall   = $expectedInit -match '\.\s*(Select|SelectMany|Where|OrderBy|OrderByDescending|GroupBy|Join|GroupJoin|Distinct|Union|Concat|Except|Intersect)\s*\(' -or $expectedInit -match '^\s*\(?\s*from\s+\w+\s+in\b'
+				$expectedDb = $expectedInit -match '\b(db|await)\b' -or
+					@([regex]::Matches($expectedInit, '\b[A-Za-z_]\w*\b') | Where-Object { $dbTables.Contains($_.Value) }).Count -gt 0
+
+				if ($readsDb -and $linqCall -and -not $expectedDb) { $areEquals += [pscustomobject]@{ file = $file; line = $line; text = $text.Trim() } }
 			}
 		}
 

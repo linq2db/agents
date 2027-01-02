@@ -36,10 +36,12 @@ Output (stdout, one JSON object)
     "fixed":     2268,                       // red / error on master, green on head
     "regressions": [ "YDB|Predicate/IsNull(Or(a,n)) (green -> red)" ],
     "stillRed":  { "YDB": 8 },               // red / error on both, per provider
-    "stillRedCells": [ "YDB|Concat/Join(s,Add(b,c),c) (error)" ]
+    "stillRedCells": [ "YDB|Concat/Join(s,Add(b,c),c) (error)" ],
+    "skipped":   { "Access.Ace.OleDb": 12 }, // skipped on head, per provider: these cells assert nothing
+    "nowSkipped": [ "DuckDB|Arith/Mod(a,b) (green -> skipped)" ] // decided on master, skipped on head
   }
 
-Exit codes: 0 = no regressions; 1 = at least one regression; 2 = bad input / git failure.
+Exit codes: 0 = no regressions; 1 = at least one regression or nowSkipped cell; 2 = bad input / git failure.
 #>
 
 [CmdletBinding()]
@@ -107,9 +109,17 @@ $fixed        = 0
 $regressions  = [System.Collections.Generic.List[string]]::new()
 $stillRedList = [System.Collections.Generic.List[string]]::new()
 $stillRed     = @{}
+$skipped      = @{}
+$nowSkipped   = [System.Collections.Generic.List[string]]::new()
 
 foreach ($key in $head.Map.Keys)
 {
+	if ($head.Map[$key] -eq 'skipped')
+	{
+		$provider = ($key -split '\|')[0]
+		$skipped[$provider] = 1 + ($skipped[$provider] ?? 0)
+	}
+
 	if (-not $master.Map.ContainsKey($key)) { continue }
 
 	$compared++
@@ -120,6 +130,7 @@ foreach ($key in $head.Map.Keys)
 	$badAfter  = $after  -in 'red', 'error'
 
 	if ($before -eq 'green' -and $badAfter) { $regressions.Add("$key ($before -> $after)") }
+	elseif ($before -ne 'skipped' -and $after -eq 'skipped') { $nowSkipped.Add("$key ($before -> $after)") }
 	elseif ($badBefore -and $after -eq 'green') { $fixed++ }
 	elseif ($badBefore -and $badAfter)
 	{
@@ -138,6 +149,8 @@ foreach ($key in $head.Map.Keys)
 	regressions   = @($regressions | Sort-Object)
 	stillRed      = $stillRed
 	stillRedCells = @($stillRedList | Sort-Object)
+	skipped       = $skipped
+	nowSkipped    = @($nowSkipped | Sort-Object)
 } | ConvertTo-Json -Depth 4
 
-exit ($regressions.Count -gt 0 ? 1 : 0)
+exit ($regressions.Count -gt 0 -or $nowSkipped.Count -gt 0 ? 1 : 0)
