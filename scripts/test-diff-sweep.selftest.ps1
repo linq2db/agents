@@ -28,6 +28,9 @@ issue, one with the issue only in the test's description or opening the comment 
 
 A sixth, `testdata/test-diff-sweep.wrong-result-exclusions.fixture.cs`, checks `issueCitedExclusions`: an exclusion that cites an issue
 (line 7) or describes a wrong result without one (lines 12 and 17), not one for a refusal, a wrong result only in the XML doc, or a whitelist.
+
+A seventh, `testdata/test-diff-sweep.incomplete-reasons.fixture.cs`, checks `incompleteReasons` (lines 6, 14 and 26, not a reason that names an
+included database, names none, speaks for "the rest", or names the excluded ones of a `[DataSources]`) and `longIdentityTables` on positional records (line 28 only).
 #>
 
 [CmdletBinding()]
@@ -42,6 +45,7 @@ $anyExc  = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.any-exception.fixtu
 $longs   = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.long-columns.fixture.cs'
 $cited   = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.cited-values.fixture.cs'
 $wrong   = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.wrong-result-exclusions.fixture.cs'
+$reasons = Join-Path $PSScriptRoot 'testdata/test-diff-sweep.incomplete-reasons.fixture.cs'
 $dir     = Join-Path ([IO.Path]::GetTempPath()) ("sweep-selftest-" + [guid]::NewGuid().ToString('N'))
 $failed  = $false
 
@@ -67,6 +71,7 @@ try {
 	Copy-Item -LiteralPath $longs -Destination "$dir/Tests/LongColumnFixture.cs"
 	Copy-Item -LiteralPath $cited -Destination "$dir/Tests/CitedValuesFixture.cs"
 	Copy-Item -LiteralPath $wrong -Destination "$dir/Tests/WrongResultFixture.cs"
+	Copy-Item -LiteralPath $reasons -Destination "$dir/Tests/IncompleteReasonFixture.cs"
 	git -C $dir add -A
 	git -C $dir commit -q -m head
 
@@ -80,7 +85,9 @@ try {
 	Assert-Lines 'lambda-rooted chains' (& $lam $r.chains) @(7, 8)
 	Assert-Lines 'other nested chains' (& $lam $r.nestedChains) @(9, 10, 11)
 	Assert-Lines 'bare Throws.Exception' @($r.anyExceptionAssertions | Where-Object { $_.file -like '*AnyExceptionFixture.cs' } | ForEach-Object { $_.line }) @(36, 42)
-	Assert-Lines 'long identity table names' @($r.longIdentityTables | ForEach-Object { $_.line }) @(8, 20)
+	Assert-Lines 'long identity table names' @($r.longIdentityTables | Where-Object { $_.file -like '*AnyExceptionFixture.cs' } | ForEach-Object { $_.line }) @(8, 20)
+	Assert-Lines 'long identity table names of positional records' @($r.longIdentityTables | Where-Object { $_.file -like '*IncompleteReasonFixture.cs' } | ForEach-Object { $_.line }) @(28)
+	Assert-Lines 'incomplete reasons' @($r.incompleteReasons | Where-Object { $_.file -like '*IncompleteReasonFixture.cs' } | ForEach-Object { $_.line }) @(6, 14, 26)
 	Assert-Lines '64-bit columns on Access' @($r.longColumnsOnAccess | ForEach-Object { $_.line }) @(11, 40, 47)
 	Assert-Lines 'enum values left out for an issue' @($r.issueCitedValues | ForEach-Object { $_.line }) @(9, 15)
 	Assert-Lines 'exclusions for a wrong result' @($r.issueCitedExclusions | Where-Object { $_.file -like '*WrongResultFixture.cs' } | ForEach-Object { $_.line }) @(7, 12, 17)

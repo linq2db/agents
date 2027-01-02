@@ -771,7 +771,7 @@ function Invoke-Validate {
     }
     # A category added to the sweep is owed only by records dated from its arrival; keylessLocalTables, added
     # without a date, failed #5708's A-24 written the same day.
-    $sweepCatSince = @{ throwsGates = '2026-11-30'; limitationGates = '2026-12-15'; anyExceptionAssertions = '2026-12-29'; longIdentityTables = '2026-12-29'; longColumnsOnAccess = '2026-12-30'; issueCitedValues = '2027-01-02' }
+    $sweepCatSince = @{ throwsGates = '2026-11-30'; limitationGates = '2026-12-15'; anyExceptionAssertions = '2026-12-29'; longIdentityTables = '2026-12-29'; longColumnsOnAccess = '2026-12-30'; issueCitedValues = '2027-01-02'; incompleteReasons = '2027-01-03' }
     $sweepCatsAt = { param([string]$date) @($sweepCats | Where-Object { -not $sweepCatSince.ContainsKey($_) -or ($date -and $date -ge $sweepCatSince[$_]) }) }
     if ($g01Rows.Count -gt 0 -and $sweepCats.Count -gt 0) {
         $sweepRecs = @()

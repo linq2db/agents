@@ -127,7 +127,8 @@ letting through:
      `origin/master~300...origin/master` 16, all of them bare.
  26. `longIdentityTables`: an added class with `[Identity]` / `[SequenceName]` whose table name (`[Table("x")]` /
      `Name = "x"`, else the class name) is longer than 20 characters - testing.md -> *Naming a test entity's table*. It
-     fails only where the test reaches Oracle 11 or Firebird < 4, so read each hit. A fluent `.IsIdentity()`, a constant
+     fails only where the test reaches Oracle 11 or Firebird < 4, so read each hit. The members of a positional record are
+     read too (#6870), unless the whole record is on one line. A fluent `.IsIdentity()`, a constant
      as the name and a name passed to `CreateLocalTable` are not seen. (#6863: `RepeatingSubqueryIdentity`.) Measured: `7c05cc79d` 1 hit, that one;
      `origin/master~300...origin/master` 4.
  27. `longColumnsOnAccess`: an added mapped class with a `long` / `ulong` column, passed to an added `CreateLocalTable` in a
@@ -142,6 +143,11 @@ letting through:
      test covers and is skipped. A list kept for another reason is a false positive, so read each hit. (#6766 SUG002;
      fix-6541 MIN001 is the same miss through an array, which is not seen.) Measured: `origin/pr/6766` 1 hit, SUG002;
      `origin/master~300...origin/master` 1, and 8 without the URL rule.
+ 29. `incompleteReasons`: a narrowed set whose `//` reason leaves databases unnamed ("and others", "some databases", "etc."),
+     or an `[IncludeDataSources]` whose reason names databases but none that the attribute includes ("YDB has no UPDATE over
+     a join" above SQLite and SQL Server) - it says nothing about the rest that is left out, so widen to `[DataSources]` with
+     the named ones excluded. A reason that speaks for "the rest" is complete - testing.md -> *State the reason at the attribute*. (#6870 MIN001: three databases ran, ten
+     more could.) Measured: `50d8e023c` 9 hits, all real; `059b40ee2`, fixed, 0; `origin/master~50...origin/master` 0 of 365 sets.
 
 Raw strings
 -----------
@@ -203,6 +209,7 @@ entries whose reason cites an issue number, and the [DataSources(...)] exclusion
 one (lose, wrong, drop, ignore, incorrect; #6736 MIN001): an excluded provider that returns a wrong result is gated with
 [ActiveIssue(<n>, Configurations = ...)] instead (testing.md; #6615 SUG002, #6326 SUG001). A provider limitation tracked by an
 issue is a valid exclusion, so read each], issueCitedValues: [{file, line, text, comment}; check 28],
+incompleteReasons: [narrowedSets entries; check 29],
 shouldlySubjectGates: [{file, line, errorMessage}],
 typeOnlyShouldlyGates: [{file, line, text}], continuationIndents: [{file, line, text, expectedTabs, actualTabs}],
 unanchoredAssertionGates: [{file, line, errorMessage}], limitationGates: [{file, line, details}; a gate whose
@@ -327,6 +334,11 @@ $anyException = @()
 $pendingAny   = $null
 # check 26: added identity classes with a long table name, read together with check 20
 $longIdentity = @()
+# check 29: narrowed sets whose reason leaves databases unnamed
+$incomplete  = @()
+$unnamedRx   = '(?i)\band (?:some |several |most )?others\b|\band so on\b|\betc\b|\b(?:some|several|few) (?:databases|providers)\b'
+# "Oracle and the rest get it from the same code" speaks for every database that is left out
+$coversAllRx = '(?i)\bthe (?:rest|others)\b|\bother (?:databases|providers)\b|\bevery(?:where)? (?:else|other)\b'
 # check 27: added mapped classes with a 64-bit integer column, read together with check 20
 $longModels   = @()
 $addedByFile   = @{}
@@ -561,7 +573,14 @@ foreach ($l in $diff) {
 	# check 20: the body of an added mapped class, added or context; a class whose closing brace the hunk never shows is dropped
 	if ($pendingKeyless -and $pendingKeyless.line -ne $line) {
 		$body20 = if ($l.Length -gt 0) { $l.Substring(1) } else { '' }
-		if ($body20 -match "^\t{$($pendingKeyless.tabs)}\}") {
+		# a positional record ends with its last member's line, so that line is read before the record is judged
+		$ends20 = $pendingKeyless.positional -and $body20 -match '\)\s*;\s*$'
+		if ($ends20) {
+			if ($body20 -match '\[[^\]]*\b(PrimaryKey|Identity)\b|\bIsPrimaryKey\s*=\s*true') { $pendingKeyless.keyed = $true }
+			if ($body20 -match '\[[^\]]*\bColumn\b')               { $pendingKeyless.mapped = $true }
+			if ($body20 -match '^\s*\[[^\]]*\b(Identity|SequenceName)\b') { $pendingKeyless.identity = $true }
+		}
+		if ($ends20 -or $body20 -match "^\t{$($pendingKeyless.tabs)}\}") {
 			if ($pendingKeyless.mapped -and -not $pendingKeyless.keyed) { $keylessModels += $pendingKeyless }
 			if ($pendingKeyless.mapped -and $pendingKeyless.longLine) { $longModels += $pendingKeyless }
 			if ($pendingKeyless.identity -and $pendingKeyless.table.Length -gt 20) {
@@ -757,7 +776,7 @@ foreach ($l in $diff) {
 					# a name given as a constant is not resolved, so the class is not judged
 					elseif ($t -match '^\[\s*Table\s*\((?:\s*|.*\bName\s*=\s*)[A-Za-z_][\w.]*\s*[,)]') { $table26 = '' }
 				}
-				$pendingKeyless = [pscustomobject]@{ file = $file; line = $line; name = $name20; tabs = (Get-Tabs $text); mapped = $tableAttr; keyed = $hasBase; table = $table26; identity = $false; longLine = 0; longText = $null }
+				$pendingKeyless = [pscustomobject]@{ file = $file; line = $line; name = $name20; tabs = (Get-Tabs $text); mapped = $tableAttr; keyed = $hasBase; table = $table26; identity = $false; longLine = 0; longText = $null; positional = $text -match '\(\s*$' }
 			}
 
 			# check 9: collect `var <name> = ...;` initialisers, read across lines to the statement's `;`
@@ -868,6 +887,16 @@ foreach ($l in $diff) {
 					attribute = $attribute
 					lineAbove = $above
 					hasReason = $hasReason
+				}
+				# check 29
+				if ($hasReason -and -not $isFeature) {
+					$reason = @(Get-CommentAboveSignature | Where-Object { $_ -notmatch '^///' }) -join ' '
+					if (-not $reason) { $reason = $above }
+					$inReason = @($providerFamilies.Keys | Where-Object { $reason -match $providerFamilies[$_] })
+					$noneIn   = $attribute -match '^\[IncludeDataSources' -and $reason -notmatch $coversAllRx -and $inReason.Count -gt 0 -and @($inReason | Where-Object { $attrArgs -match $_ }).Count -eq 0
+					if ($noneIn -or $reason -match $unnamedRx) {
+						$incomplete += [pscustomobject]@{ file = $file; line = $line; attribute = $attribute; lineAbove = $reason }
+					}
 				}
 			}
 		}
@@ -1074,6 +1103,7 @@ $json = [ordered]@{
 	issueCitedExclusions = @($sets | Where-Object { $_.lineAbove -match '(?<![\w/])(?:linq2db)?#\d{3,}\b|/issues/\d+' -or
 		($_.attribute -match '^\[DataSources' -and $_.lineAbove -match '^\s*//(?!/)' -and $_.lineAbove -match $wrongResultRx) })
 	issueCitedValues = @($citedValues)
+	incompleteReasons = @($incomplete)
 	shouldlySubjectGates = @($gates)
 	typeOnlyShouldlyGates = @($typeOnly)
 	continuationIndents  = @($indents)

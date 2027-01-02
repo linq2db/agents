@@ -70,6 +70,7 @@ $testRules = [ordered]@{
 	keylessLocalTables             = 'CreateLocalTable on a keyless class fails on YDB (testing.md, YDB requires a primary key).'
 	longColumnsOnAccess            = 'CreateLocalTable with a 64-bit integer column fails on Access (testing.md, Access has no 64-bit integer column).'
 	narrowedWithoutReason          = 'Narrowed provider set without a // line naming why each excluded family is out (testing.md, State the reason at the attribute).'
+	incompleteReasons              = 'The reason names none of the databases that run, or leaves some unnamed; say why each one is out (testing.md, State the reason at the attribute).'
 	issueCitedExclusions           = 'Narrowed provider set whose reason cites an issue: a wrong result is gated with [ActiveIssue(<n>, Configurations = ...)], not excluded (testing.md).'
 }
 $styleRules = [ordered]@{
