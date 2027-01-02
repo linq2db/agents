@@ -129,6 +129,8 @@ usually cite ("same class as #N"). When one exists, report the defect as tracked
 handle it. This applies to inline reviews too, not only `/review-pr`. (Surfaced on #6074: the
 `TrimStart()` / `TrimEnd()` gate was raised as a new finding while #6075, filed in the PR's own first
 session and citing #6067, already tracked it.)
+Search for the error text before writing another probe for it, too. (#6859: a third probe was running when
+#5837 turned up.)
 
 ### Formatting on PR-touched lines — and untouched lines the PR made inconsistent
 
