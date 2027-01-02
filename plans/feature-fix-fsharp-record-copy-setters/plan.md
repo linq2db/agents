@@ -27,6 +27,7 @@ A plain `Update` over a normal F# record is handled today by `FSharpRewriteVisit
 - SC-7 A copy of an entity with members that have no column (`[NotColumn]`, an association) updates its columns through `Update` and `Merge`; a value for such a member that the setter does not read from the row it updates is refused, not dropped  → TO-9
 - SC-8 `Update` over a join that builds the entity from one table's columns finds that table; from two tables of the updated type, or from grouped rows, it is refused  → TO-10
 
+- SC-12 `Update` and `Merge` whose target is a CTE follow the same rules: a value projected over the CTE is written, unchanged columns are left out, and an update over a join that builds the entity from a CTE is refused  → TO-14 (A-4)
 - SC-9 Comparing an argument leaves the value that is written alone: a projected value keeps its column's converter and type  → TO-11
 - SC-10 An F# record whose fields differ in case only is updated and merged field by field  → TO-12
 - SC-11 A member that is an object of several columns is unchanged when each of its columns is  → TO-13
@@ -36,6 +37,15 @@ A plain `Update` over a normal F# record is handled today by `FSharpRewriteVisit
 - `MemberInit` setters (`new Product { Id = p.Id }`) keep every assignment: there the user can leave a column out, so writing it is a choice.
 - `Insert`, `MultiInsert`, `INSERT … SELECT`, output projections (`outputExpression`, `OUTPUT INTO`) keep every argument.
 - No public API change. No change of the query-cache key.
+
+**User-visible deltas vs master** (A-4)
+
+- A C# setter with a constructor writes fewer columns (`Update`, `UpdateWithOutput`, `InsertOrUpdate`, `Merge`). A trigger that tests `UPDATE(column)` no longer sees the others, and MySQL / MariaDB stamp an `ON UPDATE CURRENT_TIMESTAMP` column that the setter only passes through, as they do for a `Set` chain.
+- A copy that changes nothing assigns the columns that are neither a key nor an identity and may be updated (D-3). Statements that a database refused on master because of an identity, or on YDB because of a key, now run.
+- A member without a column: a setter that passes the row's own value works; a value projected into it below the update is ignored.
+- F# `Update` over a projection writes the projected value, which was lost. F# `Update` over `Skip` / `Take` runs on MySQL and MariaDB, which refuse the `Set` chain F# was rewritten to. Measured with the two C# forms, the `Set` chain and the setter; no F# test.
+- F# records whose fields differ in case only: `InsertOrUpdate`, `Insert … select`, `Merge` and output projections use the field's position.
+- `Update(setter)` over a join that builds the entity finds its table. With two tables of that type, a CTE over that type, or grouped rows it throws "Cannot find target table"; F# ran the first one and lost the value.
 
 ## P4 Unknowns
 
@@ -65,7 +75,7 @@ A plain `Update` over a normal F# record is handled today by `FSharpRewriteVisit
 
 ### D-3 — a copy that changes nothing
 
-- **chosen:** keep the arguments of columns that may be assigned (no primary key, no identity, `IsUpdatable`); when none is left, those that are no key and no identity; then those that are no key; then the setter as written
+- **chosen:** keep the arguments of columns that may be assigned (no primary key, no identity, `IsUpdatable`); when none is left, those that are no key and no identity; then those that are no key; then every column, which leaves only members without a column out (A-4, before: the setter as written, which threw for such a member)
 - **rejected:** drop them all — "Update query has no setters defined" / an empty `SET`
 - **rejected:** all non-key columns, as `RewriteUpdate` did — SQL Server refuses an identity or rowversion column
 - **failure mode of the choice:** a table with nothing but key, identity and read-only columns still fails on a database that refuses to assign them
@@ -83,6 +93,15 @@ A plain `Update` over a normal F# record is handled today by `FSharpRewriteVisit
 - **rejected:** no lookup — F# `Update` over a join that rebuilds the record works on master through the `Set` chain, and would stop working
 - **rejected:** the table of the first changed member, as the `Set` chain does — for `{ a with Name = b.Name }` over a self-join it depends on which field the setter changes
 - **failure mode of the choice:** the refused shape ran on master and lost `Name` silently; now it is an error
+
+### D-8 — a CTE as the target (A-4)
+
+- **chosen:** a column of the target is a `SqlFieldBase`, so a `SqlCteTableField` is compared by instance like a `SqlField`, and the key, identity and read-only flags come from the table column behind it. A CTE column that the CTE computes has no flags, so only the last step of D-3 assigns it. In `FindProjectedTable` a CTE of the updated type refuses the update, alone or beside another table
+- **rejected:** resolve a CTE column to its table column for the comparison as well — two references to one CTE would become equal, and the other row's value would be lost
+- **rejected:** take the CTE as the target of an update over a join — of the databases tried, only SQL Server can update a CTE, and master refuses this shape on all of them. Tried in this round and taken back
+- **rejected:** leave a CTE column that is read through a derived table out of the comparison — `Take` after a projection or a join, and a filter on a CTE over a CTE, then assign the identity again (measured on SQL Server 2022)
+- **rejected:** a cycle guard in `GetTableField` — a CTE that reads only itself never finishes building on master either (SQL Server: no answer in 120 s, SQLite: stack overflow), so no test can reach the guard
+- **failure mode of the choice:** a copy without changes over a CTE that has nothing but its key and computed columns assigns all of them, and SQL Server refuses it, as on master
 
 ### D-6 — how the argument is built for the comparison
 
@@ -109,6 +128,7 @@ A plain `Update` over a normal F# record is handled today by `FSharpRewriteVisit
 - E-8 `Source/LinqToDB/Internal/Linq/Builder/UpdateBuilder.cs:FindProjectedTable` — new, used by the `QueryableSetter` case (D-5)
 - E-10 `Source/LinqToDB/Internal/Linq/Builder/UpdateBuilder.cs:ParseSetterConstructor` — new, used by `ParseSetter` and E-1 (D-7)
 - E-9 `Source/LinqToDB/Internal/Linq/Builder/TableLikeQueryContext.cs:IsSelfTargetMember` — new
+- E-11 `Source/LinqToDB/Internal/Linq/Builder/UpdateBuilder.cs:GetTableField` — new; `IsUnchanged`, `ReadsTarget`, `ReadsField`, `RemoveUnchangedParameters` and E-8 know CTE columns (D-8, A-4)
 
 ## P7 Impact map
 
@@ -130,6 +150,8 @@ Searched `ParseSetter(` across `Source/LinqToDB` (19 call sites):
 - Open branch `feature/fix-fsharp-captured-query-record` edits `ProcessExpression` in the same F# file: a one-line conflict with E-5 for whichever lands second — out-of-scope
 - `ParseSetter` with a constructor parsed through the interceptor (D-7): the insert, output and merge-insert callers above get the positional map for F# records; without an interceptor, or for any other type, `ConvertConstructorExpression` returns its input — covered by E-10
 - `SubQueryContext` and `TableLikeQueryContext` keep the first translation of a member per context (`ExpressionBuildVisitor.MakeWithCache`, no descriptor in the key), so E-1 builds what `InitializeSetExpressions` would (D-6) — covered by E-1
+- (A-4) Searched `SqlCteTableField`, `GetUnderlyingField(` and `GetTableOrCteContext(` in `Source/LinqToDB`: a CTE column is a `SqlFieldBase` and no `SqlField`, so `GetUnderlyingField` returns null for it, and `GetTableOrCteContext(builder, path)` finds nothing for a member of a CTE. The three helpers of D-2 and E-8 relied on both — covered by E-11
+- (A-4) SQL Server is the only database that updates a table through a CTE (`UpdateWithOutputTests.UpdateOverCteWithMultiTableQuery`, `MergeTests.IQueryableSource.cs:51`); the refusal in E-8 is decided while the query is built, the same on every provider — covered by E-11
 - `docs/samples` of #6809 has no F# version of its merge sample because of this defect — deferred: restored there once this lands
 
 ## P8 Test obligations
@@ -149,26 +171,34 @@ Searched `ParseSetter(` across `Source/LinqToDB` (19 call sites):
 - TO-11 a captured value projected through a derived table into a column with a converter: `Update` and `Merge`, two values in a row — providers: SQLite, SQL Server, PostgreSQL; every merge provider — proof: control (green on master), mutation: no descriptor
 - TO-12 `Update` of each of three fields that differ in case only, and a merge that updates one and inserts a row — providers: all; every merge provider — proof: red→green for the merge, characterization for `Update`, mutation: no positional map
 - TO-13 a record in a record: a change beside it leaves its columns out, a copy that changes nothing keeps them, a merge takes the inner record of another row; a value projected below the update into an inner field is written (`UpdateKeepsProjectedNestedValue`) — providers: all; every merge provider — proof: characterization, two mutations
+- TO-14 a CTE as the target: a projected value is written; identity and a computed column stay out of a copy without changes; swapped columns; the other row of the same CTE; a CTE over a CTE; a merge into a CTE; the first rows of a projected or joined CTE; a CTE joined with its own table, in both orders, or with a table of another class is refused (A-4) — providers: SQL Server 2008+, the refusal on SQLite — proof: red→green against the reviewed head `50d8e023c`, control for swapped columns, the other row and the nested CTE
+- TO-15 a constructor with an initializer part; the first rows of an ordered query; a key-only table with a member without a column (A-4) — providers: all, all that update an identity table, SQLite — proof: control, control, red→green against the reviewed head
 
 ## P9 Verification gates
 
-- G-01: pass, 2026-12-27, on `c6f6bb0e5` plus the diff — `ConstructorSetterTests` (TO-2, TO-3, TO-5 … TO-7, TO-9 … TO-11, TO-13) and the F# tests (TO-1, TO-3, TO-4, TO-6 … TO-10, TO-12, TO-13) in `FSharpTests`: 459 cases, 186 red on master, all green with the fix (SQLite.MS, DuckDB, ClickHouse.Driver, SqlServer.2022, Oracle.23.Managed, PostgreSQL.18, Firebird.5, YDB, direct and remote); 22 mutations, each caught; TO-8 — `UpdateRecordCopy*`, `UpdateNoOpRecordCopy*`, `UpdateWithStaticLet`. `test-diff-sweep.ps1` at `3a9aeb5b3`: 3 chains (F#, in the style of the file), every narrowed set with its reason, every other count 0
-- G-02: (pending) — baselines of the CI run
+- G-01: pass, 2026-12-27, on `c6f6bb0e5` plus the diff (459 cases, 186 red on master, 22 mutations, each caught), and again 2027-01-02 for A-4 on `50d8e023c` plus the diff of A-4. TO-1 — `MergeRecordCopy`, `MergeBySourceRecordCopy`, `MergeThenDeleteSetsOnlyChangedColumn`, `MergeBySourceSetsOnlyChangedColumn`, `MergeBySourceLeavesIdentityOut`; TO-2 — `MergeSetsOnlyChangedColumn`, `MergeLeavesIdentityOut`; TO-3 — `InsertOrUpdateRecordCopy`, `InsertOrUpdateSetsOnlyChangedColumn`; TO-4 — `UpdateMutableRecordCopy`; TO-5 — `UpdateSetsOnlyChangedColumn`, `UpdateLeavesIdentityOut`, `UpdateWithOutputSetsOnlyChangedColumn`; TO-6 — `UpdateKeepsProjectedValue`, `UpdateRecordCopyOverProjection`, `UpdateKeepsValueOfOtherRow`, `UpdateKeepsSwappedColumns`, `UpdateKeepsOwnColumnReadThroughSubquery`; TO-7 — `UpdateWithoutChangesLeavesKeyOut`, `UpdateWithoutChangesPrefersColumnThatIsNoKey`, `UpdateWithoutChangesPrefersIdentityToKey`, and the arm without changes of the TO-2 and TO-3 tests; TO-8 — `UpdateRecordCopy*`, `UpdateNoOpRecordCopy*`, `UpdateWithStaticLet`; TO-9 — `UpdateLeavesOutMemberWithoutColumn`, `UpdateLeavesOutAssociation`, `UpdateRefusesOtherValueWithoutColumn`, `MergeRefusesSourceValueWithoutColumn`, `MergeLeavesOutMemberWithoutColumn`; TO-10 — `UpdateKeepsValueProjectedOverJoin`, `UpdateRecordCopyOverJoin`, `UpdateRefusesProjectionOfTwoTargets`, `UpdateRefusesGroupedRows`; TO-11 — `UpdateConvertsProjectedValue`, `MergeConvertsProjectedValue`; TO-12 — `UpdateFieldsThatDifferInCase`, `MergeFieldsThatDifferInCase`, `InsertOrUpdateFieldsThatDifferInCase`, `InsertFromQueryFieldsThatDifferInCase`; TO-13 — `UpdateRecordInRecord`, `MergeRecordInRecordOfOtherRow`, `UpdateKeepsProjectedNestedValue`; TO-14 — `UpdateOfCteLeavesIdentityOut`, `UpdateOfCteKeepsProjectedValue`, `UpdateOfCteLeavesComputedColumnOut`, `UpdateOfCteKeepsSwappedColumns`, `UpdateOfCteKeepsValueOfOtherRow`, `UpdateOfNestedCteSetsChangedColumn`, `UpdateOfFirstCteRowsLeavesIdentityOut`, `MergeIntoCteLeavesIdentityOut`, `UpdateRefusesProjectionOfJoinedCte`, `UpdateRefusesProjectionOfCteJoinedWithOtherClass`; TO-15 — `UpdateKeepsInitializedMember`, `UpdateOfFirstRowsLeavesIdentityOut`, `UpdateWithoutChangesAssignsKeyOfKeyOnlyTable`.
+  - Runs for A-4, direct and remote, green. On the final tree: SQLite, DuckDB, SQL CE and Access 298 / 298; SQL Server 2017 and 2025 with the existing tests that update through a CTE 300 / 300. On the same product code, with two tests less: SQL Server 2019, PostgreSQL 10 and 17, Firebird 3, YDB, MySQL 5.7 and 8, MariaDB, Oracle 11 and 19, DB2, Informix, SAP HANA, Sybase, ClickHouse. `UpdateKeepsSwappedColumns` is gated on MySQL and MariaDB (#6972). `test-diff-sweep.ps1` at `059b40ee2`: chains 3 (F#, in the style of the file), narrowedSets 34, each with a reason, every other count 0 (named in A-4). Mutations: A-4.
+- G-02: pass for the run on `3a9aeb5b3` — CI baselines linq2db.baselines#2482: 2,039 files added, none changed or deleted. The `test-all` run on `059b40ee2` (GitHub 53266564962, Azure 28395) is pending.
 - G-03: n/a — no public member added or changed
 - G-04: n/a — no public member added or changed
-- G-05: pass — Release build of `Tests/Linq` (net10.0) without warnings
-- G-06: pass — `style-sweep.ps1` at `3a9aeb5b3`: 1 finding, the attribute of a positional record parameter, nothing to align with
+- G-05: pass — Release build of `Tests/Linq` (net10.0) without compiler or analyzer warnings, 2027-01-02, on the A-4 tree
+- G-06: pass — `style-sweep.ps1` on the A-4 tree: 1 finding, the attribute of a positional record parameter, nothing to align with; the CI layout check exits 0
 - G-07: pass — nothing under `Tests/Tests.Playground` changed
 - G-08: n/a
-- G-09: pass — independent read of the diff, 2026-12-26: two defects, fixed in A-3
+- G-09: pass — independent read of the diff, 2026-12-26: two defects, fixed in A-3. `code-reviewer` on `50d8e023c`, 2027-01-02, answered in A-4; adversarial read (plan-critic, `fable`) of the A-4 product code on `50d8e023c` plus the diff, 2027-01-02: no wrong write (P12 round 4). `Source/` at `059b40ee2` is identical to the tree that was read; two tests added after the read (`UpdateOfFirstCteRowsLeavesIdentityOut`, `UpdateRefusesProjectionOfCteJoinedWithOtherClass`) are backed by M1 and M4. covers: A-1..A-4
+- G-10: pass — the PR text was read against `059b40ee2`, P3 and P10, 2027-01-02
 
 ## P10 Adjudicated
 
 - A merge whose setter copies the *source* row (`fun target source -> { source with … }`) still assigns the key: it asks for the source's values, and they are not known to be equal for a custom match condition.
 - C# `Update(row => new R(…))` with unchanged columns gets a shorter `SET` list. Triggers that test `UPDATE(column)`, and `ON UPDATE` rules, no longer see the untouched columns; F# `Update` has worked this way since #5627.
-- `InsertOrUpdate` of an entity with a member without a column still throws, as on master: the insert setter cannot assign that member. Not part of SC-7.
+- `InsertOrUpdate` of an entity with a member without a column still throws, the same on master (run on SQLite, `71ca1d00a` and this branch: "The LINQ expression 'x.Note' could not be converted to SQL"): the insert setter cannot assign that member. Not part of SC-7.
 - `Update` over a self-join that projects the other row's column (D-5) throws where F# lost the value on master. The `Set` chain, and `Update(target, setter)` with the record spelled out, update that shape (probed, SQLite and DuckDB). `Update(target, fun x -> { x.row with … })` throws "Specified method is not supported" on master as well (not investigated).
 
+- L-1 (A-4) A merge that changes nothing and whose match condition reads a non-key column assigns that column, and Oracle refuses it (ORA-38104), the same as master (measured on Oracle 19). Leaving the operation out would change the number of affected rows.
+- L-2 (A-4) The Sybase `UPDATE` leaves its target out of `FROM` when the join reads the same table through another class; a `Set` chain fails the same way on master (measured on Sybase ASE). The two tests with that shape leave Sybase out.
+- L-3 (A-4) A constructor parameter whose type or name differs from its member (`int?` for an `int` member) is ignored without an error, in `Update` and `Insert`, the same on master (measured on SQLite). Needs an issue of its own.
+- L-4 (A-4) MySQL and MariaDB assign from left to right, so a setter that swaps two columns writes one value twice, the same on master: [#6972](https://github.com/linq2db/linq2db/issues/6972), gated in `UpdateKeepsSwappedColumns`.
 - Not fixed here, wrong on master as well (probed, SQLite): `Insert(fun () -> …)` of an F# record whose fields differ in case only ([#6845](https://github.com/linq2db/linq2db/issues/6845)); and a value for an inner record that is written with its constructor, which has a pull request of its own.
 - `FindProjectedTable` over the other operators that collapse rows (critic round 3, probed on SQLite and DuckDB): `Concat` and `Take` over a join are refused; `Distinct` is accepted and joins the derived table by key; a projection that replaces the key itself runs into the key constraint, as it does without a join on master.
 
@@ -178,10 +208,16 @@ Searched `ParseSetter(` across `Source/LinqToDB` (19 call sites):
 - A-2 (critic round 2) — D-3 has tiers; D-4 names the row per overload and states what happens to a projected value without a column; D-5 refuses grouped rows; SC-5, SC-7, SC-8 worded accordingly; P10 has the `InsertOrUpdate` limit and the spelling for a self-join. TO-7, TO-9 and TO-10 gained a test for every clause that had none: a table whose only free column is skip-on-update, another member of the row, a source association, each `Update(target, setter)` overload, a column of a joined table of another type, a joined group. 14 mutations, `.build/.agents/mutations.json`.
 
 - A-3 (independent read of the diff and critic round 3) — two wrong writes found and fixed: D-6 (value converter lost) and D-7 (fields that differ in case); SC-11 restores what F# `Update` did for a nested record. SC-9 … SC-11, TO-11 … TO-13 and E-10 are new. Tests for the clauses round 3 found bare: the third tier of D-3, a merge that keeps the row's own `[NotColumn]` member or association (matched, by source, then delete), a projected value without a column, an `ITable` target found in a projection. 22 mutations, one of them on Oracle.
+- A-4 (2027-01-02, review round 1 on `50d8e023c`, which merged master into the branch without conflicts) — two wrong writes found and fixed. Over a CTE, a value projected below the update was lost, because a CTE column is no `SqlField` and counted as a member without a column. A CTE joined with its own table was not counted as a second target, so the other table was updated and its key overwritten. New: SC-12, D-8, E-11, TO-14, TO-15, L-1 … L-4, the list of user-visible changes in P3. D-3's last step keeps every column instead of the setter as written.
+  - Provider sets: the sets of TO-1 … TO-13 were reviewed. Tests that check rows run on every database that can run the statement, each exclusion measured. Tests that check only a `SET` list or a refusal made while the query is built stay on one or two databases and say so; the three merge tests of TO-9 are among them. The statement with an identity assigned to itself is refused on master by SQL Server, DB2, Informix, Sybase, YDB, SQL CE and Access, not by SQL Server alone. TO-1, TO-3 and TO-7 check the `SET` list in every arm.
+  - class: every use of `SqlField` as "the target's column" on the path of E-1 and E-8 (`GetUnderlyingField`, `is SqlField`, `GetTableOrCteContext`): five places in `UpdateBuilder.cs` (`IsUnchanged`, `ReadsTarget`, `ReadsField` twice, `FindProjectedTable`), all changed. Its other five calls of `GetTableOrCteContext` take a whole row or belong to the `Set` chain and stay. `TableLikeQueryContext` and `InsertOrUpdateBuilder` have none.
+  - re-derives: SC-4, SC-8, D-3, D-5, P3, P7 (A-4 rows), P8 TO-6, TO-7, TO-10, TO-14, TO-15. The statement of critic round 2 that a CTE in a join stays refused was true for the probed shape only.
+  - conventions: *Test layout* and *A narrowed provider set is a claim* (`testing.md`) read; `test-diff-sweep.ps1` on the A-4 working tree: chains 3 (F#, in the style of the file), narrowedSets 34, each with a reason; nestedChains 0, narrowedWithoutReason 0, issueCitedExclusions 0, issueCitedValues 0, shouldlySubjectGates 0, typeOnlyShouldlyGates 0, continuationIndents 0, unanchoredAssertionGates 0, limitationGates 0, narrowedContinuations 0, cacheMissOutsideQueryCacheTest 0, handDuplicatedAreEqual 0, invisibleChars 0, issueNamedMembers 0, localModels 0, attributePadding 0, issueFixtureFiles 0, shouldlyThrowAssertions 0, regionBlocks 0, memberSpacing 0, tracingWithoutDefault 0, trailingWhitespace 0, keylessLocalTables 0, throwsGates 0, continuationChains 0, oneLineQueries 0, dbLessFixtures 0, anyExceptionAssertions 0, longIdentityTables 0, longColumnsOnAccess 0.
+  - implemented in `059b40ee2`.
+  - mutations: M1 … M5 red, none survived, on SQLite and SQL Server 2019. Unmutated 56 / 56 and 62 / 62: M1, the CTE step of `ReadsField` removed: `UpdateOfFirstCteRowsLeavesIdentityOut` fails, 4 cases. M2, `GetTableField` returns null: 13 cases fail in `MergeIntoCteLeavesIdentityOut`, `UpdateOfCteLeavesIdentityOut`, `UpdateOfCteLeavesComputedColumnOut`, `UpdateOfNestedCteSetsChangedColumn`, `UpdateWithoutChangesLeavesKeyOut`, `UpdateWithoutChangesPrefersColumnThatIsNoKey` and `UpdateWithoutChangesPrefersIdentityToKey`. M3, a column without flags counts as one that may be assigned: `UpdateOfCteLeavesComputedColumnOut` fails, 2 cases. M4, the refusal of a CTE in `FindProjectedTable` removed: `UpdateRefusesProjectionOfCteJoinedWithOtherClass` fails, 2 cases. M5, the last step of D-3 returns the setter as written: `UpdateWithoutChangesAssignsKeyOfKeyOnlyTable` fails, 2 cases.
 
 ## P12 Critic verdict
-
-**Current verdict: weak**
+**Current verdict: weak** (round 5), all objections answered in A-4
 
 **Round 1 (2026-12-25, `fable`, whole plan) — refuted**
 
@@ -194,3 +230,22 @@ Narrowly. D-3's fallback assigned a key that master left out (tiers); D-4's row 
 **Round 3 (2026-12-26, `fable`, A-2 and its implementation) — weak**
 
 No lost update and no unstated new error. Open objections were missing tests (third tier of D-3, the merge arm of SC-7, D-4's projected value, an `ITable` target) and one unprobed class, the operators besides `GROUP BY` that collapse rows. The tests are added and the class is probed (P10), both in A-3. The independent read of the diff attacked the same code and found the two defects that A-3 fixes, so A-3's D-6 and D-7 rest on their probes, tests and mutations; no critic has read them.
+
+**Round 4 (2027-01-02, `fable`, D-6, D-7 and the code of A-4 before its commit) — holds**
+
+A read of the code without conclusions from the author. No lost update and no write to the wrong table. D-6 and D-7 hold, with no shape found that worked on master and changes. Objections and what became of them:
+
+- `GetTableField` has no cycle guard: probed on SQL Server and SQLite, a CTE that reads only itself never finishes building on master either (D-8, rejected alternative).
+- The last step of D-3 assigns computed CTE columns too: the same on master, stated as D-8's failure mode.
+- No test for a CTE over a CTE, for swapped columns or for the other row of a CTE: probed on SQL Server, all right, and added (TO-14). A recursive CTE as the target is refused by SQL Server itself (measured).
+- D-6, not traced: a member of several columns read through an association, and the order of constructor arguments and initializers. The second has a test (TO-15, `UpdateKeepsInitializedMember`).
+
+**Round 5 (2027-01-02, `fable`, the text of A-4, its tests and a simplification tried on the way) — weak**
+
+No wrong write and no unstated new error in the committed code. Objections and what became of them:
+
+- The refusal of a joined CTE had no test that only it decides, and the derived-table step of `ReadsField` had none at all: both mutations stayed green. Dropping the two was tried. A wider probe showed that three shapes need the step, and the joined CTE can be updated on SQL Server only, so both are back as round 4 read them, each with its test (`UpdateRefusesProjectionOfCteJoinedWithOtherClass`, `UpdateOfFirstCteRowsLeavesIdentityOut`).
+- "Every database that can run the statement" was too much: A-4 now says which tests stay narrow. The reason at `UpdateWithoutChangesPrefersIdentityToKey` named the wrong database and is corrected.
+- Round 4 left two D-6 points open. Probed on SQLite and DuckDB against master: a member of several columns read through an association is refused on both builds, directly, projected and through a derived table; a constructor with an initializer over a derived table, with a converter, writes the right row on both.
+- D-8 and the P3 list are worded as the code behaves. L-2 is #6992; L-3 gets an issue of its own, drafted in this round.
+- L-1: leaving the column of a match condition out of the copy that changes nothing was not considered. It needs the condition inside the setter parser and helps one database in a statement that changes nothing, so it stays a limit. `InsertOrUpdate` with a key selector over a non-key column was not measured.
