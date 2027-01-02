@@ -80,7 +80,7 @@ Measured on YDB, 2026-12-26: rows sent with `TableName`, with `SchemaName`, with
 - G-02: pass, 2026-12-27 - full CI green; baselines [linq2db.baselines#2473](https://github.com/linq2db/linq2db.baselines/pull/2473) read: 310 new files, none changed: the copy goes to the folder and table of the options, the mapped table is counted separately
 - G-03: n/a — no public member added or changed
 - G-04: n/a — no public member added or changed
-- G-05: pass — Release build of `Tests/Linq` (net10.0) without warnings; the change uses no new API, other targets by CI
+- G-05: pass — Release build of `Tests/Linq` (net10.0) without warnings; the change uses no new API, other targets by CI. A-1, 2027-01-02: Release build of `LinqToDB.csproj` for all its targets after the merge, product code identical to `1aebf5bb2`, 0 errors
 - G-06: pass — the diff touches only the lines of the edit-points; `style-sweep.ps1` at `6f258e3a5`: 0 findings
 - G-07: pass — nothing under `Tests/Tests.Playground` changed
 - G-08: pass — the fix changes `escape: false` in the YDB SQL builder only, proven by TO-1
@@ -107,13 +107,15 @@ conventions: Test layout rules read after the test was written. Four comments we
 
 ### A-2 — 2027-01-02 — merge of master `efeb3e57c`
 
-Conflict-free. Of the files the PR changes or its tests exercise, it changed `BasicBulkCopy.cs` (#6836, the batch text of the multiple-rows copy; `GetTableName` is not in its diff) and added tests to `BulkCopyTests.cs`. The PR adds no `[ActiveIssue]` gate.
+Conflict-free. Of the files the PR changes or its tests exercise, it changed `BasicBulkCopy.cs` and `MultipleRowsHelper.cs` (#6836, the batch text of the multiple-rows copy; `GetTableName` and its call in `MultipleRowsHelper.cs:24` are not in its diff) and added tests to `BulkCopyTests.cs`. #6724 added `TranslateRight` to `YdbMemberTranslator.cs`, unrelated. #6755 raised the .NET Framework target to net47. TO-3 was run again after the merge on YDB only; the other providers and G-02 rest on the CI run of `1aebf5bb2`. The PR adds no `[ActiveIssue]` gate.
 
-re-derives: none - searched the merge's changes to `BasicBulkCopy.cs`, `Ydb/` and the two test files
+re-derives: none - searched the merge's changes to `BasicBulkCopy.cs`, `MultipleRowsHelper.cs`, `Ydb/`, `Tests/Base` and the two test files
 
 ## P12 Critic verdict
 
 **Current verdict: weak**
+
+**Round 3 (2027-01-02, `fable`, A-2, the merge `efeb3e57c`) — weak.** Conflict-free confirmed; nothing in the 14 merged commits changes D-1, D-2 or TO-1 to TO-5. Answered: A-2 left out `MultipleRowsHelper.cs` (#6836), `YdbMemberTranslator.cs` (#6724) and the net47 change (#6755), and did not say which results are older than the merge (A-2, G-05).
 
 **Round 2 (2027-01-02, `fable`, A-1 and its diff on `efeb3e57c`) — weak.** No input found for which the fix reaches another table than the SQL statement. Answered: P10 still said that the connection string without a slash has no test (rewritten); TO-5 had no `DatabaseName` (added); the empty database and the untested other-database arm were unstated (P10). Committed as `1aebf5bb2`; not re-attacked in it: the `DatabaseName` values of TO-5 and the test comments.
 
